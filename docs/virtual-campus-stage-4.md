@@ -19,3 +19,7 @@ Validation additions cover engine-scoped navigation, denied finance/foreign link
 - Focused frontend: 17 passed across workspace, activation, organization bootstrap and Learning tests.
 - Build and syntax checks passed; lint has zero errors and nine existing warnings.
 - Latest-commit CI and desktop/mobile browser acceptance are pending at publication.
+
+## Browser verification follow-up (December 1, 2026)
+
+All three CI workflows passed for implementation commit `6d027907b0b9193950849f5f2dfcf74cb4646c61`, including desktop/mobile activation into the independent shell. Added five workspace journeys, each run at desktop and mobile sizes: teacher navigation, finance navigation, denied copied finance links, membership withdrawal, and client-side institutional switching with browser history. Fixtures reject unexpected API calls so forbidden module reads cannot silently succeed. These tests mock HTTP responses and do not replace real-backend or institution acceptance. New-test execution is pending CI; syntax and diff checks pass locally.
