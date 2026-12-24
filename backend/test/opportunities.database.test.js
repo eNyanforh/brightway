@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { scholarshipCriteria } from "../../shared/scholarship-selection.mjs";
 import { createOpportunityService } from "../src/modules/opportunities/opportunity.service.js";
 import { createNotificationsService } from "../src/modules/notifications/notifications.service.js";
 import { seedOrganizationProfile, clearOrganizationProfiles } from "../test-support/organization-profile-seed.js";
@@ -52,6 +53,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
   });
   const payload = (opp, answers = {}, expectedVersion = 0, action = "SUBMIT") => ({
     action, shareProfile: action === "SUBMIT", expectedOpportunityVersion: opp.version, expectedVersion,
+    ...(opp.type === "SCHOLARSHIP" ? { scholarshipDeclarations: Object.fromEntries(scholarshipCriteria(opp.details || {}).map(c => [c.id, "MEETS"])) } : {}),
     answers: { ...Object.fromEntries((opp.postRequirements || [])
       .filter(item => item.type === "CAPTION").map(item => [item.id, "Learning innovation caption"])),
       ...answers },
@@ -253,6 +255,81 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal(videoApp.answers[videoRule.id], videoPost.id);
     assert.deepEqual(videoApp.opportunitySnapshot.postRequirements, [videoRule]);
 
+    // Scholarship end-to-end: applicant screening, files, scoped committee
+    // reviews, reauthorization, rankings and concurrent award allocation.
+    const scholarshipFile = question("FILE_UPLOAD");
+    const scholarshipBody = { ...listing("SCHOLARSHIP", [scholarshipFile]), details: {
+      ...listing("SCHOLARSHIP").details, awardsAvailable: 1, selectionMethod: "COMMITTEE",
+      eligibilityPriority: { eligibleCountries: "PREFERRED" }, financialNeedRequired: true,
+    } };
+    const scholarshipDraft = await service.create(owner.actor, org.id, scholarshipBody);
+    const scholarship = await service.setStatus(owner.actor, org.id, scholarshipDraft.id, { expectedVersion: scholarshipDraft.version, status: "PUBLISHED" });
+    const criteria = scholarshipCriteria(scholarship.details);
+    const declarations = Object.fromEntries(criteria.map(c => [c.id, c.id === "eligibleCountries" ? "DOES_NOT_MEET" : "MEETS"]));
+    const declarationsBody = (version, action, values = declarations) => ({ ...payload(scholarship, {}, version, action), scholarshipDeclarations: values });
+    let sa = await service.saveApplication(applicant.actor, scholarship.id, declarationsBody(0, "SAVE"));
+    assert.deepEqual(sa.scholarshipDeclarations, declarations);
+    await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT")), { status: 400 }, "required document missing");
+    sa = await service.upload(applicant.actor, sa.id, { expectedVersion: sa.version, questionId: scholarshipFile.id }, Buffer.from("synthetic evidence"), "application/pdf");
+    await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT", { ...declarations, financialNeedRequired: "DOES_NOT_MEET" })), { status: 400 }, "hard failure blocks submission");
+    await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT", { ...declarations, unknown: "MEETS" })), { status: 400 });
+    sa = await service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT"));
+    assert.equal(sa.status, "SUBMITTED");
+    assert.equal(sa.scholarshipScreening.find(c => c.id === "eligibleCountries").declaration, "DOES_NOT_MEET");
+    const reviewerMembership = await db.organizationMembership.findUnique({ where: { organizationId_accountId: { organizationId: org.id, accountId: reviewer.id } } });
+    const ownerMembership = await db.organizationMembership.findUnique({ where: { organizationId_accountId: { organizationId: org.id, accountId: owner.id } } });
+    await db.organizationMembership.update({ where: { id: reviewerMembership.id }, data: { enabled: true } });
+    const members = [reviewerMembership.id, ownerMembership.id];
+    assert(!(await service.reviewList(reviewer.actor, org.id, { opportunityId: scholarship.id })).items.length);
+    await assert.rejects(service.reviewDetail(reviewer.actor, org.id, sa.id), { status: 404 });
+    await assert.rejects(service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id), { status: 404 });
+    await assert.rejects(service.decide(owner.actor, org.id, sa.id, { expectedVersion: sa.version, status: "SELECTED", feedback: "Selected" }), { status: 409 });
+    await assert.rejects(service.assignScholarshipReviewers(owner.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: [reviewerMembership.id] }), { status: 400 });
+    sa = await service.assignScholarshipReviewers(owner.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: members });
+    assert.equal(sa.status, "UNDER_REVIEW");
+    assert.equal(await db.platformNotification.count({ where: { recipientId: reviewer.id, kind: "SCHOLARSHIP_REVIEW_ASSIGNED" } }), 1);
+    assert.equal((await service.reviewList(reviewer.actor, org.id, { opportunityId: scholarship.id })).items.length, 1);
+    assert.equal((await service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id)).bytes.toString(), "synthetic evidence");
+    await assert.rejects(service.assignScholarshipReviewers(reviewer.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: members }), { status: 403 });
+    const assessment = (version, score) => ({ expectedVersion: version, checks: Object.fromEntries(criteria.map(c => [c.id, c.priority === "PREFERRED" ? "NOT_MET" : "CONFIRMED"])), scores: {}, overallScore: score, recommendation: "RECOMMEND", notes: "Internal review evidence" });
+    const reviewed = await service.assessScholarship(reviewer.actor, org.id, sa.id, assessment(sa.version, 80));
+    assert.equal(reviewed.scholarshipReview.reviews, undefined, "committee colleagues' assessments remain private");
+    assert.equal(reviewed.canReview, false);
+    await assert.rejects(service.assessScholarship(owner.actor, org.id, sa.id, assessment(sa.version, 90)), { status: 409 });
+    sa = await service.assessScholarship(owner.actor, org.id, sa.id, assessment(reviewed.version, 90));
+    assert.equal(sa.scholarshipReview.summary.score, 85);
+    assert.equal(sa.scholarshipReview.summary.recommended, true);
+    assert.equal((await service.application(applicant.actor, sa.id)).scholarshipReview, undefined);
+    await assert.rejects(service.decide(reviewer.actor, org.id, sa.id, { expectedVersion: sa.version, status: "SELECTED", feedback: "Selected" }), { status: 403 });
+    await db.organizationMembership.update({ where: { id: reviewerMembership.id }, data: { enabled: false } });
+    await assert.rejects(service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id), { status: 403 });
+    await assert.rejects(service.decide(owner.actor, org.id, sa.id, { expectedVersion: sa.version, status: "SELECTED", feedback: "Selected" }), { status: 409 });
+    await db.organizationMembership.update({ where: { id: reviewerMembership.id }, data: { enabled: true } });
+    sa = await service.decide(owner.actor, org.id, sa.id, { expectedVersion: sa.version, status: "SHORTLISTED", feedback: "Shortlisted after evidence review." });
+    let sb = await service.saveApplication(otherOwner.actor, scholarship.id, declarationsBody(0, "SAVE"));
+    sb = await service.upload(otherOwner.actor, sb.id, { expectedVersion: sb.version, questionId: scholarshipFile.id }, Buffer.from("second evidence"), "application/pdf");
+    sb = await service.saveApplication(otherOwner.actor, scholarship.id, declarationsBody(sb.version, "SUBMIT"));
+    sb = await service.assignScholarshipReviewers(owner.actor, org.id, sb.id, { expectedVersion: sb.version, membershipIds: members });
+    sb = await service.assessScholarship(reviewer.actor, org.id, sb.id, assessment(sb.version, 75));
+    sb = await service.assessScholarship(owner.actor, org.id, sb.id, assessment(sb.version, 65));
+    const ranks = await service.scholarshipRanking(owner.actor, org.id, scholarship.id, {});
+    assert.deepEqual(ranks.items.map(r => [r.id, r.rank, r.score]), [[sa.id, 1, 85], [sb.id, 2, 70]]);
+    await assert.rejects(service.scholarshipRanking(reviewer.actor, org.id, scholarship.id, {}), { status: 403 });
+    const allocations = await Promise.allSettled([sa, sb].map(a => service.decide(owner.actor, org.id, a.id, { expectedVersion: a.version, status: "SELECTED", feedback: "Award allocated." })));
+    assert.equal(allocations.filter(r => r.status === "fulfilled").length, 1);
+    assert.equal(allocations.find(r => r.status === "rejected").reason.status, 409);
+    const dashboards = await service.scholarshipDashboard(owner.actor, org.id, {});
+    assert.equal(dashboards.items.find(s => s.id === scholarship.id).counts.SELECTED, 1);
+    assert.equal(await db.scholarshipAssessmentRevision.count({ where: { review: { application: { opportunityId: scholarship.id } } } }), 4);
+    assert.equal(await db.organizationStaffAudit.count({ where: { organizationId: org.id, action: "SCHOLARSHIP_ASSESSMENT_SAVED" } }), 4);
+    // The applicant sees status and feedback, never internal notes or reviewer identities.
+    const awarded = allocations.find(r => r.status === "fulfilled").value;
+    const awardedActor = awarded.id === sa.id ? applicant.actor : otherOwner.actor;
+    const applicantView = await service.application(awardedActor, awarded.id);
+    assert.equal(applicantView.feedback, "Award allocated.");
+    assert(!JSON.stringify(applicantView).includes("Internal review evidence"));
+    assert.equal(applicantView.events.at(-1).toStatus, "SELECTED");
+
     const paused = await service.setStatus(owner.actor, org.id, opp.id, { expectedVersion: opp.version, status: "PAUSED" });
     const { requestKey: ignored, ...editableBody } = body; void ignored;
     const edited = await service.edit(owner.actor, org.id, paused.id, { ...editableBody, expectedVersion: paused.version, description: "Updated description for future applicants at our organization." });
@@ -274,6 +351,9 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       const ids = accounts.map(a => a.id), appIds = (await db.opportunityApplication.findMany({ where: { applicantId: { in: ids } }, select: { id: true } })).map(a => a.id);
       await db.postMedia.deleteMany({ where: { ownerId: { in: ids } } });
       await db.memberPost.deleteMany({ where: { authorId: { in: ids } } });
+      await db.scholarshipAssessmentRevision.deleteMany({ where: { review: { applicationId: { in: appIds } } } });
+      await db.platformNotification.deleteMany({ where: { recipientId: { in: ids } } });
+      await db.scholarshipReview.deleteMany({ where: { applicationId: { in: appIds } } });
       await db.opportunityApplicationEvent.deleteMany({ where: { applicationId: { in: appIds } } }); await db.opportunityApplicationFile.deleteMany({ where: { applicationId: { in: appIds } } }); await db.opportunityApplication.deleteMany({ where: { id: { in: appIds } } });
       await db.opportunityAsset.deleteMany({ where: { organizationId: { in: organizations } } });
       await db.opportunityCollaborator.deleteMany({ where: { organizationId: { in: organizations } } });

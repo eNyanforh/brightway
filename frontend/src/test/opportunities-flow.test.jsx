@@ -336,3 +336,55 @@ it("application decisions appear in Notifications with All and Unread views", as
   expect(fetch.mock.calls.at(-1)[0]).toContain("view=unread"); await user.click(screen.getByRole("button", { name: "Mark read", exact: true }));
   await waitFor(() => expect(screen.queryByRole("link", { name: opp.title })).toBeNull());
 });
+
+it("scholarship applicants persist declarations, see eligibility explanations, and cannot submit explicit required failures", async () => {
+  const scholarship = { ...opp, type: "SCHOLARSHIP", details: { academicLevels: ["UNDERGRADUATE"], eligibleCountries: ["Liberia"], eligibilityPriority: { eligibleCountries: "PREFERRED" } }, questions: [] };
+  const writes = [];
+  vi.stubGlobal("fetch", vi.fn((url, options) => {
+    if (options?.method === "PUT") {
+      const body = JSON.parse(options.body); writes.push(body);
+      return reply({ ...app, opportunity: scholarship, status: body.action === "SUBMIT" ? "SUBMITTED" : "DRAFT", version: writes.length, scholarshipDeclarations: body.scholarshipDeclarations });
+    }
+    return reply({ opportunity: scholarship, application: null });
+  }));
+  const user = mount(<OpportunityDetailPage />);
+  const required = await screen.findByLabelText("Academic level: UNDERGRADUATE");
+  const preferred = screen.getByLabelText("Eligible country: Liberia");
+  await user.selectOptions(required, "DOES_NOT_MEET");
+  await user.selectOptions(preferred, "DOES_NOT_MEET");
+  await user.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("button", { name: "Submit application" }).disabled).toBe(true);
+  expect(screen.getByText(/do not meet a required criterion/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText("Draft saved.");
+  expect(writes[0].scholarshipDeclarations).toEqual({ academicLevels: "DOES_NOT_MEET", eligibleCountries: "DOES_NOT_MEET" });
+  await user.selectOptions(screen.getByLabelText("Academic level: UNDERGRADUATE"), "UNSURE");
+  await user.click(screen.getByRole("button", { name: "Submit application" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toMatchObject({ action: "SUBMIT", scholarshipDeclarations: { academicLevels: "UNSURE", eligibleCountries: "DOES_NOT_MEET" } });
+  await screen.findByText("Applicant declarations are not verified eligibility findings.");
+});
+
+it("primary administrators see scholarship rankings and assign reviewers without exposing final decisions to staff", async () => {
+  const scholarship = { ...opp, type: "SCHOLARSHIP", details: { academicLevels: ["MASTERS"] }, questions: [] };
+  const candidate = { id: "member-1", name: "Jane Reviewer", username: "jane" };
+  const submitted = { ...app, opportunity: scholarship, status: "SUBMITTED", submittedAt: "2030-01-15T12:00:00Z", profileSnapshot: { name: "Applicant One" }, opportunitySnapshot: { title: scholarship.title, details: scholarship.details, questions: [] }, canReview: true, scholarshipReview: {
+    method: "SINGLE_REVIEWER", criteria: [{ id: "academicLevels", label: "Academic level", description: "MASTERS", priority: "REQUIRED" }], rubric: [], selectionCriteria: ["Merit"], candidates: [candidate], canAssign: true, canAssess: false, reviews: [], summary: { assigned: 0, completed: 0, complete: false },
+  } };
+  const calls = [];
+  vi.stubGlobal("fetch", vi.fn((url, options) => {
+    if (url.includes("/selection")) return reply({ items: [{ id: app.id, name: "Applicant One", status: "SUBMITTED", assigned: 0, completed: 0, score: null, rank: null }], nextOffset: null });
+    if (url.endsWith("/scholarships?")) return reply({ items: [{ id, title: scholarship.title, awardsAvailable: 1, counts: { SUBMITTED: 1 } }], nextCursor: null });
+    if (url.endsWith("/reviewers")) { calls.push(JSON.parse(options.body)); return reply({ ...submitted, status: "UNDER_REVIEW", version: 2, scholarshipReview: { ...submitted.scholarshipReview, reviews: [{ id: "review", membershipId: candidate.id }], summary: { assigned: 1, completed: 0, complete: false } } }); }
+    if (url.includes("/applications/" + app.id)) return reply(submitted);
+    return reply({ items: [submitted], nextCursor: null });
+  }));
+  const user = mount(<OrganizationApplications organization={org} role="PRIMARY_ADMIN" />, "/test");
+  await user.click(await screen.findByRole("button", { name: "Scholarship selection dashboard" }));
+  await user.selectOptions(await screen.findByLabelText("Scholarship"), id);
+  await user.click(await screen.findByRole("button", { name: "Open application" }));
+  await user.click(await screen.findByRole("radio", { name: /Jane Reviewer/ }));
+  await user.click(screen.getByRole("button", { name: "Save reviewer assignments" }));
+  await waitFor(() => expect(calls).toEqual([{ expectedVersion: 1, membershipIds: [candidate.id] }]));
+  expect(screen.queryByRole("button", { name: "Save decision" })).toBeNull();
+});

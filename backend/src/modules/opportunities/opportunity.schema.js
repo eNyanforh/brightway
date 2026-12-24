@@ -191,8 +191,18 @@ export const applicationInput = z.strictObject({
   shareProfile: z.boolean().default(false),
   // Separate opt-in for displaying participation on public Challenge cards.
   publicParticipant: z.boolean().default(false),
+  scholarshipDeclarations: z.record(z.string().max(64), z.enum(["MEETS", "DOES_NOT_MEET", "UNSURE"])).refine(v => Object.keys(v).length <= 80).optional(),
   answers: z.record(identifier, z.union([text(5000), z.boolean(), z.array(text(150).min(1)).max(12)])).refine(v => Object.keys(v).length <= 20 + MAX_CHALLENGE_POST_TYPES),
 });
+export const scholarshipAssignmentInput = z.strictObject({ expectedVersion: version,
+  membershipIds: z.array(identifier).min(1).max(10).refine(ids => new Set(ids).size === ids.length) });
+export const scholarshipAssessmentInput = z.strictObject({ expectedVersion: version,
+  checks: z.record(z.string().max(64), z.enum(["CONFIRMED", "NOT_MET", "UNVERIFIED"])).refine(v => Object.keys(v).length <= 80),
+  scores: z.record(identifier, z.number().int().min(0).max(100)).refine(v => Object.keys(v).length <= 10),
+  overallScore: z.number().int().min(0).max(100).optional(),
+  recommendation: z.enum(["RECOMMEND", "DO_NOT_RECOMMEND"]),
+  notes: text(2000).min(1) });
+export const scholarshipRankingInput = z.strictObject({ offset: z.coerce.number().int().min(0).max(1000000).default(0) });
 export const withdrawInput = z.strictObject({ expectedVersion: version });
 export const decisionInput = z.strictObject({ expectedVersion: version,
   status: z.enum(["UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED"]), feedback: text(1000).default("") });

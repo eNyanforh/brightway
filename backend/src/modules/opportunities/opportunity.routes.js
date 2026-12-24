@@ -63,6 +63,10 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.patch(path + "/opportunities/:id", write, respond((r, a) => opportunities.edit(a, r.params.organizationId, r.params.id, r.body)));
   router.put(path + "/opportunities/:id/status", write, respond((r, a) => opportunities.setStatus(a, r.params.organizationId, r.params.id, r.body)));
   router.get(path + "/applications", read, respond((r, a) => opportunities.reviewList(a, r.params.organizationId, r.query)));
+  router.get(path + "/scholarships", read, respond((r, a) => opportunities.scholarshipDashboard(a, r.params.organizationId, r.query)));
+  router.get(path + "/scholarships/:opportunityId/selection", read, respond((r, a) => opportunities.scholarshipRanking(a, r.params.organizationId, r.params.opportunityId, r.query)));
+  router.put(path + "/applications/:applicationId/reviewers", write, respond((r, a) => opportunities.assignScholarshipReviewers(a, r.params.organizationId, r.params.applicationId, r.body)));
+  router.put(path + "/applications/:applicationId/assessment", write, respond((r, a) => opportunities.assessScholarship(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.get(path + "/applications/:applicationId", read, respond((r, a) => opportunities.reviewDetail(a, r.params.organizationId, r.params.applicationId)));
   router.put(path + "/applications/:applicationId/status", write, respond((r, a) => opportunities.decide(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.get(path + "/applications/:applicationId/files/:fileId", read, download(true));
