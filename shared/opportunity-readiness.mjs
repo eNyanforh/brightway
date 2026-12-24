@@ -1,3 +1,4 @@
+import { scholarshipOpeningInstant } from "./opportunity-timezone.mjs";
 import { requiredDocumentLabels, missingDocumentQuestions } from "./opportunity-documents.mjs";
 export function opportunityPublicationIssues(opportunity, currentTime = Date.now()) {
   const { type, details: d = {}, questions = [], jobDetails } = opportunity;
@@ -31,7 +32,7 @@ export function opportunityPublicationIssues(opportunity, currentTime = Date.now
     need(list(d.eligibleCountries), "Enter at least one eligible country, or Worldwide.");
     need(list(d.selectionCriteria), "Enter at least one selection criterion.");
     if (d.openingDate && opportunity.deadline &&
-        new Date(d.openingDate + "T00:00:00Z") > new Date(opportunity.deadline))
+        !(scholarshipOpeningInstant(d) < new Date(opportunity.deadline)))
       issues.push("Application opening date must be before the deadline.");
     if (d.awardsAvailable != null)
       need(Number.isInteger(d.awardsAvailable) && d.awardsAvailable > 0, "Number of awards must be a positive whole number.");
@@ -43,7 +44,7 @@ export function opportunityPublicationIssues(opportunity, currentTime = Date.now
       issues.push("Announcement date must not precede the end of review.");
     if (d.selectionMethod === "SCORING_RUBRIC") {
       const rows = Array.isArray(d.scoringRubric) ? d.scoringRubric : [];
-      need(rows.length > 0 && rows.every(row => row.label?.trim() && Number.isInteger(row.weight) && row.weight >= 0) &&
+      need(rows.length > 0 && new Set(rows.map(row => row.id)).size === rows.length && rows.every(row => row.label?.trim() && Number.isInteger(row.weight) && row.weight >= 0) &&
         rows.reduce((total, row) => total + row.weight, 0) === 100,
         "Scoring rubric requires named criteria whose weights total 100%.");
     }

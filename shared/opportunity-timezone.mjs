@@ -32,3 +32,19 @@ export function scholarshipDeadlineToIso(value, timezone) {
     throw new RangeError("This local time does not exist in the selected timezone.");
   return new Date(instant).toISOString();
 }
+
+// Use the same institutional timezone for opening dates and closing instants.
+// A calendar date with an unusual midnight transition opens at its first valid minute.
+export function scholarshipOpeningInstant(details = {}) {
+  if (!details.openingDate) return null;
+  const timezone = details.deadlineTimezone || "UTC";
+  const calendar = new Date(details.openingDate + "T00:00:00Z");
+  if (!Number.isFinite(+calendar) || calendar.toISOString().slice(0, 10) !== details.openingDate) return new Date(NaN);
+  // Bound the search to three hours of midnight daylight-saving transitions.
+  for (let minute = 0; minute < 180; minute++) {
+    const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    try { return new Date(scholarshipDeadlineToIso(details.openingDate + "T" + time, timezone)); }
+    catch { /* A skipped local minute cannot open the application. */ }
+  }
+  return new Date(NaN);
+}

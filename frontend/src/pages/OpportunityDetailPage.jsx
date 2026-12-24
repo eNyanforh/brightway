@@ -5,6 +5,9 @@ import { useAuth } from "../auth/useAuth";
 import { JOB_TYPES, JOB_COMPENSATION_TYPES, formatJobSalary, OPPORTUNITY_TYPES, APPLICATION_STATUSES, OPPORTUNITY_STATUSES } from "../../../shared/opportunities.mjs";
 import OpportunityOrganization from "../components/opportunities/OpportunityOrganization";
 import ApplicationQuestions from "../components/opportunities/ApplicationQuestions";
+import ScholarshipEligibility from "../components/opportunities/ScholarshipEligibility";
+import { scholarshipOpeningInstant } from "../../../shared/opportunity-timezone.mjs";
+import { scholarshipCriteria, screeningIssues } from "../../../shared/scholarship-selection.mjs";
 import ApplicationHistory from "../components/opportunities/ApplicationHistory";
 import OpportunityExtendedDetails from "../components/opportunities/OpportunityExtendedDetails";
 import { CHALLENGE_PRIZE_TYPES, challengePrizeValue } from "../../../shared/challenges.mjs";
@@ -19,6 +22,7 @@ export default function OpportunityDetailPage({ application = false }) {
 }
 function Detail({ id, applicationRoute }) {
   const [opportunity, setOpportunity] = useState(null), [app, setApp] = useState(null), [answers, setAnswers] = useState({});
+  const [declarations, setDeclarations] = useState({});
   const [error, setError] = useState(null), [notice, setNotice] = useState(""), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [consent, setConsent] = useState(false), [publicParticipant, setPublicParticipant] = useState(false), [withdrawOpen, setWithdrawOpen] = useState(false);
   const current = useRef(null), lock = useRef(false);
   const load = useCallback(async () => {
@@ -27,7 +31,7 @@ function Detail({ id, applicationRoute }) {
       let row, application;
       if (applicationRoute) { application = await api.application(id, controller.signal); row = application.opportunity; }
       else { const result = await api.detail(id, controller.signal); row = result.opportunity; application = result.application ? await api.application(result.application.id, controller.signal) : null; }
-      if (!controller.signal.aborted) { setOpportunity(row); setApp(application); setAnswers(application?.answers || {}); setError(null); setDirty(false); }
+      if (!controller.signal.aborted) { setOpportunity(row); setApp(application); setAnswers(application?.answers || {}); setDeclarations(application?.scholarshipDeclarations || {}); setError(null); setDirty(false); }
     } catch (e) { if (!controller.signal.aborted) setError(e); }
   }, [id, applicationRoute]);
   useEffect(() => { let active = true; queueMicrotask(() => { if (active) void load(); }); return () => { active = false; current.current?.abort(); }; }, [load]);
@@ -35,12 +39,13 @@ function Detail({ id, applicationRoute }) {
   async function action(work) {
     if (lock.current) return; lock.current = true; setBusy(true); setNotice(""); setError(null);
     const controller = new AbortController(); current.current = controller;
-    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : "Draft saved."); } }
+    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : "Draft saved."); } }
     catch (e) { if (!controller.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) setNotice(""); } }
     finally { if (!controller.signal.aborted) { lock.current = false; setBusy(false); } }
   }
   const payload = (action, version = app?.version || 0) => ({ action, shareProfile: consent,
     ...(opportunity.type === "CHALLENGE" ? { publicParticipant } : {}),
+    ...(opportunity.type === "SCHOLARSHIP" ? { scholarshipDeclarations: declarations } : {}),
     expectedVersion: version, expectedOpportunityVersion: opportunity.version, answers: Object.fromEntries(Object.entries(answers).filter(([, v]) => v !== undefined)) });
   async function upload(questionId, file) {
     if (file.size > 5 * 1024 * 1024) { setError(new Error("Choose a file up to 5 MiB.")); return; }
@@ -53,13 +58,16 @@ function Detail({ id, applicationRoute }) {
     });
   }
   const opensAt = opportunity?.type === "SCHOLARSHIP" && opportunity?.details?.openingDate ?
-    new Date(opportunity.details.openingDate + "T00:00:00Z") : null;
+    scholarshipOpeningInstant(opportunity.details) : null;
   const open = opportunity?.status === "PUBLISHED" && new Date(opportunity.deadline) > new Date() &&
     (!opensAt || opensAt <= new Date());
   const editable = open && (!app || app.status === "DRAFT");
   const blocked = busy || [401, 404, 409].includes(error?.status);
   const questions = app?.opportunitySnapshot?.questions || opportunity?.questions || [];
   const postRequirements = app?.opportunitySnapshot?.postRequirements || opportunity?.postRequirements || [];
+  const scholarship = opportunity?.type === "SCHOLARSHIP";
+  const eligibilityDetails = app?.opportunitySnapshot?.details || opportunity?.details || {};
+  const eligibilityIncomplete = scholarship && screeningIssues(scholarshipCriteria(eligibilityDetails), declarations).length > 0;
   const challenge = opportunity?.type === "CHALLENGE";
   const opportunityBackground = opportunity?.coverAssetId || (challenge ? opportunity?.backgroundAssetId || opportunity?.titleAssetId : null);
   const coverBackground = opportunityBackground ? api.challengeAssetUrl(opportunityBackground) : null;
@@ -112,10 +120,11 @@ function Detail({ id, applicationRoute }) {
           {!editable && app?.feedback && <div className="bw-op-feedback"><h3>Update from the organization</h3><p>{app.feedback}</p></div>}
           {(editable || app) && <>
             {editable && <p>Save a draft at any time. Required questions are marked with an asterisk.</p>}
+            {scholarship && <ScholarshipEligibility details={eligibilityDetails} declarations={declarations} screening={app?.scholarshipScreening} readOnly={!editable} disabled={blocked} onChange={(key, value) => { setDeclarations(old => { const next = { ...old }; if (value) next[key] = value; else delete next[key]; return next; }); setDirty(true); }} />}
             <ChallengeApplicationPosts requirements={postRequirements} answers={answers} readOnly={!editable}
               disabled={blocked} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); setDirty(true); }} />
             <ApplicationQuestions questions={questions} answers={answers} files={app?.files} applicationId={app?.id} disabled={blocked} readOnly={!editable} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); setDirty(true); }} onFile={upload} />
-            {editable && <><div className="bw-op-consent"><label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !consent} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
+            {editable && <><div className="bw-op-consent"><label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !consent || eligibilityIncomplete} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
           </>}
         </section>
         {app && <ApplicationHistory events={app.events} />}

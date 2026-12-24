@@ -1300,6 +1300,7 @@ model OrganizationMembership {
   updatedAt DateTime @default(now()) @updatedAt
   enabled Boolean @default(true)
   createdAt DateTime @default(now())
+  scholarshipReviews ScholarshipReview[]
   @@unique([organizationId, accountId])
   @@index([accountId, enabled])
 }
@@ -1785,6 +1786,9 @@ model OpportunityApplication {
   // Immutable, consented professional information, never private contact fields.
   profileSnapshot Json?
   opportunitySnapshot Json?
+  scholarshipDeclarations Json?
+  scholarshipScreening Json?
+  scholarshipReviews ScholarshipReview[]
   feedback String @default("") @db.VarChar(1000)
   submittedAt DateTime?
   withdrawnAt DateTime?
@@ -1798,6 +1802,36 @@ model OpportunityApplication {
   @@index([applicantId, createdAt, id])
   @@index([opportunityId, status, createdAt, id])
   @@index([opportunityId, publicParticipant, submittedAt, id], map: "opp_app_public_participant_idx")
+}
+model ScholarshipReview {
+  id String @id @default(uuid())
+  applicationId String
+  application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  membershipId String
+  membership OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  active Boolean @default(true)
+  assessment Json?
+  score Float?
+  eligible Boolean?
+  recommended Boolean?
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  revisions ScholarshipAssessmentRevision[]
+  @@unique([applicationId, membershipId])
+  @@index([membershipId, active])
+}
+model ScholarshipAssessmentRevision {
+  id String @id @default(uuid())
+  reviewId String
+  review ScholarshipReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  applicationVersion Int
+  assessment Json
+  score Float
+  eligible Boolean
+  recommended Boolean
+  createdAt DateTime @default(now())
+  @@unique([reviewId, applicationVersion])
 }
 model OpportunityApplicationFile {
   id String @id @default(uuid())

@@ -129,7 +129,7 @@ function Workspace({ actor, usernameLabel, id, section }) {
     {id && view && sectionAllowed && section === "messages" && <MessagesPage />}
     {id && view && sectionAllowed && section === "posts" && <PostsPanel key={actor + ":" + id} organization={view.organization} disabled={stale || Boolean(error)} />}
     {id && view && sectionAllowed && section === "opportunities" && <OrganizationOpportunities key={actor + ":" + id} organization={view.organization} disabled={stale || Boolean(error)} />}
-    {id && view && sectionAllowed && section === "applications" && <OrganizationApplications key={actor + ":" + id} organization={view.organization} disabled={stale || Boolean(error)} />}
+    {id && view && sectionAllowed && section === "applications" && <OrganizationApplications key={actor + ":" + id} organization={view.organization} role={view.membership?.role} disabled={stale || Boolean(error)} />}
     {id && view && sectionAllowed && section === "programs" && <OrganizationPrograms key={actor + ":" + id} organization={view.organization} disabled={stale || Boolean(error)} />}
     {id && view && sectionAllowed && section === "admissions" && <OrganizationAdmissions key={actor + ":" + id} organization={view.organization} disabled={stale || Boolean(error)} />}
     {id && view && sectionAllowed && section === "staff" && <OrganizationStaff organization={view.organization} actorUsername={usernameLabel} staff={staff} filters={filters} onFilter={filterStaff}

@@ -47,5 +47,9 @@ export const opportunitiesApi = {
   status: (id, opportunityId, body, signal) => request(org(id) + "/opportunities/" + encodeURIComponent(opportunityId) + "/status", { method: "PUT", body, signal }),
   reviews: (id, params, signal) => list(org(id) + "/applications" + query(params), signal),
   review: (id, applicationId, signal) => request(org(id) + "/applications/" + encodeURIComponent(applicationId), { signal }),
+  scholarships: (id, cursor, signal) => list(org(id) + "/scholarships" + query({ cursor }), signal),
+  scholarshipRanking: (id, opportunityId, offset, signal) => list(org(id) + "/scholarships/" + encodeURIComponent(opportunityId) + "/selection" + query({ offset }), signal),
+  assignScholarshipReviewers: (id, applicationId, body, signal) => request(org(id) + "/applications/" + encodeURIComponent(applicationId) + "/reviewers", { method: "PUT", body, signal }),
+  assessScholarship: (id, applicationId, body, signal) => request(org(id) + "/applications/" + encodeURIComponent(applicationId) + "/assessment", { method: "PUT", body, signal }),
   decide: (id, applicationId, body, signal) => request(org(id) + "/applications/" + encodeURIComponent(applicationId) + "/status", { method: "PUT", body, signal }),
 };

@@ -5,6 +5,7 @@ import { assertNetworkSession, lockNetworkAccounts } from "../network/network-au
 import { assertMfaSession } from "../auth/mfa.service.js";
 import { requireOrganizationProfile } from "../organizations/organization-profile.schema.js";
 import { ownerProfileSelect, profileView } from "../profile/profile.service.js";
+import { notify } from "../notifications/platform-notification.js";
 import { verifiedCredentials } from "../notifications/notifications.service.js";
 import { processEvidence } from "../credentials/evidence.process.js";
 import { fail } from "../network/network.schema.js";
@@ -12,6 +13,8 @@ import * as input from "./opportunity.schema.js";
 import { processPhoto, processCoverPhoto } from "../photos/photo.image.js";
 import { challengePrizeValue } from "../../../../shared/challenges.mjs";
 import { opportunityPublicationIssues } from "../../../../shared/opportunity-readiness.mjs";
+import { scholarshipOpeningInstant } from "../../../../shared/opportunity-timezone.mjs";
+import { scholarshipCriteria, screeningIssues, selectionMethod, reviewerCountValid, assessScholarship, selectionSummary } from "../../../../shared/scholarship-selection.mjs";
 import { requiredDocumentLabels } from "../../../../shared/opportunity-documents.mjs";
 
 const MANAGE = "organization.opportunities.manage", REVIEW = "organization.applications.review";
@@ -22,7 +25,7 @@ const opportunitySelect = { id: true, type: true, title: true, description: true
   collaborators: { where: { state: "ACCEPTED", organization: publicOrganization }, select: collaboratorSelect } };
 const managedOpportunitySelect = { ...opportunitySelect, collaborators: { select: collaboratorSelect } };
 const fileSelect = { id: true, questionId: true, contentType: true, size: true, createdAt: true };
-const applicationSelect = { id: true, status: true, version: true, answers: true, profileSnapshot: true, opportunitySnapshot: true, feedback: true, submittedAt: true, withdrawnAt: true, publicParticipant: true, createdAt: true, opportunityId: true,
+const applicationSelect = { id: true, status: true, version: true, answers: true, scholarshipDeclarations: true, scholarshipScreening: true, profileSnapshot: true, opportunitySnapshot: true, feedback: true, submittedAt: true, withdrawnAt: true, publicParticipant: true, createdAt: true, opportunityId: true,
   opportunity: { select: opportunitySelect }, files: { select: fileSelect }, events: { select: { id: true, fromStatus: true, toStatus: true, feedback: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } };
 const conflict = () => fail(409, "This opportunity or application changed. Reload the saved version before continuing.");
 const unavailable = () => fail(404, "This opportunity or application is unavailable.");
@@ -80,7 +83,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     const row = await opportunity(db, opportunityId);
     if (row.status !== "PUBLISHED" || row.deadline <= now()) throw fail(409, "This opportunity is no longer accepting applications.");
     if (row.type === "SCHOLARSHIP" && row.details?.openingDate &&
-        new Date(row.details.openingDate + "T00:00:00Z") > now())
+        !(scholarshipOpeningInstant(row.details) <= now()))
       throw fail(409, "Scholarship applications have not opened yet.");
     return row;
   }
@@ -313,10 +316,58 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     await lockOpportunity(db, app.opportunityId);
     return ownedApplication(db, actor, applicationId);
   }
-  async function reviewedApplication(db, organizationId, applicationId) {
-    const app = await db.opportunityApplication.findFirst({ where: { id: applicationId, submittedAt: { not: null }, opportunity: { organizationId } }, select: { ...applicationSelect, applicantId: true } });
+  const eligibleReviewer = { enabled: true, account: { status: "ACTIVE", emailVerifiedAt: { not: null } },
+    OR: [{ role: "PRIMARY_ADMIN" }, { permissions: { has: REVIEW } }] };
+  async function reviewerMembership(db, actor, organizationId) {
+    const member = await db.organizationMembership.findFirst({ where: { ...eligibleReviewer, organizationId, accountId: actor.accountId },
+      select: { id: true, role: true } });
+    if (!member) throw fail(403, "Your reviewer access is unavailable.");
+    return member;
+  }
+  function reviewerScope(member) {
+    return member.role === "PRIMARY_ADMIN" ? {} : { OR: [
+      { opportunity: { type: { not: "SCHOLARSHIP" } } },
+      { scholarshipReviews: { some: { active: true, membershipId: member.id } } },
+    ] };
+  }
+  async function reviewedApplication(db, actor, organizationId, applicationId) {
+    const member = await reviewerMembership(db, actor, organizationId);
+    const app = await db.opportunityApplication.findFirst({ where: { id: applicationId, submittedAt: { not: null }, opportunity: { organizationId }, ...reviewerScope(member) }, select: { ...applicationSelect, applicantId: true } });
     if (!app) throw unavailable();
     return app;
+  }
+  const scholarshipTerms = app => app.opportunitySnapshot?.details || app.opportunity.details || {};
+  const reviewOpen = app => ["SUBMITTED", "UNDER_REVIEW"].includes(app.status) && !["CANCELLED", "REMOVED"].includes(app.opportunity.status);
+  async function currentReviews(db, app) {
+    return db.scholarshipReview.findMany({ where: { applicationId: app.id, active: true,
+      membership: { ...eligibleReviewer, organizationId: app.opportunity.organizationId, accountId: { not: app.applicantId } } },
+      orderBy: { id: "asc" } });
+  }
+  async function reviewProjection(db, actor, orgId, app) {
+    const { applicantId, ...result } = app;
+    if (app.opportunity.type !== "SCHOLARSHIP") return { ...result, canReview: applicantId !== actor.accountId };
+    const member = await reviewerMembership(db, actor, orgId);
+    const admin = member.role === "PRIMARY_ADMIN" && applicantId !== actor.accountId;
+    const reviews = await currentReviews(db, app);
+    const own = reviews.find(r => r.membershipId === member.id);
+    const details = scholarshipTerms(app), method = selectionMethod(details);
+    const activeCount = await db.scholarshipReview.count({ where: { applicationId: app.id, active: true } });
+    const summary = selectionSummary(method, reviews, activeCount);
+    const candidates = admin ? await db.organizationMembership.findMany({
+      where: { ...eligibleReviewer, organizationId: orgId, accountId: { not: applicantId } },
+      select: { id: true, account: { select: { username: true, person: { select: { firstName: true, lastName: true } } } } },
+      orderBy: { id: "asc" },
+    }) : [];
+    return { ...result, canReview: admin, scholarshipReview: {
+      method, criteria: scholarshipCriteria(details), selectionCriteria: details.selectionCriteria || [], rubric: details.scoringRubric || [],
+      canAssign: admin && reviewOpen(app), canAssess: Boolean(own && reviewOpen(app)), ownAssessment: own?.assessment || null,
+      candidates: candidates.map(m => ({ id: m.id, name: [m.account.person.firstName, m.account.person.lastName].filter(Boolean).join(" "), username: m.account.username })),
+      // Individual reviewers do not see colleagues' assessments or scores.
+      ...(admin ? { reviews, summary } : { summary: { assigned: reviews.length, completed: summary.completed } }),
+    } };
+  }
+  function ensureReviewOpen(app) {
+    if (app.opportunity.type !== "SCHOLARSHIP" || !reviewOpen(app)) throw fail(409, "This scholarship application is not open for assessment.");
   }
   return {
     async searchCollaborators(actor, organizationId, query) {
@@ -540,7 +591,10 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         if (row.publishedAt && row.type === "SCHOLARSHIP") {
           const critical = ["category", "academicLevels", "fundingType", "currency", "value", "awardsAvailable",
             "eligibleCountries", "minAge", "maxAge", "education", "academicPerformance",
-            "financialNeedRequired", "eligibilityCriteria", "eligibilityPriority", "targetGender"];
+            "financialNeedRequired", "eligibilityCriteria", "eligibilityPriority", "targetGender", "fieldsOfStudy", "targetDiscipline",
+            "workExperienceRequired", "experienceMonths", "languages", "selectionMethod", "scoringRubric", "selectionCriteria", "selectionStages",
+            "awardDuration", "renewalConditions", "fundingMonths", "tuitionPercent", "livingAllowance", "livingAllowanceAmount",
+            "accommodation", "travelSupport", "healthInsurance", "learningMaterials", "benefits"];
           if (critical.some(key => !isDeepStrictEqual(row.details?.[key] ?? null, data.details?.[key] ?? null)))
             throw fail(409, "Published scholarship awards and eligibility are locked. Create a new scholarship if these terms must change.");
         }
@@ -598,8 +652,18 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         if (submit && !data.shareProfile) throw fail(400, "Confirm sharing your application and professional profile with this organization.");
         if (submit && row.type === "CHALLENGE")
           await validatePublishedChallengePosts(db, actor, row.postRequirements, data.answers);
+        let declarations, screening;
+        if (row.type === "SCHOLARSHIP") {
+          const criteria = scholarshipCriteria(row.details || {});
+          declarations = data.scholarshipDeclarations ?? previous?.scholarshipDeclarations ?? {};
+          const issues = screeningIssues(criteria, declarations, submit);
+          if (issues.length) throw fail(400, issues[0]);
+          if (submit) screening = criteria.map(c => ({ ...c, declaration: declarations[c.id] }));
+        } else if (data.scholarshipDeclarations !== undefined) throw fail(400, "Eligibility declarations apply only to scholarships.");
         const snapshot = submit ? await profileSnapshot(db, actor) : null;
         const saved = { answers: data.answers,
+          ...(declarations !== undefined ? { scholarshipDeclarations: declarations } : {}),
+          ...(screening !== undefined ? { scholarshipScreening: screening } : {}),
           ...(submit ? { publicParticipant: row.type === "CHALLENGE" && data.publicParticipant } : {}),
           ...(submit ? { status: "SUBMITTED", submittedAt: now(), profileSnapshot: snapshot,
           opportunitySnapshot: { title: row.title, type: row.type, organization: row.organization.name, questions: row.questions, description: row.description, location: row.location, workMode: row.workMode, jobDetails: row.jobDetails, details: row.details, prize: row.prize, prizes: row.prizes, postRequirements: row.postRequirements, version: row.version, deadline: row.deadline.toISOString() } } : {}) };
@@ -627,31 +691,155 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     },
     async reviewList(actor, organizationId, query) {
       const q = input.parse(input.reviewListInput, query);
-      return organizationWork(actor, organizationId, REVIEW, (db, orgId) => page(db, "opportunityApplication", { submittedAt: { not: null }, opportunity: { organizationId: orgId }, ...(q.opportunityId ? { opportunityId: q.opportunityId } : {}), ...(q.status ? { status: q.status } : {}) }, q.cursor, applicationSelect));
+      return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
+        const member = await reviewerMembership(db, actor, orgId);
+        return page(db, "opportunityApplication", { submittedAt: { not: null }, opportunity: { organizationId: orgId }, ...reviewerScope(member),
+          ...(q.opportunityId ? { opportunityId: q.opportunityId } : {}), ...(q.status ? { status: q.status } : {}) }, q.cursor, applicationSelect);
+      });
     },
     async reviewDetail(actor, organizationId, applicationId) {
+      return organizationWork(actor, organizationId, REVIEW, async (db, orgId) =>
+        reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, id(applicationId))));
+    },
+    async assignScholarshipReviewers(actor, organizationId, applicationId, body) {
+      const data = input.parse(input.scholarshipAssignmentInput, body);
       return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
-        const { applicantId, ...app } = await reviewedApplication(db, orgId, id(applicationId));
-        return { ...app, canReview: applicantId !== actor.accountId };
+        const member = await reviewerMembership(db, actor, orgId);
+        if (member.role !== "PRIMARY_ADMIN") throw fail(403, "Only the primary administrator can assign scholarship reviewers.");
+        const app = await reviewedApplication(db, actor, orgId, id(applicationId));
+        await lockOpportunity(db, app.opportunityId);
+        ensureReviewOpen(app);
+        if (app.applicantId === actor.accountId) throw fail(403, "You cannot review your own application.");
+        if (app.version !== data.expectedVersion) throw conflict();
+        const method = selectionMethod(scholarshipTerms(app));
+        if (!reviewerCountValid(method, data.membershipIds.length)) throw fail(400, method === "COMMITTEE" ? "Assign two to ten committee members." : "Assign exactly one reviewer.");
+        const members = await db.organizationMembership.findMany({ where: { ...eligibleReviewer,
+          organizationId: orgId, accountId: { not: app.applicantId }, id: { in: data.membershipIds } }, select: { id: true, accountId: true } });
+        if (members.length !== data.membershipIds.length) throw fail(400, "Choose eligible reviewers from this organization, excluding the applicant.");
+        const existing = await db.scholarshipReview.findMany({ where: { applicationId: app.id } });
+        const removed = existing.filter(r => r.active && !data.membershipIds.includes(r.membershipId));
+        await db.scholarshipReview.updateMany({ where: { applicationId: app.id, active: true, membershipId: { notIn: data.membershipIds } }, data: { active: false } });
+        for (const membershipId of data.membershipIds) {
+          const prior = existing.find(r => r.membershipId === membershipId);
+          if (!prior) await db.scholarshipReview.create({ data: { applicationId: app.id, membershipId } });
+          else if (!prior.active) await db.scholarshipReview.update({ where: { id: prior.id }, data: {
+            active: true, assessment: Prisma.DbNull, score: null, eligible: null, recommended: null, completedAt: null } });
+        }
+        await db.opportunityApplication.update({ where: { id: app.id }, data: { status: "UNDER_REVIEW", version: { increment: 1 } } });
+        if (app.status === "SUBMITTED") await event(db, actor, app, "UNDER_REVIEW", "Your application has been assigned for review.");
+        for (const assigned of members.filter(m => !existing.some(r => r.membershipId === m.id && r.active))) {
+          if (assigned.accountId !== actor.accountId) await notify(db, { recipientId: assigned.accountId,
+            eventKey: `scholarship-review:${app.id}:${app.version + 1}`, kind: "SCHOLARSHIP_REVIEW_ASSIGNED",
+            title: "A scholarship application has been assigned to you for review.",
+            href: `/organization-workspace/${orgId}/applications`, actorAccountId: actor.accountId });
+        }
+        await audit(db, actor, orgId, "SCHOLARSHIP_REVIEWERS_ASSIGNED", app.id, { membershipIds: data.membershipIds, removed: removed.map(r => r.membershipId) });
+        return reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, app.id));
+      });
+    },
+    async assessScholarship(actor, organizationId, applicationId, body) {
+      const data = input.parse(input.scholarshipAssessmentInput, body);
+      return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
+        const app = await reviewedApplication(db, actor, orgId, id(applicationId));
+        await lockOpportunity(db, app.opportunityId);
+        ensureReviewOpen(app);
+        if (app.version !== data.expectedVersion) throw conflict();
+        if (app.applicantId === actor.accountId) throw fail(403, "You cannot review your own application.");
+        const member = await reviewerMembership(db, actor, orgId);
+        const review = (await currentReviews(db, app)).find(r => r.membershipId === member.id);
+        if (!review) throw fail(403, "You must be assigned to assess this application.");
+        const { expectedVersion, ...assessment } = data;
+        let computed;
+        try { computed = assessScholarship(scholarshipTerms(app), assessment); }
+        catch (error) { throw fail(400, error.message); }
+        await db.scholarshipReview.update({ where: { id: review.id }, data: { assessment, ...computed, completedAt: now() } });
+        await db.scholarshipAssessmentRevision.create({ data: { reviewId: review.id, applicationVersion: app.version + 1,
+          assessment, ...computed, createdAt: now() } });
+        await db.opportunityApplication.update({ where: { id: app.id }, data: { version: { increment: 1 } } });
+        await audit(db, actor, orgId, "SCHOLARSHIP_ASSESSMENT_SAVED", app.id, { membershipId: member.id, revised: Boolean(review.completedAt) });
+        return reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, app.id));
+      });
+    },
+    async scholarshipDashboard(actor, organizationId, query) {
+      const q = input.parse(input.listInput, query);
+      return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
+        const member = await reviewerMembership(db, actor, orgId);
+        if (member.role !== "PRIMARY_ADMIN") throw fail(403, "Only the primary administrator can access the scholarship selection dashboard.");
+        const result = await page(db, "opportunity", { organizationId: orgId, type: "SCHOLARSHIP", publishedAt: { not: null } }, q.cursor, opportunitySelect);
+        const counts = await db.opportunityApplication.groupBy({ by: ["opportunityId", "status"], where: { opportunityId: { in: result.items.map(r => r.id) }, submittedAt: { not: null } }, _count: { _all: true } });
+        return { ...result, items: result.items.map(r => ({ id: r.id, title: r.title, status: r.status, awardsAvailable: r.details?.awardsAvailable ?? null,
+          counts: Object.fromEntries(counts.filter(c => c.opportunityId === r.id).map(c => [c.status, c._count._all])) })) };
+      });
+    },
+    async scholarshipRanking(actor, organizationId, opportunityId, query) {
+      const q = input.parse(input.scholarshipRankingInput, query);
+      return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
+        const member = await reviewerMembership(db, actor, orgId);
+        if (member.role !== "PRIMARY_ADMIN") throw fail(403, "Only the primary administrator can access scholarship rankings.");
+        const opp = await opportunity(db, id(opportunityId), orgId);
+        if (opp.type !== "SCHOLARSHIP" || !opp.publishedAt) throw unavailable();
+        // Derive current scores from active, authorized assignments. Revoked
+        // memberships immediately stop contributing; drafts never enter ranking.
+        const rows = await db.$queryRaw`
+          WITH summaries AS (
+            SELECT a.id, a.status, a."submittedAt", a."profileSnapshot"->>'name' AS name,
+              COUNT(r.id)::int AS assigned, COUNT(r."completedAt")::int AS completed,
+              (SELECT COUNT(*)::int FROM "ScholarshipReview" ar WHERE ar."applicationId"=a.id AND ar.active) AS "activeCount",
+              AVG(r.score) AS score, COALESCE(BOOL_AND(r.eligible), false) AS eligible,
+              COUNT(r.id) FILTER (WHERE r.recommended)::int AS recommendations,
+              COALESCE(a."opportunitySnapshot"->'details'->>'selectionMethod', ${selectionMethod(opp.details || {})}) AS method
+            FROM "OpportunityApplication" a
+            LEFT JOIN "ScholarshipReview" r ON r."applicationId" = a.id AND r.active
+              AND EXISTS (SELECT 1 FROM "OrganizationMembership" m JOIN "Account" ac ON ac.id=m."accountId"
+                WHERE m.id=r."membershipId" AND m."organizationId"=${orgId} AND m.enabled AND m."accountId"<>a."applicantId"
+                  AND ac.status='ACTIVE' AND ac."emailVerifiedAt" IS NOT NULL
+                  AND (m.role='PRIMARY_ADMIN' OR ${REVIEW}=ANY(m.permissions)))
+            WHERE a."opportunityId"=${opp.id} AND a."submittedAt" IS NOT NULL
+            GROUP BY a.id
+          ), qualified AS (
+            SELECT *, (assigned="activeCount" AND assigned=completed AND (CASE WHEN method='COMMITTEE' THEN assigned BETWEEN 2 AND 10 ELSE assigned=1 END)) AS complete
+            FROM summaries
+          ), ranked AS (
+            SELECT *, (complete AND eligible AND recommendations*2>assigned AND status IN ('SUBMITTED','UNDER_REVIEW','SHORTLISTED','SELECTED')) AS qualifying
+            FROM qualified
+          )
+          SELECT id, status, name, "submittedAt", assigned, completed,
+            CASE WHEN complete THEN ROUND(score::numeric, 2)::float8 ELSE NULL END AS score, qualifying,
+            CASE WHEN qualifying THEN (ROW_NUMBER() OVER (ORDER BY qualifying DESC, score DESC NULLS LAST, "submittedAt", id))::int ELSE NULL END AS rank
+          FROM ranked
+          ORDER BY qualifying DESC, score DESC NULLS LAST, "submittedAt", id
+          OFFSET ${q.offset} LIMIT 21`;
+        return { items: rows.slice(0, 20), nextOffset: rows.length > 20 ? q.offset + 20 : null };
       });
     },
     async decide(actor, organizationId, applicationId, body) {
       const data = input.parse(input.decisionInput, body);
       return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
-        const app = await reviewedApplication(db, orgId, id(applicationId));
+        const app = await reviewedApplication(db, actor, orgId, id(applicationId));
         await lockOpportunity(db, app.opportunityId);
-        // The organization row serializes both applicant and reviewer writes.
-        const current = await reviewedApplication(db, orgId, app.id);
+        const current = await reviewedApplication(db, actor, orgId, app.id);
         if (current.applicantId === actor.accountId) throw fail(403, "You cannot review your own application.");
         if (current.version !== data.expectedVersion) throw conflict();
         if (!input.applicationTransitions[current.status].includes(data.status)) throw fail(409, "This application cannot move to that status.");
         if (["CANCELLED", "REMOVED"].includes(current.opportunity.status)) throw fail(409, "This opportunity is no longer available for review.");
+        if (current.opportunity.type === "SCHOLARSHIP") {
+          if ((await reviewerMembership(db, actor, orgId)).role !== "PRIMARY_ADMIN") throw fail(403, "Only the primary administrator can make scholarship decisions.");
+          const details = scholarshipTerms(current), reviews = await currentReviews(db, current);
+          const activeCount = await db.scholarshipReview.count({ where: { applicationId: app.id, active: true } });
+          const summary = selectionSummary(selectionMethod(details), reviews, activeCount);
+          if (!data.feedback.trim()) throw fail(400, "Provide an applicant-facing explanation for the decision.");
+          if (data.status === "UNDER_REVIEW" && current.status === "SUBMITTED") throw fail(409, "Assign scholarship reviewers to begin review.");
+          if (data.status !== "UNDER_REVIEW" && !summary.complete) throw fail(409, "Complete the required reviewer assessments before making a decision.");
+          if (["SHORTLISTED", "SELECTED"].includes(data.status) && !summary.recommended) throw fail(409, "Required eligibility must be confirmed and a majority of reviewers must recommend the applicant.");
+          if (data.status === "SELECTED" && details.awardsAvailable != null) {
+            const allocated = await db.opportunityApplication.count({ where: { opportunityId: current.opportunityId, status: "SELECTED" } });
+            if (allocated >= details.awardsAvailable) throw fail(409, "All available scholarship awards have been allocated.");
+          }
+        }
         await db.opportunityApplication.update({ where: { id: app.id }, data: { status: data.status, feedback: data.feedback, version: { increment: 1 } } });
         await event(db, actor, current, data.status, data.feedback);
         await audit(db, actor, orgId, "APPLICATION_STATUS_CHANGED", app.id, { fromStatus: current.status, toStatus: data.status });
-        const { applicantId, ...result } = await reviewedApplication(db, orgId, app.id);
-        void applicantId;
-        return { ...result, canReview: true };
+        return reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, app.id));
       });
     },
     async upload(actor, applicationId, query, bytes, contentType) {
@@ -687,7 +875,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     },
     async readFile(actor, applicationId, fileId, organizationId) {
       const read = async db => {
-        const app = organizationId ? await reviewedApplication(db, organizationId, id(applicationId)) : await ownedApplication(db, actor, id(applicationId));
+        const app = organizationId ? await reviewedApplication(db, actor, organizationId, id(applicationId)) : await ownedApplication(db, actor, id(applicationId));
         const file = await db.opportunityApplicationFile.findFirst({ where: { id: id(fileId), applicationId: app.id } });
         if (!file) throw unavailable();
         return { storageKey: file.storageKey, contentType: file.contentType };
