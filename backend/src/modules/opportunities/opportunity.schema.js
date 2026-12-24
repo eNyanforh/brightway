@@ -203,6 +203,31 @@ export const scholarshipAssessmentInput = z.strictObject({ expectedVersion: vers
   recommendation: z.enum(["RECOMMEND", "DO_NOT_RECOMMEND"]),
   notes: text(2000).min(1) });
 export const scholarshipRankingInput = z.strictObject({ offset: z.coerce.number().int().min(0).max(1000000).default(0) });
+const workflowBase = { expectedVersion: version };
+const instant = z.iso.datetime({ offset: true });
+const requiredMessage = text(1000).min(1);
+const money = z.string().regex(/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$/).refine(v => Number(v) > 0 && Number(v) <= 1000000000, "Enter a positive amount up to one billion.");
+export const scholarshipOwnerCommand = z.discriminatedUnion("action", [
+  z.strictObject({ ...workflowBase, action: z.literal("RESPOND_INTERVIEW"), interviewId: identifier, response: z.enum(["CONFIRMED", "DECLINED", "RESCHEDULE_REQUESTED"]), message: text(500).default("") }),
+  z.strictObject({ ...workflowBase, action: z.literal("REQUEST_REFERENCE"), username: z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,30}$/), consent: z.literal(true) }),
+  z.strictObject({ ...workflowBase, action: z.literal("REVOKE_REFERENCE"), referenceId: identifier }),
+  z.strictObject({ ...workflowBase, action: z.literal("RESPOND_AWARD"), response: z.enum(["ACCEPTED", "DECLINED"]), message: text(1000).default("") }),
+]);
+export const scholarshipAdminCommand = z.discriminatedUnion("action", [
+  z.strictObject({ ...workflowBase, action: z.literal("REQUEST_REFERENCE_NOMINATION"), message: text(900).min(1) }),
+  z.strictObject({ ...workflowBase, action: z.literal("SCHEDULE_INTERVIEW"), startsAt: instant, durationMinutes: z.number().int().min(15).max(180), mode: z.enum(["ONLINE", "IN_PERSON", "PHONE"]), instructions: requiredMessage }),
+  z.strictObject({ ...workflowBase, action: z.literal("CANCEL_INTERVIEW"), interviewId: identifier, message: requiredMessage }),
+  z.strictObject({ ...workflowBase, action: z.literal("RECORD_INTERVIEW"), interviewId: identifier, outcome: z.enum(["COMPLETED", "NO_SHOW"]), notes: text(2000).min(1), message: requiredMessage }),
+  z.strictObject({ ...workflowBase, action: z.literal("EXPIRE_AWARD"), message: requiredMessage }),
+  z.strictObject({ ...workflowBase, action: z.literal("CANCEL_AWARD"), message: requiredMessage }),
+  z.strictObject({ ...workflowBase, action: z.literal("RECORD_FULFILLMENT"), kind: z.enum(["CASH", "IN_KIND"]), amount: money.optional(), reference: text(120).min(1), description: text(500).min(1), fulfilledAt: instant }),
+  z.strictObject({ ...workflowBase, action: z.literal("VOID_FULFILLMENT"), disbursementId: identifier, reason: text(500).min(1) }),
+  z.strictObject({ ...workflowBase, action: z.literal("COMPLETE_AWARD"), message: requiredMessage }),
+]);
+export const scholarshipReferenceResponse = z.discriminatedUnion("response", [
+  z.strictObject({ expectedVersion: version, response: z.literal("SUBMITTED"), consent: z.literal(true), relationship: text(150).min(1), statement: text(4000).min(20) }),
+  z.strictObject({ expectedVersion: version, response: z.literal("DECLINED") }),
+]);
 export const withdrawInput = z.strictObject({ expectedVersion: version });
 export const decisionInput = z.strictObject({ expectedVersion: version,
   status: z.enum(["UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED"]), feedback: text(1000).default("") });

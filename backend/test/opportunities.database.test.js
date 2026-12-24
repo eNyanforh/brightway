@@ -260,6 +260,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     const scholarshipFile = question("FILE_UPLOAD");
     const scholarshipBody = { ...listing("SCHOLARSHIP", [scholarshipFile]), details: {
       ...listing("SCHOLARSHIP").details, awardsAvailable: 1, selectionMethod: "COMMITTEE",
+      fundingType: "FIXED_AMOUNT", currency: "USD", value: 100, selectionStages: ["APPLICATION_REVIEW", "INTERVIEW", "FINAL_SELECTION"],
       eligibilityPriority: { eligibleCountries: "PREFERRED" }, financialNeedRequired: true,
     } };
     const scholarshipDraft = await service.create(owner.actor, org.id, scholarshipBody);
@@ -312,6 +313,60 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     sb = await service.assignScholarshipReviewers(owner.actor, org.id, sb.id, { expectedVersion: sb.version, membershipIds: members });
     sb = await service.assessScholarship(reviewer.actor, org.id, sb.id, assessment(sb.version, 75));
     sb = await service.assessScholarship(owner.actor, org.id, sb.id, assessment(sb.version, 65));
+    // Phase 2: reference invitations are consented, scoped and confidential.
+    sa = await service.scholarshipAdminCommand(owner.actor, org.id, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE_NOMINATION", message: "Please nominate an independent academic referee." });
+    await assert.rejects(service.scholarshipAdminCommand(owner.actor, org.id, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE_NOMINATION", message: "Duplicate reminder" }), { status: 409 });
+    const referee = await person("referee1"), otherReferee = await person("referee2");
+    await assert.rejects(service.scholarshipOwnerCommand(applicant.actor, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE", username: owner.username, consent: true }), { status: 400 });
+    await assert.rejects(service.scholarshipOwnerCommand(applicant.actor, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE", username: referee.username, consent: false }), { status: 400 });
+    sa = await service.scholarshipOwnerCommand(applicant.actor, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE", username: referee.username, consent: true });
+    const ref = sa.scholarshipLifecycle.references[0];
+    assert.equal(ref.status, "PENDING");
+    assert.equal((await service.scholarshipReferences(reviewer.actor, {})).items.length, 0);
+    const portal = await service.scholarshipReferences(referee.actor, {});
+    assert.equal(portal.items.length, 1);
+    assert(!("application" in portal.items[0]));
+    assert(!("applicantId" in portal.items[0]));
+    await assert.rejects(service.scholarshipReferenceResponse(otherReferee.actor, ref.id, { expectedVersion: ref.version, response: "DECLINED" }), { status: 404 });
+    const privateStatement = "Confidential synthetic academic reference with substantial details.";
+    const response = await service.scholarshipReferenceResponse(referee.actor, ref.id, { expectedVersion: ref.version, response: "SUBMITTED", consent: true, relationship: "Tutor", statement: privateStatement });
+    assert.equal(response.status, "SUBMITTED");
+    await assert.rejects(service.scholarshipReferenceResponse(referee.actor, ref.id, { expectedVersion: ref.version, response: "DECLINED" }), { status: 409 });
+    sa = await service.application(applicant.actor, sa.id);
+    assert(!JSON.stringify(sa).includes(privateStatement), "applicants cannot see reference statements");
+    assert((await service.reviewDetail(reviewer.actor, org.id, sa.id)).scholarshipLifecycle.references.some(r => r.statement === privateStatement), "assigned reviewer can inspect reference evidence");
+    sa = await service.scholarshipOwnerCommand(applicant.actor, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE", username: otherReferee.username, consent: true });
+    const revocable = sa.scholarshipLifecycle.references.find(r => r.referee.username === otherReferee.username);
+    const [leftAccountId, rightAccountId] = [applicant.id, otherReferee.id].sort();
+    const blockedReference = await db.networkPair.create({ data: { leftAccountId, rightAccountId, leftBlocked: true } });
+    assert.equal((await service.scholarshipReferences(otherReferee.actor, {})).items.length, 0);
+    await assert.rejects(service.scholarshipReferenceResponse(otherReferee.actor, revocable.id, { expectedVersion: revocable.version, response: "DECLINED" }), { status: 404 });
+    await db.networkPair.delete({ where: { id: blockedReference.id } });
+    sa = await service.scholarshipOwnerCommand(applicant.actor, sa.id, { expectedVersion: sa.version, action: "REVOKE_REFERENCE", referenceId: revocable.id });
+    await assert.rejects(service.scholarshipReferenceResponse(otherReferee.actor, revocable.id, { expectedVersion: revocable.version, response: "DECLINED" }), { status: 404 });
+    await assert.rejects(service.scholarshipOwnerCommand(applicant.actor, sa.id, { expectedVersion: sa.version, action: "REQUEST_REFERENCE", username: referee.username, consent: true }), { status: 409 });
+    await assert.rejects(service.decide(owner.actor, org.id, sa.id, { expectedVersion: sa.version, status: "SELECTED", feedback: "Too early" }), { status: 409 }, "required interview blocks selection");
+    const adminCommand = (a, data) => service.scholarshipAdminCommand(owner.actor, org.id, a.id, { expectedVersion: a.version, ...data });
+    const ownerCommand = (a, actor, data) => service.scholarshipOwnerCommand(actor, a.id, { expectedVersion: a.version, ...data });
+    const schedule = a => adminCommand(a, { action: "SCHEDULE_INTERVIEW", startsAt: new Date(+now() + 3600000).toISOString(), durationMinutes: 30, mode: "ONLINE", instructions: "Synthetic interview joining instructions" });
+    await assert.rejects(service.scholarshipAdminCommand(reviewer.actor, org.id, sa.id, { expectedVersion: sa.version, action: "SCHEDULE_INTERVIEW", startsAt: new Date(+now()+3600000).toISOString(), durationMinutes: 30, mode: "ONLINE", instructions: "Test" }), { status: 403 });
+    sa = await schedule(sa);
+    let interview = sa.scholarshipLifecycle.interviews[0];
+    await assert.rejects(ownerCommand(sa, otherOwner.actor, { action: "RESPOND_INTERVIEW", interviewId: interview.id, response: "CONFIRMED" }), { status: 404 });
+    sa = await ownerCommand(sa, applicant.actor, { action: "RESPOND_INTERVIEW", interviewId: interview.id, response: "RESCHEDULE_REQUESTED", message: "Please propose another time." });
+    sa = await schedule(sa);
+    interview = sa.scholarshipLifecycle.interviews.find(i => i.status === "SCHEDULED");
+    assert.equal(sa.scholarshipLifecycle.interviews.filter(i => i.status === "CANCELLED").length, 1);
+    sa = await ownerCommand(sa, applicant.actor, { action: "RESPOND_INTERVIEW", interviewId: interview.id, response: "CONFIRMED" });
+    await assert.rejects(adminCommand(sa, { action: "RECORD_INTERVIEW", interviewId: interview.id, outcome: "COMPLETED", notes: "Private interview notes", message: "Complete" }), { status: 409 });
+    sb = await schedule(sb);
+    const interviewB = sb.scholarshipLifecycle.interviews[0];
+    sb = await ownerCommand(sb, otherOwner.actor, { action: "RESPOND_INTERVIEW", interviewId: interviewB.id, response: "CONFIRMED" });
+    timestamp = new Date(+now() + 2 * 3600000);
+    sa = await adminCommand(sa, { action: "RECORD_INTERVIEW", interviewId: interview.id, outcome: "COMPLETED", notes: "Private interview notes", message: "Interview completed" });
+    sb = await adminCommand(sb, { action: "RECORD_INTERVIEW", interviewId: interviewB.id, outcome: "COMPLETED", notes: "Private interview notes", message: "Interview completed" });
+    assert(sa.scholarshipLifecycle.interviewComplete);
+    assert(!JSON.stringify(await service.application(applicant.actor, sa.id)).includes("Private interview notes"));
     const ranks = await service.scholarshipRanking(owner.actor, org.id, scholarship.id, {});
     assert.deepEqual(ranks.items.map(r => [r.id, r.rank, r.score]), [[sa.id, 1, 85], [sb.id, 2, 70]]);
     await assert.rejects(service.scholarshipRanking(reviewer.actor, org.id, scholarship.id, {}), { status: 403 });
@@ -329,6 +384,76 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal(applicantView.feedback, "Award allocated.");
     assert(!JSON.stringify(applicantView).includes("Internal review evidence"));
     assert.equal(applicantView.events.at(-1).toStatus, "SELECTED");
+
+    // Declining releases a slot; accepted awards permit only external,
+    // auditable fulfillment within the fixed published monetary amount.
+    assert.equal(applicantView.scholarshipLifecycle.award.amount, "100.00");
+    assert.equal(applicantView.scholarshipLifecycle.award.status, "OFFERED");
+    const blockedCandidate = awarded.id === sa.id ? sb : sa;
+    const blockedActor = awarded.id === sa.id ? otherOwner.actor : applicant.actor;
+    await assert.rejects(adminCommand(awarded, { action: "RECORD_FULFILLMENT", kind: "CASH", amount: "50", reference: "TEST-001", description: "Synthetic payment", fulfilledAt: now().toISOString() }), { status: 409 });
+    const declined = await ownerCommand(awarded, awardedActor, { action: "RESPOND_AWARD", response: "DECLINED" });
+    assert.equal(declined.scholarshipLifecycle.award.status, "DECLINED");
+    const replacement = await service.decide(owner.actor, org.id, blockedCandidate.id, { expectedVersion: blockedCandidate.version, status: "SELECTED", feedback: "Released award reallocated." });
+    assert.equal(replacement.scholarshipLifecycle.award.status, "OFFERED");
+    let accepted = await ownerCommand(replacement, blockedActor, { action: "RESPOND_AWARD", response: "ACCEPTED" });
+    assert.equal(accepted.scholarshipLifecycle.award.status, "ACCEPTED");
+    await assert.rejects(ownerCommand(replacement, blockedActor, { action: "RESPOND_AWARD", response: "DECLINED" }), { status: 409 });
+    const payment = (a, amount, reference) => adminCommand(a, { action: "RECORD_FULFILLMENT", kind: "CASH", amount, reference, description: "Synthetic external fulfillment", fulfilledAt: now().toISOString() });
+    await assert.rejects(payment(accepted, "100.01", "OVER-CAP"), { status: 409 });
+    await assert.rejects(db.scholarshipDisbursement.create({ data: { awardId: accepted.scholarshipLifecycle.award.id,
+      kind: "CASH", amount: "100.01", currency: "USD", reference: "DIRECT-OVER-CAP", description: "Invalid direct record", fulfilledAt: now() } }), "SQL rejects over-cap fulfillment independently of the service");
+    const payments = await Promise.allSettled([payment(accepted, "60.00", "REF-A"), payment(accepted, "60.00", "REF-B")]);
+    assert.equal(payments.filter(p => p.status === "fulfilled").length, 1);
+    accepted = payments.find(p => p.status === "fulfilled").value;
+    assert.equal(accepted.scholarshipLifecycle.award.remainingAmount, "40.00");
+    await assert.rejects(service.withdraw(blockedActor, accepted.id, { expectedVersion: accepted.version }), { status: 409 });
+    await assert.rejects(adminCommand(accepted, { action: "CANCEL_AWARD", message: "Not allowed after fulfillment." }), { status: 409 });
+    await assert.rejects(adminCommand(accepted, { action: "COMPLETE_AWARD", message: "Not fully paid yet." }), { status: 409 });
+    const record = accepted.scholarshipLifecycle.award.disbursements[0];
+    accepted = await adminCommand(accepted, { action: "VOID_FULFILLMENT", disbursementId: record.id, reason: "Synthetic duplicated external record." });
+    assert.equal(accepted.scholarshipLifecycle.award.remainingAmount, "100.00");
+    await assert.rejects(payment(accepted, "100", record.reference), { status: 409 }, "voided references cannot be reused");
+    accepted = await payment(accepted, "100", "REF-FINAL");
+    accepted = await adminCommand(accepted, { action: "COMPLETE_AWARD", message: "All published award value fulfilled." });
+    assert.equal(accepted.scholarshipLifecycle.award.status, "COMPLETED");
+    assert.equal(accepted.scholarshipLifecycle.award.remainingAmount, "0.00");
+    assert(!JSON.stringify(await service.application(blockedActor, accepted.id)).includes("REF-FINAL"), "external reference IDs are admin-only");
+    const awardDashboard = (await service.scholarshipDashboard(owner.actor, org.id, {})).items.find(s => s.id === scholarship.id);
+    assert.equal(awardDashboard.awardCounts.DECLINED, 1);
+    assert.equal(awardDashboard.awardCounts.COMPLETED, 1);
+    assert.equal((await service.scholarshipRanking(owner.actor, org.id, scholarship.id, {})).items.find(r => r.id === declined.id).rank, null);
+    assert.equal((await service.scholarshipRanking(owner.actor, org.id, scholarship.id, {})).items.find(r => r.id === accepted.id).rank, 1);
+    const inKindDraft = await service.create(owner.actor, org.id, { ...listing("SCHOLARSHIP"), details: {
+      ...listing("SCHOLARSHIP").details, fundingType: "FULLY_FUNDED", awardsAvailable: 1, selectionMethod: "SINGLE_REVIEWER",
+    } });
+    const inKind = await service.setStatus(owner.actor, org.id, inKindDraft.id, { expectedVersion: inKindDraft.version, status: "PUBLISHED" });
+    const assessSingle = async (actor) => {
+      let candidate = await service.saveApplication(actor, inKind.id, payload(inKind));
+      candidate = await service.assignScholarshipReviewers(owner.actor, org.id, candidate.id, { expectedVersion: candidate.version, membershipIds: [ownerMembership.id] });
+      return service.assessScholarship(owner.actor, org.id, candidate.id, { expectedVersion: candidate.version,
+        checks: Object.fromEntries(scholarshipCriteria(inKind.details).map(c => [c.id, "CONFIRMED"])),
+        scores: {}, overallScore: 95, recommendation: "RECOMMEND", notes: "Synthetic single reviewer assessment" });
+    };
+    let expired = await assessSingle(applicant.actor);
+    let inKindCandidate = await assessSingle(otherOwner.actor);
+    inKindCandidate = await ownerCommand(inKindCandidate, otherOwner.actor, { action: "REQUEST_REFERENCE", username: referee.username, consent: true });
+    const pendingReference = inKindCandidate.scholarshipLifecycle.references[0];
+    expired = await service.decide(owner.actor, org.id, expired.id, { expectedVersion: expired.version, status: "SELECTED", feedback: "First offer." });
+    await assert.rejects(adminCommand(expired, { action: "EXPIRE_AWARD", message: "Too early." }), { status: 409 });
+    timestamp = new Date(+now() + 14 * 86400000 + 1000);
+    assert.equal((await service.scholarshipReferences(referee.actor, {})).items.find(r => r.id === pendingReference.id).status, "EXPIRED");
+    await assert.rejects(service.scholarshipReferenceResponse(referee.actor, pendingReference.id, { expectedVersion: pendingReference.version, response: "DECLINED" }), { status: 409 });
+    await assert.rejects(ownerCommand(expired, applicant.actor, { action: "RESPOND_AWARD", response: "ACCEPTED" }), { status: 409 });
+    expired = await adminCommand(expired, { action: "EXPIRE_AWARD", message: "Response deadline passed." });
+    assert.equal(expired.scholarshipLifecycle.award.status, "EXPIRED");
+    inKindCandidate = await service.decide(owner.actor, org.id, inKindCandidate.id, { expectedVersion: inKindCandidate.version, status: "SELECTED", feedback: "Unclaimed capacity reallocated." });
+    inKindCandidate = await ownerCommand(inKindCandidate, otherOwner.actor, { action: "RESPOND_AWARD", response: "ACCEPTED" });
+    await assert.rejects(payment(inKindCandidate, "25", "UNPUBLISHED-CASH"), { status: 409 });
+    inKindCandidate = await adminCommand(inKindCandidate, { action: "RECORD_FULFILLMENT", kind: "IN_KIND", reference: "TUITION-FULFILLMENT", description: "Tuition support confirmed externally.", fulfilledAt: now().toISOString() });
+    inKindCandidate = await adminCommand(inKindCandidate, { action: "COMPLETE_AWARD", message: "Tuition support fulfilled." });
+    assert.equal(inKindCandidate.scholarshipLifecycle.award.status, "COMPLETED");
+    assert.equal(inKindCandidate.scholarshipLifecycle.award.amount, null);
 
     const paused = await service.setStatus(owner.actor, org.id, opp.id, { expectedVersion: opp.version, status: "PAUSED" });
     const { requestKey: ignored, ...editableBody } = body; void ignored;
@@ -349,8 +474,14 @@ test("opportunities isolate tenants and private files, enforce completion, seria
   } finally {
     try {
       const ids = accounts.map(a => a.id), appIds = (await db.opportunityApplication.findMany({ where: { applicantId: { in: ids } }, select: { id: true } })).map(a => a.id);
+      await db.networkPair.deleteMany({ where: { leftAccountId: { in: ids }, rightAccountId: { in: ids } } });
       await db.postMedia.deleteMany({ where: { ownerId: { in: ids } } });
       await db.memberPost.deleteMany({ where: { authorId: { in: ids } } });
+      await db.scholarshipDisbursement.deleteMany({ where: { award: { applicationId: { in: appIds } } } });
+      await db.scholarshipAward.deleteMany({ where: { applicationId: { in: appIds } } });
+      await db.scholarshipReference.deleteMany({ where: { applicationId: { in: appIds } } });
+      await db.scholarshipInterview.deleteMany({ where: { applicationId: { in: appIds } } });
+      await db.scholarshipWorkflowEvent.deleteMany({ where: { applicationId: { in: appIds } } });
       await db.scholarshipAssessmentRevision.deleteMany({ where: { review: { applicationId: { in: appIds } } } });
       await db.platformNotification.deleteMany({ where: { recipientId: { in: ids } } });
       await db.scholarshipReview.deleteMany({ where: { applicationId: { in: appIds } } });

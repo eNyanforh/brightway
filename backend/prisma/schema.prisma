@@ -68,6 +68,7 @@ model Account {
   scholarshipEditorDrafts ScholarshipEditorDraft[]
   opportunityAssets OpportunityAsset[]
   opportunityApplications OpportunityApplication[]
+  scholarshipReferences ScholarshipReference[]
   savedOpportunities OpportunitySave[]
   applicationEvents OpportunityApplicationEvent[]
   profileVisitsReceived ProfileVisit[] @relation("ProfileVisitOwner")
@@ -1789,6 +1790,10 @@ model OpportunityApplication {
   scholarshipDeclarations Json?
   scholarshipScreening Json?
   scholarshipReviews ScholarshipReview[]
+  scholarshipInterviews ScholarshipInterview[]
+  scholarshipReferences ScholarshipReference[]
+  scholarshipAward ScholarshipAward?
+  scholarshipWorkflowEvents ScholarshipWorkflowEvent[]
   feedback String @default("") @db.VarChar(1000)
   submittedAt DateTime?
   withdrawnAt DateTime?
@@ -1832,6 +1837,81 @@ model ScholarshipAssessmentRevision {
   recommended Boolean
   createdAt DateTime @default(now())
   @@unique([reviewId, applicationVersion])
+}
+model ScholarshipInterview {
+  id String @id @default(uuid())
+  applicationId String
+  application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  status String @default("SCHEDULED") @db.VarChar(24)
+  startsAt DateTime
+  durationMinutes Int
+  mode String @db.VarChar(16)
+  instructions String @db.VarChar(1000)
+  applicantMessage String @default("") @db.VarChar(500)
+  internalNotes String @default("") @db.VarChar(2000)
+  outcomeMessage String @default("") @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([applicationId, createdAt, id])
+}
+model ScholarshipReference {
+  id String @id @default(uuid())
+  applicationId String
+  application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  refereeId String
+  referee Account @relation(fields: [refereeId], references: [id], onDelete: Restrict)
+  status String @default("PENDING") @db.VarChar(16)
+  version Int @default(1)
+  relationship String @default("") @db.VarChar(150)
+  statement String @default("") @db.VarChar(4000)
+  expiresAt DateTime
+  respondedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([applicationId, refereeId])
+  @@index([refereeId, createdAt, id])
+}
+model ScholarshipAward {
+  id String @id @default(uuid())
+  applicationId String @unique
+  application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  status String @default("OFFERED") @db.VarChar(16)
+  amount Decimal? @db.Decimal(14, 2)
+  currency String? @db.VarChar(3)
+  offeredAt DateTime @default(now())
+  responseDeadline DateTime?
+  respondedAt DateTime?
+  closedAt DateTime?
+  message String @default("") @db.VarChar(1000)
+  updatedAt DateTime @updatedAt
+  disbursements ScholarshipDisbursement[]
+  @@index([status, responseDeadline])
+}
+model ScholarshipDisbursement {
+  id String @id @default(uuid())
+  awardId String
+  award ScholarshipAward @relation(fields: [awardId], references: [id], onDelete: Restrict)
+  kind String @db.VarChar(16)
+  amount Decimal? @db.Decimal(14, 2)
+  currency String? @db.VarChar(3)
+  reference String @db.VarChar(120)
+  description String @db.VarChar(500)
+  fulfilledAt DateTime
+  createdAt DateTime @default(now())
+  voidedAt DateTime?
+  voidReason String @default("") @db.VarChar(500)
+  @@unique([awardId, reference])
+  @@index([awardId, createdAt, id])
+}
+model ScholarshipWorkflowEvent {
+  id String @id @default(uuid())
+  applicationId String
+  application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  actorId String
+  kind String @db.VarChar(50)
+  message String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  @@index([applicationId, createdAt, id])
 }
 model OpportunityApplicationFile {
   id String @id @default(uuid())

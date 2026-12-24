@@ -27,6 +27,7 @@ export function opportunityPublicationIssues(opportunity, currentTime = Date.now
     need(populated(d.fundingType), "Select a funding type.");
     if (d.fundingType === "FIXED_AMOUNT") {
       need(Number.isFinite(d.value) && d.value > 0, "Enter a positive scholarship amount.");
+      if (Number.isFinite(d.value)) need(Number(d.value.toFixed(2)) === d.value, "Use no more than two decimal places for a fixed scholarship amount.");
       need(["USD", "LRD", "EUR", "GBP"].includes(d.currency), "Select a currency for the fixed scholarship amount.");
     }
     need(list(d.eligibleCountries), "Enter at least one eligible country, or Worldwide.");
