@@ -10,7 +10,7 @@ const permissions = ["organization.opportunities.manage", "organization.applicat
 const base = "/organization-workspace/" + oid;
 const initialOpportunity = { id, organization, organizationId: oid, type: "JOB", title: "Community research assistant", description: "Join a research team and help improve education outcomes across communities.", location: "Monrovia, Liberia", workMode: "IN_PERSON", deadline: "2099-12-01T12:00:00Z", status: "PUBLISHED", publishedAt: "2026-11-11T12:00:00Z", version: 2, questions: [{ id: qid, type: "YES_NO", label: "Can you join our team?", required: true, options: [] }], createdAt: "2026-11-11T12:00:00Z" };
 async function fixture(page) {
-  const state = { opportunity: structuredClone(initialOpportunity), application: null, drafts: [], scholarshipEditorDraft: null, assets: [], errors: [], calls: [] };
+  const state = { opportunity: structuredClone(initialOpportunity), application: null, drafts: [], scholarshipEditorDraft: null, referenceRequests: [], lifecycleWrites: [], assets: [], errors: [], calls: [] };
   page.on("pageerror", e => state.errors.push(e.message));
   await page.route("**/*", async route => {
     // Background channels are independent of this journey; SSE behavior has its own HTTP test.
@@ -33,6 +33,20 @@ async function fixture(page) {
     }
     if (path === "/api/v1/applications/me") return reply({ items: state.application ? [state.application] : [], nextCursor: null });
     if (path === "/api/v1/applications/me/" + aid) return reply(state.application);
+    if (path === "/api/v1/applications/me/" + aid + "/scholarship-workflow") {
+      const body = request.postDataJSON(); state.lifecycleWrites.push(body);
+      state.application = { ...state.application, version: state.application.version + 1, scholarshipLifecycle: { ...state.application.scholarshipLifecycle,
+        canRespondAward: false, award: { ...state.application.scholarshipLifecycle.award, status: body.response } } };
+      return reply(state.application);
+    }
+    if (path === "/api/v1/scholarship-references") return reply({ items: state.referenceRequests, nextCursor: null });
+    if (path.startsWith("/api/v1/scholarship-references/") && path.endsWith("/respond")) {
+      const body = request.postDataJSON(); state.lifecycleWrites.push(body);
+      const row = state.referenceRequests[0];
+      const updated = { ...row, version: row.version + 1, status: body.response, canRespond: false, relationship: body.relationship, statement: body.statement };
+      state.referenceRequests = [updated]; return reply(updated);
+    }
+
     if (path === "/api/v1/applications/me/" + aid + "/withdraw") { state.application.status = "WITHDRAWN"; return reply(state.application); }
     if (path === "/api/v1" + base + "/challenge-assets") {
       const num = state.assets.length + 1;
@@ -578,4 +592,32 @@ test("organization publishers create and publish a form, and reviewers send an a
   await page.screenshot({ path: `/tmp/brightway-applications-${testInfo.project.name}.png`, fullPage: true }); await noOverflow(page);
   await page.goto("/notifications"); await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Unread", exact: true }).click(); await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible(); expect(state.errors).toEqual([]);
+});
+
+test("scholarship award recipient and independent referee use explicit confidential response workflows", async ({ page }) => {
+  const state = await fixture(page);
+  state.opportunity = { ...state.opportunity, type: "SCHOLARSHIP", title: "Student scholarship", questions: [],
+    details: { fundingType: "FIXED_AMOUNT", value: 100, currency: "USD", academicLevels: ["MASTERS"], eligibleCountries: ["Liberia"] } };
+  state.application = { id: aid, opportunity: state.opportunity, status: "SELECTED", version: 5, answers: {}, files: [], events: [],
+    submittedAt: "2026-11-11T12:00:00Z", opportunitySnapshot: { title: state.opportunity.title, details: state.opportunity.details, questions: [], description: state.opportunity.description },
+    scholarshipLifecycle: { interviews: [], references: [], events: [], canRespondAward: true, canWithdraw: true, award: { id: "synthetic-award", status: "OFFERED", amount: "100.00", currency: "USD", responseDeadline: "2099-01-01T12:00:00Z", overdue: false, disbursements: [], recordedAmount: "0.00", remainingAmount: "100.00" } } };
+  state.referenceRequests = [{ id: "synthetic-reference", version: 1, status: "PENDING", applicantName: "Synthetic Applicant", scholarshipTitle: "Student scholarship", organizationName: organization.name, expiresAt: "2099-01-01T12:00:00Z", canRespond: true }];
+  await page.goto("/applications/" + aid);
+  await expect(page.getByRole("heading", { name: "Scholarship award" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm award response" })).toBeDisabled();
+  await page.getByLabel("Award response").selectOption("ACCEPTED");
+  await page.getByRole("button", { name: "Confirm award response" }).click();
+  await expect(page.getByText("accepted", { exact: true })).toBeVisible();
+  expect(state.lifecycleWrites[0]).toEqual({ action: "RESPOND_AWARD", expectedVersion: 5, response: "ACCEPTED", message: "" });
+  await noOverflow(page);
+  await page.getByRole("link", { name: "Reference requests sent to me" }).click();
+  await expect(page.getByRole("heading", { name: "Scholarship reference requests" })).toBeVisible();
+  await page.getByLabel("How do you know the applicant?").fill("Academic tutor");
+  await page.getByLabel("Confidential reference statement").fill("I taught this applicant and recommend them for the scholarship.");
+  await expect(page.getByRole("button", { name: "Submit confidential reference" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I agree to share this reference/ }).check();
+  await page.getByRole("button", { name: "Submit confidential reference" }).click();
+  await expect(page.getByText("submitted", { exact: true })).toBeVisible();
+  expect(state.lifecycleWrites[1]).toMatchObject({ expectedVersion: 1, response: "SUBMITTED", consent: true, relationship: "Academic tutor" });
+  await noOverflow(page); expect(state.errors).toEqual([]);
 });

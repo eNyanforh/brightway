@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { APPLICATION_STATUSES } from "../../../../shared/opportunities.mjs";
 import ApplicationQuestions from "./ApplicationQuestions";
+import ScholarshipLifecycle from "./ScholarshipLifecycle";
 import ScholarshipReview from "./ScholarshipReview";
 import ScholarshipDashboard from "./ScholarshipDashboard";
 import ApplicationHistory from "./ApplicationHistory";
@@ -34,7 +35,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
   const scholarship = app?.scholarshipReview;
   const allowedTransitions = scholarship ? (transitions[app.status] || []).filter(status =>
     status === "UNDER_REVIEW" ? app.status === "SHORTLISTED" :
-      scholarship.summary.complete && (status === "NOT_SELECTED" || scholarship.summary.recommended)) : (transitions[app?.status] || []);
+      scholarship.summary.complete && (status === "NOT_SELECTED" || (scholarship.summary.recommended && (status !== "SELECTED" || !app.scholarshipLifecycle?.interviewRequired || app.scholarshipLifecycle.interviewComplete)))) : (transitions[app?.status] || []);
   return <>
     {error && <div className="bw-op-feedback" role="alert"><p>{error.message}</p><button type="button" disabled={busy} onClick={() => { setApp(null); setFeedback(""); void load(); }}>Reload application queue</button></div>}
     {!page && !error && <p role="status">Loading applications…</p>}
@@ -48,6 +49,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
       <ChallengeApplicationPosts readOnly requirements={app.opportunitySnapshot?.postRequirements || []} answers={app.answers} />
       <ApplicationQuestions readOnly questions={app.opportunitySnapshot?.questions || []} answers={app.answers} files={app.files} applicationId={app.id} organizationId={organization.id} />
       {scholarship && <ScholarshipReview app={app} organizationId={organization.id} blocked={blocked} perform={perform} onSaved={saveReview} />}
+      {app.scholarshipLifecycle && <ScholarshipLifecycle app={app} mode={app.canReview ? "admin" : "reviewer"} disabled={blocked} submit={body => void perform(signal => api.scholarshipAdminCommand(organization.id, app.id, body, signal), saveReview)} />}
       <ApplicationHistory events={app.events} />
       {app.canReview && allowedTransitions.length > 0 ? <form className="bw-op-surface" onSubmit={e => { e.preventDefault(); void perform(signal => api.decide(organization.id, app.id, { expectedVersion: app.version, status: decision, feedback }, signal), saveReview); }}><h3>Update application status</h3><label>Decision<select required value={decision} disabled={blocked} onChange={e => setDecision(e.target.value)}><option value="">Choose a status</option>{allowedTransitions.map(s => <option key={s} value={s}>{APPLICATION_STATUSES[s]}</option>)}</select></label><label>Message to applicant<textarea required={Boolean(scholarship)} rows={4} maxLength={1000} disabled={blocked} value={feedback} onChange={e => setFeedback(e.target.value)} placeholder="This message will be visible to the applicant." /></label><button className="bw-op-primary" type="submit" disabled={blocked || !decision || (scholarship && !feedback.trim())}>{busy ? "Saving…" : "Save decision"}</button></form> : <p>{scholarship ? (app.canReview && transitions[app.status] ? "Complete reviewer assignments and assessments before making a decision." : "Scholarship decisions are made by the primary administrator.") : app.canReview ? "This application has reached a final status." : "Another authorized staff member must review your application."}</p>}
     </section>}

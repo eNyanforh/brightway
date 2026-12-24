@@ -41,3 +41,12 @@
 .bw-scholarship-table { overflow-x: auto; }
 .bw-scholarship-table table { width: 100%; text-align: left; border-collapse: collapse; }
 .bw-scholarship-table th, .bw-scholarship-table td { padding: 10px; border-bottom: 1px solid var(--bw-op-border, #dce3e8); }
+
+.bw-scholarship-lifecycle { display: grid; gap: 16px; }
+.bw-scholarship-lifecycle form { display: grid; gap: 10px; margin: 10px 0; }
+.bw-scholarship-record { border: 1px solid var(--bw-op-border, #dce3e8); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.bw-scholarship-activity { display: grid; gap: 8px; padding-inline-start: 24px; }
+.bw-scholarship-lifecycle .bw-op-checkbox { display: flex; align-items: flex-start; gap: 8px; }
+.bw-op-tabs { flex-wrap: wrap; align-items: center; }
+.bw-op-tabs > a { display: inline-flex; align-items: center; min-height: 44px; margin-inline-start: auto; font-size: 14px; font-weight: 700; }
+@media (max-width: 520px) { .bw-op-tabs { gap: 8px 14px; } .bw-op-tabs > a { margin-inline-start: 0; } }

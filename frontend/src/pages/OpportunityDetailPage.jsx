@@ -5,6 +5,7 @@ import { useAuth } from "../auth/useAuth";
 import { JOB_TYPES, JOB_COMPENSATION_TYPES, formatJobSalary, OPPORTUNITY_TYPES, APPLICATION_STATUSES, OPPORTUNITY_STATUSES } from "../../../shared/opportunities.mjs";
 import OpportunityOrganization from "../components/opportunities/OpportunityOrganization";
 import ApplicationQuestions from "../components/opportunities/ApplicationQuestions";
+import ScholarshipLifecycle from "../components/opportunities/ScholarshipLifecycle";
 import ScholarshipEligibility from "../components/opportunities/ScholarshipEligibility";
 import { scholarshipOpeningInstant } from "../../../shared/opportunity-timezone.mjs";
 import { scholarshipCriteria, screeningIssues } from "../../../shared/scholarship-selection.mjs";
@@ -36,10 +37,10 @@ function Detail({ id, applicationRoute }) {
   }, [id, applicationRoute]);
   useEffect(() => { let active = true; queueMicrotask(() => { if (active) void load(); }); return () => { active = false; current.current?.abort(); }; }, [load]);
   useEffect(() => { if (!dirty) return; const guard = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", guard); return () => window.removeEventListener("beforeunload", guard); }, [dirty]);
-  async function action(work) {
+  async function action(work, message) {
     if (lock.current) return; lock.current = true; setBusy(true); setNotice(""); setError(null);
     const controller = new AbortController(); current.current = controller;
-    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : "Draft saved."); } }
+    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(message || (result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : "Draft saved.")); } }
     catch (e) { if (!controller.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) setNotice(""); } }
     finally { if (!controller.signal.aborted) { lock.current = false; setBusy(false); } }
   }
@@ -127,9 +128,10 @@ function Detail({ id, applicationRoute }) {
             {editable && <><div className="bw-op-consent"><label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !consent || eligibilityIncomplete} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
           </>}
         </section>
+        {app?.scholarshipLifecycle && <ScholarshipLifecycle app={app} mode="owner" disabled={blocked} submit={body => void action(signal => api.scholarshipOwnerCommand(app.id, body, signal), "Scholarship progress updated.")} />}
         {app && <ApplicationHistory events={app.events} />}
       </div><aside className="bw-op-surface bw-op-side"><h2>{app?.status === "SUBMITTED" ? "You’re on your way" : "Your next step"}</h2><p>{app?.status && app.status !== "DRAFT" ? "Check this page for decisions and feedback from the organization." : "Your application stays private between you and authorized organization staff."}</p><Link to="/opportunities?view=applications">View all my applications →</Link>
-        {app && app.status !== "WITHDRAWN" && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
+        {app && app.status !== "WITHDRAWN" && app.scholarshipLifecycle?.canWithdraw !== false && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
       </aside></div>
     </>}
   </section>;

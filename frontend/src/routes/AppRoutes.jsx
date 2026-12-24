@@ -50,6 +50,7 @@ const NetworkPage = lazy(() => import("../pages/NetworkPage"));
 const NotificationsPage = lazy(() => import("../pages/NotificationsPage"));
 const DirectorySearchPage = lazy(() => import("../pages/DirectorySearchPage"));
 const PublicPersonPage = lazy(() => import("../pages/PublicPersonPage"));
+const ScholarshipReferencesPage = lazy(() => import("../pages/ScholarshipReferencesPage"));
 const OpportunitiesPage = lazy(() => import("../pages/OpportunitiesPage"));
 const ProgramDetailPage = lazy(() => import("../pages/ProgramDetailPage"));
 const AdmissionDetailPage = lazy(() => import("../pages/AdmissionDetailPage"));
@@ -145,6 +146,7 @@ export default function AppRoutes() {
           <Route path="/notifications" element={<Suspense fallback={<p role="status">Loading notifications…</p>}><NotificationsPage /></Suspense>} />
           <Route path="/people/:username" element={<LegacyMemberProfileRedirect />} />
 
+          <Route path="/scholarship-references" element={<Suspense fallback={<p role="status">Loading reference requests…</p>}><ScholarshipReferencesPage /></Suspense>} />
           <Route path="/opportunities" element={<Suspense fallback={<p role="status">Loading opportunities…</p>}><OpportunitiesPage /></Suspense>} />
           <Route path="/opportunities/:id" element={<Suspense fallback={<p role="status">Opening opportunity…</p>}><OpportunityDetailPage /></Suspense>} />
           <Route path="/applications/:id" element={<Suspense fallback={<p role="status">Opening application…</p>}><OpportunityDetailPage application /></Suspense>} />
