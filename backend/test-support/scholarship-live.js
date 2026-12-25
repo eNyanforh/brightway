@@ -31,7 +31,7 @@ export async function visit({ db, now, service, user, org, role, application }, 
     });
     vite = await createServer({ root: fileURLToPath(new URL("../../frontend", import.meta.url)),
       appType: "custom", server: { middlewareMode: true, hmr: false } });
-    const fixture = { account: { id: user.id }, org: { id: org.id }, role, application: application.id };
+    const fixture = { account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>
       <meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>
       <script>window.fixture=${JSON.stringify(fixture)}</script><script type="module" src="/test-support/scholarship-live.jsx"></script>`)));
@@ -46,13 +46,13 @@ export async function visit({ db, now, service, user, org, role, application }, 
     await page.clock.setFixedTime(now());
     await page.goto(clientUrl);
     try {
-      if (role) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
+      if (role && role !== "PUBLISH") await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();
       await work(page);
       assert.deepEqual(errors, []);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Page overflow");
     } catch (error) {
-      console.error(errors, (await page.locator("body").innerText()).slice(-600));
+      console.error(errors, (await page.locator("body").innerText()).slice(-1250));
       throw error;
     }
   } finally {

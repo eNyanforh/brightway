@@ -259,6 +259,39 @@ test("opportunities isolate tenants and private files, enforce completion, seria
 
     // Scholarship end-to-end: applicant screening, files, scoped committee
     // reviews, reauthorization, rankings and concurrent award allocation.
+    if (live) {
+      await visit({ db, now, service, org, user: owner, role: "PUBLISH", application: { id: "publisher" } }, async page => {
+        await page.getByRole("button", { name: "+ Create opportunity" }).click();
+        const editor = page.getByRole("dialog");
+        await editor.getByRole("radio", { name: /Scholarship/ }).click();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Scholarship title").fill("Liberia research scholarship");
+        await editor.getByLabel("Description", { exact: true }).fill("Support postgraduate students conducting high-impact research in Liberia.");
+        await editor.getByLabel("Scholarship category").selectOption("RESEARCH");
+        await editor.getByRole("group", { name: "Academic levels" }).getByRole("checkbox", { name: "Masters" }).check();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Funding type").selectOption("FIXED_AMOUNT");
+        await editor.getByLabel("Currency").selectOption("USD");
+        await editor.getByLabel("Scholarship value").fill("1000");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Study destination").fill("Monrovia, Liberia");
+        await editor.getByLabel("Eligible countries").fill("Liberia");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Application deadline (selected timezone)").fill("2030-01-28T12:00");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Selection criteria").fill("Academic achievement");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByRole("button", { name: "Publish Scholarship" }).click();
+        await editor.waitFor({ state: "detached" });
+      });
+      const published = await db.opportunity.findFirstOrThrow({
+        where: { organizationId: org.id, title: "Liberia research scholarship", status: "PUBLISHED" },
+      });
+      assert.equal(published.details.value, 1000);
+      assert.equal(published.questions.filter(q => q.type === "FILE_UPLOAD" && q.required).length, 2);
+
+    }
     const scholarshipFile = question("FILE_UPLOAD");
     const scholarshipBody = { ...listing("SCHOLARSHIP", [scholarshipFile]), title: "Committee research scholarship", details: {
       ...listing("SCHOLARSHIP").details, awardsAvailable: 1, selectionMethod: "COMMITTEE",

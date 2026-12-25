@@ -1,3 +1,4 @@
+import OrganizationOpportunities from "../src/components/opportunities/OrganizationOpportunities";
 import { ThemeProvider } from "styled-components";
 import { theme } from "../src/styles/theme";
 import { GlobalStyles } from "../src/styles/GlobalStyles";
@@ -12,7 +13,7 @@ const { account, org, role, application } = window.fixture;
 createRoot(document.getElementById("root")).render(
   <ThemeProvider theme={theme}><GlobalStyles /><AuthContext.Provider value={{ account }}>
     <MemoryRouter initialEntries={["/" + application]}><Routes>
-      <Route path="/:id" element={role ? <OrganizationApplications organization={org} role={role} /> : <OpportunityDetailPage application />} />
+      <Route path="/:id" element={role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : role ? <OrganizationApplications organization={org} role={role} /> : <OpportunityDetailPage application />} />
     </Routes></MemoryRouter>
   </AuthContext.Provider></ThemeProvider>
 );
