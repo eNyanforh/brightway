@@ -71,7 +71,7 @@ it("reviewers keep feedback after a conflict and clear private applications when
 });
 it("saves a four-step Job Vacancy with grouped fields, multi-select options and private uploads", async () => {
   const saved = vi.fn();
-  const fetch = vi.fn((_url, opts) => reply({ ...opp, ...JSON.parse(opts.body), status: "DRAFT", version: 1 }));
+  const fetch = vi.fn((url, opts) => url.endsWith("/job-editor-draft") ? reply({version:0,payload:null}) : reply({ ...opp, ...JSON.parse(opts.body), status: "DRAFT", version: 1 }));
   vi.stubGlobal("fetch", fetch);
   const user = mount(<OpportunityEditor organizationId={org.id} onSaved={saved} onClose={() => {}} />, "/test");
   await user.click(screen.getByRole("radio", { name: /Job/ }));
@@ -124,7 +124,7 @@ it("saves a four-step Job Vacancy with grouped fields, multi-select options and 
   expect(screen.getByRole("heading", { name: "Review & Publish" })).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
-  const body = JSON.parse(fetch.mock.calls[0][1].body);
+  const body = JSON.parse(fetch.mock.calls.find(([url])=>url.endsWith("/opportunities"))[1].body);
   expect(body.details).toMatchObject({
     category: "Research", categories: ["Research", "Education"],
     jobTypes: ["INTERNSHIP", "PART_TIME"], experienceLevel: "ENTRY",

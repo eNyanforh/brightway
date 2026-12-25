@@ -56,6 +56,10 @@ async function fixture(page) {
       return reply({ items: [collaborator] });
     if (path === "/api/v1" + base + "/challenge-collaborations")
       return reply({ items: [] });
+    if (path === "/api/v1" + base + "/job-editor-draft") {
+      if (request.method() === "PUT") state.jobBuffer = {payload:request.postDataJSON().draft,version:request.postDataJSON().expectedVersion+1};
+      return reply(state.jobBuffer || {payload:null,version:0});
+    }
     if (path === "/api/v1" + base + "/scholarship-editor-draft") {
       if (request.method() === "GET") return reply({ draft: state.scholarshipEditorDraft, updatedAt: null });
       if (request.method() === "PUT") {

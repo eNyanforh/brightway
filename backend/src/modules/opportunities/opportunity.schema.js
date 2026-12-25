@@ -75,6 +75,11 @@ const detailNumber = z.number().finite().min(0).max(1000000000).nullable().optio
 const detailDate = z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/).optional();
 const detailList = z.array(text(300).min(1)).max(60).optional();
 const jobDetailsExtended = z.strictObject({
+  proficiency: z.array(z.strictObject({ language: text(80).min(1), level: z.enum(["A1","A2","B1","B2","C1","C2"]), preferred: z.boolean() })).max(20).optional(),
+  eligibilityVersion: z.literal(1).optional(), specialization: detailString,
+  contractMonths: z.number().int().min(1).max(1200).nullish(),
+  moreLocations: z.array(z.strictObject({ country: text(100).min(1), region: text(100), city: text(100).min(1) })).max(10).optional(),
+  eligibilityQuestions: detailList, preferredQuestions: detailList,
   category: detailString, categories: detailList, jobTypes: z.array(z.enum(Object.keys(JOB_TYPES))).max(8).optional(),
   experienceLevel: detailString, experienceLevels: detailList, vacancies: z.number().int().positive().max(1000000).nullish(),
   startDate: detailDate, country: detailString, region: detailString, city: detailString, address: detailString,
@@ -178,11 +183,35 @@ export const saveInput = z.strictObject({ saved: z.boolean() });
 export const createInput = opportunityInput.extend({ requestKey: identifier });
 export const editInput = opportunityInput.extend({ expectedVersion: version });
 export const statusInput = z.strictObject({ expectedVersion: version, status: z.enum(["PUBLISHED", "PAUSED", "CLOSED", "CANCELLED", "REMOVED"]) });
+export const editorInput = z.strictObject({
+  expectedVersion: version,
+  draft: z.object({type: z.literal("JOB"), title: z.string(), description: z.string(), location: z.string(),
+      details: z.record(z.string(),z.unknown()), questions: z.array(z.unknown()).max(20) }).passthrough()
+    .refine(d => d.type === "JOB" && JSON.stringify(d).length <= 65536).nullable(),
+});
+const field = text(100).min(1).optional();
+const pay = z.coerce.number().min(0).max(1e9).optional();
+const jobFilters = {
+  category: field, specialization: field, organization: field, country: field, region: field, city: field,
+  experience: field, education: field, employment: z.enum(Object.keys(JOB_TYPES)).optional(),
+  mode: z.enum(["REMOTE","HYBRID","IN_PERSON"]).optional(),
+  minPay: pay, maxPay: pay, currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+  period: z.enum(Object.keys(JOB_SALARY_PERIODS)).optional(), postedDays: z.coerce.number().int().positive().max(365).optional(),
+  deadlineBy: z.iso.date().refine(d => d >= "0001-01-01").optional(), sort: z.enum(["deadline","newest","relevance"]).optional(),
+};
+function validPay(f) {
+  return (f.minPay == null && f.maxPay == null) || Boolean(f.currency && f.period && !(f.minPay > f.maxPay));
+}
+const payMessage = "Choose currency and pay period and check the range.";
+export const searchInput = z.strictObject({name: text(80).min(1), alerts: z.boolean(),
+  filters: z.strictObject({q: text(80).optional(), ...jobFilters}).refine(validPay,payMessage)});
+export const alertInput = z.strictObject({expectedVersion: version, alerts: z.boolean().nullable()});
 export const browseInput = z.strictObject({
+  ...jobFilters,
   q: text(80).default(""), type: z.enum(Object.keys(OPPORTUNITY_TYPES)).optional(), cursor: identifier.optional(),
   saved: z.enum(["true"]).optional(),
   following: z.enum(["true"]).optional(),
-});
+}).refine(validPay,payMessage).refine(q => q.type === "JOB" || !Object.keys(jobFilters).some(k => k in q), "Select Jobs to use job filters.");
 export const listInput = z.strictObject({ cursor: identifier.optional() });
 export const reviewListInput = z.strictObject({ name: text(80).optional(), jobStage: z.enum(Object.keys(jobLabels)).optional(), cursor: identifier.optional(), opportunityId: identifier.optional(),
   status: z.enum(["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED", "WITHDRAWN"]).optional() });
@@ -192,6 +221,7 @@ export const applicationInput = z.strictObject({
   shareProfile: z.boolean().default(false),
   // Separate opt-in for displaying participation on public Challenge cards.
   publicParticipant: z.boolean().default(false),
+  jobDeclarations: z.record(z.string().max(64), z.enum(["MEETS","DOES_NOT_MEET","UNSURE"])).refine(v => Object.keys(v).length <= 600).optional(),
   scholarshipDeclarations: z.record(z.string().max(64), z.enum(["MEETS", "DOES_NOT_MEET", "UNSURE"])).refine(v => Object.keys(v).length <= 80).optional(),
   answers: z.record(identifier, z.union([text(5000), z.boolean(), z.array(text(150).min(1)).max(12)])).refine(v => Object.keys(v).length <= 20 + MAX_CHALLENGE_POST_TYPES),
 });

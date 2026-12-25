@@ -1,4 +1,4 @@
-import JobReview from "./JobReview";
+import JobEligibility from "./JobEligibility";
 import RecruitmentBoard from "./RecruitmentBoard";
 import { jobLabels } from "../../../../shared/job-pipeline.mjs";
 import { awardLabels } from "./award-labels";
@@ -6,6 +6,7 @@ import ScholarshipAward from "./ScholarshipAward";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { APPLICATION_STATUSES } from "../../../../shared/opportunities.mjs";
+import JobReview from "./JobReview";
 import ApplicationQuestions from "./ApplicationQuestions";
 import ScholarshipReview from "./ScholarshipReview";
 import ScholarshipDashboard from "./ScholarshipDashboard";
@@ -55,6 +56,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
     {app && <section className="bw-op-review-detail"><button className="bw-op-text-button" type="button" disabled={busy} onClick={() => { setApp(null); setFeedback(""); }}>← Back to applications</button><div className="bw-op-section-title"><h3>{app.profileSnapshot?.name}</h3><span className="bw-op-status">{jobLabels[app.jobStage] || awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span></div><p>{app.profileSnapshot?.headline}</p><p>Applying for <strong>{app.opportunitySnapshot?.title}</strong></p>
       <section className="bw-op-surface"><h3>Professional profile at submission</h3><p>{[app.profileSnapshot?.location?.locality, app.profileSnapshot?.location?.countryCode].filter(Boolean).join(", ")}</p><p>Skills: {app.profileSnapshot?.skills?.join(", ")}</p><p>Interests: {app.profileSnapshot?.interests?.join(", ")}</p>{app.profileSnapshot?.credentials?.map(c => <p key={c.id}>{c.title} · {c.organization} · Verified by {c.verifiedBy}</p>)}</section>
       <ChallengeApplicationPosts readOnly requirements={app.opportunitySnapshot?.postRequirements || []} answers={app.answers} />
+      {app.jobEligibility?.criteria.length > 0 && <JobEligibility {...app.jobEligibility}/>}
       <ApplicationQuestions readOnly questions={app.opportunitySnapshot?.questions || []} answers={app.answers} files={app.files} applicationId={app.id} organizationId={organization.id} />
       {scholarship && <ScholarshipReview app={app} organizationId={organization.id} blocked={blocked} perform={perform} onSaved={saveReview} />}
       {scholarship && app.canReview && <ScholarshipAward key={app.id + app.version} app={app} blocked={blocked} manage={(action, fields) => perform(signal => api.manageAward(organization.id, app.id, { expectedVersion: app.version, action, ...fields }, signal), saveReview)} />}

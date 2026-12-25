@@ -1,0 +1,10 @@
+.bw-job-tools summary {cursor:pointer;font-weight:600;padding:.65rem 0}
+.bw-job-tools form,.bw-job-fields,.bw-job-review {display:grid;gap:.85rem;min-width:0}
+.bw-job-fields {grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.bw-job-fields label,.bw-job-review label {display:grid;gap:.35rem;min-width:0}
+.bw-job-tools input:not([type=checkbox]),.bw-job-tools select,.bw-job-review select {
+  width:100%;max-width:100%;min-width:0;min-height:44px;padding:.6rem;
+  color:inherit;background:transparent;font:inherit;border:1px solid #99a9b9;border-radius:.5rem
+}
+.bw-job-review,.bw-job-tools {overflow-wrap:anywhere}
+.bw-job-tools .bw-op-actions {flex-wrap:wrap}

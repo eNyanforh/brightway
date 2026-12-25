@@ -12,6 +12,37 @@ export function opportunityPublicationIssues(opportunity, currentTime = Date.now
   need(populated(opportunity.location) && opportunity.location.trim().length >= 2, "Enter the work or study location.");
   need(Number.isFinite(new Date(opportunity.deadline).getTime()) && new Date(opportunity.deadline).getTime() > +currentTime, "Choose a future application deadline.");
   if (type === "JOB") {
+    if (d.eligibilityVersion) {
+      need(Number.isInteger(d.vacancies) && d.vacancies > 0, "Enter the number of vacancies.");
+      need(populated(d.education), "Choose minimum education or no formal education.");
+      need(d.experienceMonths == null || Number.isInteger(d.experienceMonths), "Use whole months for experience.");
+      need(!d.jobTypes?.length || d.jobTypes[0] === jobDetails?.type, "Check the primary employment type.");
+      need(!d.categories?.length || d.categories[0] === d.category, "Check the primary category.");
+      for (const [status,flag] of [["cvStatus","requireCv"],["coverLetterStatus","requireCoverLetter"],["portfolioStatus","requirePortfolio"]])
+        if (d[status]) need((d[status] === "required") === !!d[flag], "Check required document settings.");
+      if (d.amountMode === "FIXED") need(jobDetails?.salaryMin === jobDetails?.salaryMax, "Fixed pay must have one amount.");
+      if (opportunity.workMode === "REMOTE") need(!d.moreLocations?.length, "Remote jobs use eligible countries instead of workplaces.");
+      if (d.locationScope === "WORLDWIDE") need(!list(d.eligibleCountries), "Worldwide eligibility cannot restrict countries.");
+      const languages = new Set();
+      for (const row of d.proficiency || []) {
+        const key = row.language.trim().toLowerCase();
+        need(key && !languages.has(key), "Enter each language once with its proficiency level.");
+        languages.add(key);
+      }
+    }
+    const places = new Set();
+    for (const place of [d, ...(d.moreLocations || [])]) {
+      const key = [place.country,place.region,place.city].map(x => x?.trim().toLowerCase()).join("|");
+      need(!places.has(key), "Remove repeated locations.");
+      places.add(key);
+      if (place !== d) need(populated(place.country) && populated(place.city), "Enter a country and city for each additional location.");
+    }
+    for (const field of ["Skills","Qualifications"]) {
+      const required = new Set(d["required"+field]?.map(s => s.trim().toLowerCase()));
+      need(!d["preferred"+field]?.some(s => required.has(s.trim().toLowerCase())), "Remove overlap between required and preferred " + field.toLowerCase() + ".");
+    }
+    if (d.locationScope === "SPECIFIC") need(list(d.eligibleCountries), "Choose eligible countries.");
+    if (d.hiringDate && d.startDate) need(d.hiringDate <= d.startDate, "Hiring cannot follow the start date.");
     need(Boolean(jobDetails?.type), "Choose a job type.");
     need(Boolean(jobDetails?.compensationType), "Choose a compensation type.");
     need(populated(d.category) || list(d.categories), "Select at least one job category.");

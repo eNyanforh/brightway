@@ -3,6 +3,7 @@ import "./dedicated-opportunity-fields.css";
 import { JOB_TYPES, JOB_COMPENSATION_TYPES, JOB_SALARY_PERIODS, formatJobSalary } from "../../../../shared/opportunities.mjs";
 import OpportunityDescriptionField from "./OpportunityDescriptionField";
 import OpportunityDateTimePicker from "./OpportunityDateTimePicker";
+import OpportunityExtendedDetails from "./OpportunityExtendedDetails";
 import JobLocationPicker from "./JobLocationPicker";
 
 const CATEGORIES = ["Technology", "Education", "Healthcare", "Finance", "Agriculture", "Engineering", "Administration", "Research", "Marketing", "Hospitality", "Other"];
@@ -75,9 +76,21 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
       onChange={updateCategories} search={categorySearch} setSearch={setCategorySearch}/>
     <Multi title="Job Types" options={Object.entries(JOB_TYPES)} selected={types}
       onChange={updateTypes} search={typeSearch} setSearch={setTypeSearch}/>
+    <label>Specialization<input value={data.specialization || ""} maxLength={100} onChange={e=>set("specialization",e.target.value)} /></label>
+    <label>Contract length in months (if fixed)<input type="number" min="1" max="1200" value={data.contractMonths ?? ""} onChange={e=>set("contractMonths",e.target.value ? Number(e.target.value) : null)} /></label>
     <JobLocationPicker draft={draft} field={field} details={data} onDetails={v => field("details", v)} />
     {coverEditor}
     <Advanced>
+      {draft.workMode !== "REMOTE" && <Group title="Additional workplaces">
+        {values(data.moreLocations).map((place,i) => <fieldset key={i}>
+          <legend>Location {i+2}</legend>
+          {Object.entries({country:"Country",region:"County, state or region",city:"City"}).map(([key,label]) =>
+            <label key={key}>{label}<input value={place[key]} maxLength={100} onChange={e=>set("moreLocations",data.moreLocations.map((p,j)=>i===j ? {...p,[key]:e.target.value} : p))}/></label>)}
+          <button type="button" className="bw-op-secondary" onClick={()=>set("moreLocations",data.moreLocations.filter((_,j)=>i!==j))}>Remove location</button>
+        </fieldset>)}
+        {values(data.moreLocations).length < 10 && <button type="button" className="bw-op-secondary" onClick={()=>set("moreLocations",[...values(data.moreLocations),{country:"",region:"",city:""}])}>Add location</button>}
+        <Lines label="Eligible countries (leave empty for unrestricted)" value={data.eligibleCountries} onChange={v=>set("eligibleCountries",v)}/>
+      </Group>}
       <Group title="Vacancy details">
         <div className="bw-op-field-row">
           <label>Number of vacancies<input type="number" min="1" step="1" value={data.vacancies ?? 1}
@@ -113,7 +126,7 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
         </div>
         <div className="bw-op-field-row">
           <label>Currency<select value={job.salaryCurrency || ""} onChange={e => pay({salaryCurrency:e.target.value || null})}>
-            <option value="">Choose currency</option>{["USD","LRD","GHS","NGN","GBP","EUR","CAD","AUD","KES","ZAR"].map(c=><option key={c} value={c}>{c}</option>)}
+            <option value="">Choose currency</option>{[...new Set(["USD","LRD","GHS","NGN","GBP","EUR","CAD","AUD","KES","ZAR",...(Intl.supportedValuesOf?.("currency") || [])])].map(c=><option key={c} value={c}>{c}</option>)}
           </select></label>
           <label>Payment Frequency<select value={job.salaryPeriod || ""} onChange={e => pay({salaryPeriod:e.target.value || null})}>
             <option value="">Choose frequency</option>{Object.entries(JOB_SALARY_PERIODS).map(([key,label])=><option key={key} value={key}>{human(label)}</option>)}
@@ -133,7 +146,7 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
       </div>}
     </Group>
     <Group title="Education">
-      <label>Minimum Education Qualification<select value={data.education || ""} onChange={e=>set("education",e.target.value)}>
+      <label>Minimum Education Qualification<select value={data.education || ""} onChange={e=>field("details",{...data,education:e.target.value,...(e.target.value==="NO_FORMAL_EDUCATION"?{fieldsOfStudy:[]}:{})})}>
         <option value="">Choose minimum qualification</option>{EDUCATION.map(x=><option value={x} key={x}>{human(x)}</option>)}
       </select></label>
       {data.education !== "NO_FORMAL_EDUCATION" && <Lines label="Acceptable Fields of Study (optional)" value={data.fieldsOfStudy}
@@ -152,7 +165,19 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
         <Lines label="Additional Required Qualifications" value={data.requiredQualifications} onChange={v=>set("requiredQualifications",v)}/>
         <Lines label="Additional Preferred Qualifications" value={data.preferredQualifications} onChange={v=>set("preferredQualifications",v)}/>
         <Lines label="Professional Certifications and Licenses" value={data.certifications} onChange={v=>set("certifications",v)}/>
-        <Lines label="Language Requirements" value={data.languages} onChange={v=>set("languages",v)}/>
+        <Lines label="Language Requirements" placeholder="One language and proficiency per line, e.g. English · B2" value={data.languages} onChange={v=>set("languages",v)}/>
+        {values(data.proficiency).map((row,i)=>{
+          const update = changes=>set("proficiency",data.proficiency.map((r,j)=>j===i?{...r,...changes}:r));
+          return <fieldset key={i}><legend>Language proficiency {i+1}</legend>
+            <label>Language<input value={row.language} maxLength={80} onChange={e=>update({language:e.target.value})}/></label>
+            <label>Minimum CEFR proficiency<select value={row.level} onChange={e=>update({level:e.target.value})}>
+              {["A1","A2","B1","B2","C1","C2"].map(l=><option key={l}>{l}</option>)}
+            </select></label>
+            <label><input type="checkbox" checked={row.preferred} onChange={e=>update({preferred:e.target.checked})}/>Preferred only</label>
+            <button type="button" className="bw-op-secondary" onClick={()=>set("proficiency",data.proficiency.filter((_,j)=>j!==i))}>Remove language</button>
+          </fieldset>;
+        })}
+        {values(data.proficiency).length < 20 && <button type="button" className="bw-op-secondary" onClick={()=>set("proficiency",[...values(data.proficiency),{language:"",level:"B1",preferred:false}])}>Add CEFR language level</button>}
         <Lines label="Benefits and Perks" value={data.benefits} onChange={v=>set("benefits",v)}/>
       </Group>
     </Advanced>
@@ -180,6 +205,10 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
           onChange={e=>set("applicationLimit",e.target.value === "" ? null : Number(e.target.value))}/></label>
         <p className="bw-op-job-hint">Leave the application limit empty to accept unlimited applications.</p>
       </Group>
+      <Group title="Eligibility declarations" hint="Use job-related criteria only. Applicants can indicate that verification is needed.">
+        <Lines label="Mandatory eligibility questions" value={data.eligibilityQuestions} onChange={v=>set("eligibilityQuestions",v)}/>
+        <Lines label="Preferred eligibility questions" value={data.preferredQuestions} onChange={v=>set("preferredQuestions",v)}/>
+      </Group>
       <Group title="Screening Questions" hint="Only job-related questions should be asked. No external application links.">
         {questions}
       </Group>
@@ -194,6 +223,7 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
 
   if (step === 4) return <section className="bw-op-challenge-section" aria-label="Review job vacancy">
     <h4>Review Job Vacancy</h4>
+    <details><summary>Preview applicant requirements</summary><OpportunityExtendedDetails opportunity={draft}/></details>
     <p>Review your public listing. Return to any step to make changes, then save a draft or publish.</p>
     <div className="bw-op-wizard-review">
       <strong>{draft.title || "Untitled vacancy"}</strong>

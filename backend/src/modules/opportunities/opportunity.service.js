@@ -1,3 +1,4 @@
+import { jobCriteria, jobIssue } from "../../../../shared/job-eligibility.mjs";
 import { recruitment, vacancyScope } from "./job-recruitment.js";
 import { awardChange, offer } from "./scholarship-awards.js";
 import { isDeepStrictEqual } from "node:util";
@@ -27,7 +28,7 @@ const opportunitySelect = { id: true, type: true, title: true, description: true
   collaborators: { where: { state: "ACCEPTED", organization: publicOrganization }, select: collaboratorSelect } };
 const managedOpportunitySelect = { ...opportunitySelect, collaborators: { select: collaboratorSelect } };
 const fileSelect = { id: true, questionId: true, contentType: true, size: true, createdAt: true };
-const applicationSelect = { jobStage: true, awardStage: true, awardUpdatedAt: true, interview: true, offerLetter: true, id: true, status: true, version: true, answers: true, scholarshipDeclarations: true, scholarshipScreening: true, profileSnapshot: true, opportunitySnapshot: true, feedback: true, submittedAt: true, withdrawnAt: true, publicParticipant: true, createdAt: true, opportunityId: true,
+const applicationSelect = { jobEligibility: true, jobTermsVersion: true, jobStage: true, awardStage: true, awardUpdatedAt: true, interview: true, offerLetter: true, id: true, status: true, version: true, answers: true, scholarshipDeclarations: true, scholarshipScreening: true, profileSnapshot: true, opportunitySnapshot: true, feedback: true, submittedAt: true, withdrawnAt: true, publicParticipant: true, createdAt: true, opportunityId: true,
   opportunity: { select: opportunitySelect }, files: { select: fileSelect }, events: { select: { id: true, fromStatus: true, toStatus: true, jobStage: true, awardAction: true, feedback: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } };
 const conflict = () => fail(409, "This opportunity or application changed. Reload the saved version before continuing.");
 const unavailable = () => fail(404, "This opportunity or application is unavailable.");
@@ -392,6 +393,42 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     lockOpportunity, audit, reviewedApplication, reviewProjection, page });
   return {
     ...jobs.methods,
+    applicationProfile: actor => ownerWork(actor, db => profileSnapshot(db, actor)),
+    listSearches: actor => ownerWork(actor, db => db.jobSearch.findMany({
+      where: { accountId: actor.accountId }, orderBy: { createdAt: "desc" },
+    })),
+    saveSearch(actor, body) {
+      const data = input.parse(input.searchInput, body);
+      return ownerWork(actor, async db => {
+        const accountId = actor.accountId;
+        const current = await db.jobSearch.findMany({ where: { accountId }, select: { name: true } });
+        if (current.length >= 30) throw fail(400, "Remove a saved search first. You can keep up to 30.");
+        if (current.some(s => s.name === data.name)) throw fail(409, "Choose another search name.");
+        return db.jobSearch.create({ data: { accountId, ...data } });
+      });
+    },
+    changeSearch(actor, searchId, body) {
+      const { expectedVersion, alerts } = input.parse(input.alertInput, body);
+      return ownerWork(actor, async db => {
+        const where = { id: id(searchId), accountId: actor.accountId, version: expectedVersion };
+        const result = alerts === null ? await db.jobSearch.deleteMany({ where })
+          : await db.jobSearch.updateMany({ where, data: { alerts, version: { increment: 1 } } });
+        if (!result.count) throw conflict();
+        return { updated: true };
+      });
+    },
+    jobDraft(actor, organizationId, body) {
+      return organizationWork(actor, organizationId, MANAGE, async (db, orgId) => {
+        const key = { organizationId: orgId, authorId: actor.accountId };
+        const where = { organizationId_authorId: key };
+        const existing = await db.jobEditorDraft.findUnique({ where });
+        if (body === undefined) return existing || { payload: null, version: 0 };
+        const { expectedVersion, draft } = input.parse(input.editorInput, body);
+        if (expectedVersion !== (existing?.version || 0)) throw conflict();
+        const payload = draft ?? Prisma.DbNull;
+        return db.jobEditorDraft.upsert({ where, create: { ...key, payload }, update: { payload, version: { increment: 1 } } });
+      });
+    },
     async searchCollaborators(actor, organizationId, query) {
       const { q } = input.parse(input.collaboratorSearchInput, query);
       return organizationWork(actor, organizationId, MANAGE, async (db, ownId) => {
@@ -484,10 +521,15 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       await assertNetworkSession(prisma, actor, now);
       // Rank exact titles first, then prefixes, then other text matches. Every
       // cursor is looked up inside this same authorized query and filter scope.
+      const filters = Object.fromEntries(Object.entries(q).filter(([key,value]) =>
+        value !== "" && !["type","cursor","following","saved","sort"].includes(key)));
       const term = q.q.replace(/[\\%_]/g, "\\$&"), pattern = `%${term}%`, prefix = `${term}%`;
       const rows = await prisma.$queryRaw(Prisma.sql`
         WITH candidates AS (
-          SELECT o."id", o."createdAt", CASE WHEN lower(o."title") = lower(${q.q}) THEN 3
+          SELECT o."id", o."createdAt", CASE
+            WHEN ${q.sort === "deadline"} THEN -extract(epoch FROM o.deadline)
+            WHEN ${q.sort === "newest"} THEN extract(epoch FROM o."publishedAt")
+            WHEN lower(o."title") = lower(${q.q}) THEN 3
             WHEN o."title" ILIKE ${prefix} THEN 2 ELSE 1 END AS rank
           FROM "Opportunity" o JOIN "Organization" org ON org."id" = o."organizationId"
           JOIN "OrganizationRequest" r ON r."id" = org."requestId"
@@ -495,7 +537,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
             AND org."status" = 'ACTIVE' AND r."status" = 'APPROVED' AND org."profileReadyAt" IS NOT NULL
             AND org."profilePhotoId" IS NOT NULL AND org."username" IS NOT NULL AND org."profileSetupStep" = 5
             ${q.type ? Prisma.sql`AND o."type"::text = ${q.type}` : Prisma.empty}
-            ${q.q ? Prisma.sql`AND (o."title" ILIKE ${pattern} OR o."description" ILIKE ${pattern} OR o."location" ILIKE ${pattern} OR org."name" ILIKE ${pattern})` : Prisma.empty}
+            ${q.type === "JOB" ? Prisma.sql`AND bw_job_matches(o,org."name",${JSON.stringify(filters)}::jsonb,${now()}::timestamp)`
+              : q.q ? Prisma.sql`AND (o."title" ILIKE ${pattern} OR o."description" ILIKE ${pattern} OR o."location" ILIKE ${pattern} OR org."name" ILIKE ${pattern})` : Prisma.empty}
             ${q.following ? Prisma.sql`AND EXISTS (SELECT 1 FROM "NetworkFollow" f WHERE f."followerId" = ${actor.accountId} AND f."targetOrganizationId" = org."id" AND f."active" = true)` : Prisma.empty}
             ${q.saved ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OpportunitySave" s WHERE s."accountId" = ${actor.accountId} AND s."opportunityId" = o."id")` : Prisma.empty}
         ) SELECT c.* FROM candidates c
@@ -647,6 +690,18 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           if (issues.length) throw fail(400, issues[0]);
         }
         await db.opportunity.update({ where: { id: row.id }, data: { status: data.status, version: { increment: 1 }, ...(data.status === "PUBLISHED" && !row.publishedAt ? { publishedAt: now() } : {}) } });
+        if (row.type === "JOB" && data.status === "PUBLISHED") {
+          await db.$executeRaw`INSERT INTO "JobPublication" ("opportunityId", version, terms, "publishedAt")
+            SELECT id, version, to_jsonb(o)-ARRAY['inputHash','requestKey','authorId'], ${now()}
+            FROM "Opportunity" o WHERE id=${row.id}`;
+          await db.$executeRaw`INSERT INTO "PlatformNotification" (id, "recipientId", "eventKey", kind, title, href)
+            SELECT gen_random_uuid()::text, a.id, 'job-match:' || o.id, 'JOB_MATCH', 'New job match · ' || o.title, '/opportunities/' || o.id
+            FROM "Opportunity" o JOIN "Organization" org ON org.id=o."organizationId"
+            JOIN "Account" a ON a.status='ACTIVE' AND a.id<>${actor.accountId}
+            WHERE o.id=${row.id} AND EXISTS (SELECT FROM "JobSearch" s WHERE s.alerts AND s."accountId"=a.id
+              AND bw_job_matches(o,org.name,s.filters,${now()}::timestamp))
+            ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
+        }
         await audit(db, actor, orgId, "OPPORTUNITY_" + data.status, row.id);
         return opportunity(db, row.id, orgId);
       });
@@ -685,7 +740,16 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           if (submit) screening = criteria.map(c => ({ ...c, declaration: declarations[c.id] }));
         } else if (data.scholarshipDeclarations !== undefined) throw fail(400, "Eligibility declarations apply only to scholarships.");
         const snapshot = submit ? await profileSnapshot(db, actor) : null;
+        let jobEligibility;
+        if (row.type === "JOB") {
+          const criteria = jobCriteria(row.details || {});
+          const answers = data.jobDeclarations ?? (previous?.jobTermsVersion === row.version ? previous.jobEligibility?.declarations : null) ?? {};
+          const issue = jobIssue(criteria, answers, submit && row.details?.eligibilityVersion === 1);
+          if (issue) throw fail(400, issue);
+          jobEligibility = { criteria, declarations: answers };
+        } else if (data.jobDeclarations) throw fail(400, "Job declarations require a job.");
         const saved = { answers: data.answers,
+          ...(jobEligibility ? { jobEligibility, jobTermsVersion: row.version } : {}),
           ...(declarations !== undefined ? { scholarshipDeclarations: declarations } : {}),
           ...(screening !== undefined ? { scholarshipScreening: screening } : {}),
           ...(submit ? { publicParticipant: row.type === "CHALLENGE" && data.publicParticipant } : {}),
