@@ -523,6 +523,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       // cursor is looked up inside this same authorized query and filter scope.
       const filters = Object.fromEntries(Object.entries(q).filter(([key,value]) =>
         value !== "" && !["type","cursor","following","saved","sort"].includes(key)));
+      const filteredJobs = q.type === "JOB" && Object.keys(filters).length > 0;
       const term = q.q.replace(/[\\%_]/g, "\\$&"), pattern = `%${term}%`, prefix = `${term}%`;
       const rows = await prisma.$queryRaw(Prisma.sql`
         WITH candidates AS (
@@ -533,11 +534,12 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
             WHEN o."title" ILIKE ${prefix} THEN 2 ELSE 1 END AS rank
           FROM "Opportunity" o JOIN "Organization" org ON org."id" = o."organizationId"
           JOIN "OrganizationRequest" r ON r."id" = org."requestId"
+          ${filteredJobs ? Prisma.sql`CROSS JOIN LATERAL bw_job_filter(o,org."name",${JSON.stringify(filters)}::jsonb,${now()}::timestamp) filter_result` : Prisma.empty}
           WHERE o."status" = 'PUBLISHED' AND o."deadline" > ${now()}
             AND org."status" = 'ACTIVE' AND r."status" = 'APPROVED' AND org."profileReadyAt" IS NOT NULL
             AND org."profilePhotoId" IS NOT NULL AND org."username" IS NOT NULL AND org."profileSetupStep" = 5
             ${q.type ? Prisma.sql`AND o."type"::text = ${q.type}` : Prisma.empty}
-            ${q.type === "JOB" ? Prisma.sql`AND bw_job_matches(o,org."name",${JSON.stringify(filters)}::jsonb,${now()}::timestamp)`
+            ${filteredJobs ? Prisma.sql`AND filter_result.matched`
               : q.q ? Prisma.sql`AND (o."title" ILIKE ${pattern} OR o."description" ILIKE ${pattern} OR o."location" ILIKE ${pattern} OR org."name" ILIKE ${pattern})` : Prisma.empty}
             ${q.following ? Prisma.sql`AND EXISTS (SELECT 1 FROM "NetworkFollow" f WHERE f."followerId" = ${actor.accountId} AND f."targetOrganizationId" = org."id" AND f."active" = true)` : Prisma.empty}
             ${q.saved ? Prisma.sql`AND EXISTS (SELECT 1 FROM "OpportunitySave" s WHERE s."accountId" = ${actor.accountId} AND s."opportunityId" = o."id")` : Prisma.empty}
@@ -653,6 +655,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
             !isDeepStrictEqual(requiredDocumentLabels(row.type, row.details || {}),
               requiredDocumentLabels(data.type, data.details || {}))))
           throw fail(409, "The type, post requirements, and application questions are locked after first publication.");
+        if (row.type === "JOB" && row.details?.eligibilityVersion === 1 && data.type === "JOB" && data.details?.eligibilityVersion !== 1)
+          throw fail(409, "Keep the eligibility rules enabled when editing this job.");
         if (row.publishedAt && row.type === "JOB" && (row.details?.vacancies ?? null) !== (data.details?.vacancies ?? null))
           throw fail(409, "Published vacancy counts cannot be changed in the editor.");
         if (row.publishedAt && row.type === "SCHOLARSHIP") {
@@ -698,8 +702,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
             SELECT gen_random_uuid()::text, a.id, 'job-match:' || o.id, 'JOB_MATCH', 'New job match · ' || o.title, '/opportunities/' || o.id
             FROM "Opportunity" o JOIN "Organization" org ON org.id=o."organizationId"
             JOIN "Account" a ON a.status='ACTIVE' AND a.id<>${actor.accountId}
-            WHERE o.id=${row.id} AND EXISTS (SELECT FROM "JobSearch" s WHERE s.alerts AND s."accountId"=a.id
-              AND bw_job_matches(o,org.name,s.filters,${now()}::timestamp))
+            WHERE o.id=${row.id} AND EXISTS (SELECT FROM "JobSearch" s CROSS JOIN LATERAL bw_job_filter(o,org.name,s.filters,${now()}::timestamp) matched_job
+              WHERE s.alerts AND s."accountId"=a.id AND matched_job.matched)
             ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
         }
         await audit(db, actor, orgId, "OPPORTUNITY_" + data.status, row.id);
@@ -813,6 +817,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       return ownerWork(actor, async db => {
         const app = await lockApplicationOpportunity(db, actor, id(applicationId));
         if (app.version !== data.expectedVersion) throw conflict();
+        if (app.opportunity.type === "JOB" && (!app.submittedAt || app.jobStage === "REJECTED"))
+          throw fail(409, "Only active submitted job applications can be withdrawn.");
         if (app.status === "WITHDRAWN") throw fail(409, "This application was already withdrawn.");
         if (app.jobStage) {
           await audit(db, actor, app.opportunity.organizationId, "JOB_WITHDRAWN", app.id, { from: app.jobStage });

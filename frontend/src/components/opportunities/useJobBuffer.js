@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 
+// JSONB can reorder object keys while preserving the draft.
+const canonical = value => JSON.stringify(value, (_, item) =>
+  item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])) : item);
+
 export default function useJobBuffer(id, draft, setDraft, persisted) {
   const [state,setState] = useState("Loading job draft…");
   const [ready,setReady] = useState(false);
@@ -21,7 +26,7 @@ export default function useJobBuffer(id, draft, setDraft, persisted) {
         if (data.payload) {
           const local = latest.current;
           const edited = start !== local || local.title || local.description || local.location || local.questions.length || local.jobDetails || Object.keys(local.details).some(k=>!["eligibilityVersion","cvStatus","requireCv","vacancies"].includes(k));
-          if (edited && JSON.stringify(local) !== JSON.stringify(data.payload)) {
+          if (edited && canonical(local) !== canonical(data.payload)) {
             if (!window.confirm("A different job draft exists on BrightWay. Restore it and replace your local changes? Cancel keeps your local work with autosave paused.")) {
               setState("Local changes retained · server autosave paused");
               return;
@@ -30,6 +35,7 @@ export default function useJobBuffer(id, draft, setDraft, persisted) {
           setDraft(current => current === local ? { ...current, ...data.payload } : current);
         }
         version.current = data.version;
+        setState(data.payload ? "Job draft recovered" : "Job draft autosave enabled");
         setReady(true);
       } catch { if (active) setState("Server draft unavailable · keep this tab open"); }
     });

@@ -1,5 +1,5 @@
 import { scholarshipOpeningInstant } from "./opportunity-timezone.mjs";
-import { requiredDocumentLabels, missingDocumentQuestions } from "./opportunity-documents.mjs";
+import { optionalDocumentLabels, OPTIONAL_DOCUMENT_PREFIX, requiredDocumentLabels, missingDocumentQuestions } from "./opportunity-documents.mjs";
 export function opportunityPublicationIssues(opportunity, currentTime = Date.now()) {
   const { type, details: d = {}, questions = [], jobDetails } = opportunity;
   if (!["JOB", "SCHOLARSHIP"].includes(type)) return [];
@@ -13,6 +13,12 @@ export function opportunityPublicationIssues(opportunity, currentTime = Date.now
   need(Number.isFinite(new Date(opportunity.deadline).getTime()) && new Date(opportunity.deadline).getTime() > +currentTime, "Choose a future application deadline.");
   if (type === "JOB") {
     if (d.eligibilityVersion) {
+      if (jobDetails?.compensationType === "UNPAID") need(!d.negotiable, "An unpaid role cannot offer negotiable pay.");
+      if (jobDetails?.salaryMin == null) need(!jobDetails?.salaryCurrency && !jobDetails?.salaryPeriod, "Enter a salary or clear the currency and pay period.");
+      for (const label of optionalDocumentLabels(type,d)) {
+        need(questions.some(q=>q.type === "FILE_UPLOAD" && !q.required && q.label === OPTIONAL_DOCUMENT_PREFIX+label), "Add the optional upload for "+label+".");
+        need(!requiredDocumentLabels(type,d).includes(label), "A document cannot be both required and optional.");
+      }
       need(Number.isInteger(d.vacancies) && d.vacancies > 0, "Enter the number of vacancies.");
       need(populated(d.education), "Choose minimum education or no formal education.");
       need(d.experienceMonths == null || Number.isInteger(d.experienceMonths), "Use whole months for experience.");

@@ -17,8 +17,8 @@ const toLines = value => values(value).join("\n");
 function Group({ title, hint, children }) {
   return <section className="bw-op-challenge-section bw-op-job-group"><h4>{title}</h4>{hint && <p className="bw-op-job-hint">{hint}</p>}{children}</section>;
 }
-function Lines({ label, value, onChange, placeholder, required = false }) {
-  return <label>{label}<textarea rows={3} aria-required={required} value={toLines(value)}
+function Lines({ label, value, onChange, placeholder, disabled = false, required = false }) {
+  return <label>{label}<textarea disabled={disabled} rows={3} aria-required={required} value={toLines(value)}
     onChange={e => onChange(fromLines(e.target.value))} placeholder={placeholder || "One item per line"} /></label>;
 }
 function Multi({ title, options, selected, onChange, search, setSearch }) {
@@ -93,7 +93,7 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
       </Group>}
       <Group title="Vacancy details">
         <div className="bw-op-field-row">
-          <label>Number of vacancies<input type="number" min="1" step="1" value={data.vacancies ?? 1}
+          <label>Number of vacancies<input type="number" min="1" step="1" value={data.vacancies === null ? "" : data.vacancies ?? 1} disabled={locked}
             onChange={e => set("vacancies", e.target.value === "" ? null : Number(e.target.value))}/></label>
           <label>Expected start date<input type="date" value={data.startDate || ""} onChange={e => set("startDate", e.target.value || undefined)}/></label>
         </div>
@@ -103,8 +103,10 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
 
   if (step === 2) return <>
     <Group title="Compensation" hint="Pay information stays together and only relevant options appear.">
-      <label>Compensation Type <select value={job.compensationType || ""} required onChange={e =>
-        pay({ compensationType: e.target.value, salaryMin: null, salaryMax: null, salaryCurrency: null, salaryPeriod: null })}>
+      <label>Compensation Type <select value={job.compensationType || ""} required onChange={e => {
+        if (e.target.value === "UNPAID") set("negotiable",false);
+        pay({ compensationType: e.target.value, salaryMin: null, salaryMax: null, salaryCurrency: null, salaryPeriod: null });
+      }}>
         <option value="">Select compensation</option>
         {["PAID","STIPEND","UNPAID"].map(x => <option key={x} value={x}>{JOB_COMPENSATION_TYPES[x]}</option>)}
       </select></label>
@@ -200,7 +202,7 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
     </Group>
     <Advanced>
       <Group title="Additional Application Settings">
-        <Lines label="Other Required Documents" value={data.additionalDocuments} onChange={v=>set("additionalDocuments",v)}/>
+        <Lines disabled={locked} label="Other Required Documents" value={data.additionalDocuments} onChange={v=>set("additionalDocuments",v)}/>
         <label>Application Limit (optional)<input type="number" min="1" step="1" value={data.applicationLimit ?? ""}
           onChange={e=>set("applicationLimit",e.target.value === "" ? null : Number(e.target.value))}/></label>
         <p className="bw-op-job-hint">Leave the application limit empty to accept unlimited applications.</p>

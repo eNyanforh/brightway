@@ -22,7 +22,7 @@ export default function JobFilters({q,filters,setParams}) {
       <summary>Job filters and sorting</summary>
       <form key={JSON.stringify(filters)} onSubmit={e=>{
         e.preventDefault();
-        const values = Object.fromEntries([...new FormData(e.currentTarget)].filter(([,v])=>v.trim()));
+        const values = Object.fromEntries([...new FormData(e.currentTarget)].map(([k,v])=>[k,v.trim()]).filter(([,v])=>v));
         if (values.currency) values.currency = values.currency.toUpperCase();
         apply({...values,...(q ? {q} : {})});
       }}>
@@ -33,7 +33,7 @@ export default function JobFilters({q,filters,setParams}) {
         </label>)}</div>
         <label><input type="checkbox" name="saved" value="true" defaultChecked={Boolean(saved)}/> Saved jobs only</label>
         <div className="bw-op-actions"><button className="bw-op-primary">Apply filters</button>
-          <button className="bw-op-secondary" type="button" onClick={()=>{apply({});}}>Clear filters</button></div>
+          <button className="bw-op-secondary" type="button" onClick={e=>{e.currentTarget.form.reset();apply({});}}>Clear filters</button></div>
       </form>
     </details>
     <details onToggle={e=>{if(e.currentTarget.open && !list) void run();}}>

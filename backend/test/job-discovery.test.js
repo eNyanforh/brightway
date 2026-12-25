@@ -30,3 +30,11 @@ test("published job terms reject repeated workplaces and contradictory qualifica
   assert.ok(issues.some(s=>s.includes("repeated locations")));
   assert.ok(issues.some(s=>s.includes("overlap")));
 });
+
+test("studio publication checks compensation and optional upload consistency", () => {
+  const job = { type:"JOB", jobDetails:{ type:"FULL_TIME", compensationType:"UNPAID" },
+    details:{eligibilityVersion:1, negotiable:true, cvStatus:"optional"} };
+  const issues = opportunityPublicationIssues(job);
+  assert.ok(issues.some(s=>s.includes("negotiable pay")));
+  assert.ok(issues.some(s=>s.includes("optional upload")));
+});

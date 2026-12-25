@@ -70,9 +70,9 @@ export default function RecruitmentBoard({ organizationId, onReview, blocked, se
         <button key={value} disabled={disabled} aria-pressed={jobStage === value} onClick={() => setSelected({ ...selected, jobStage: value === jobStage ? "" : value })}>
           <strong>{board.counts[value] || 0}</strong>{label}</button>)}</div>
       <form className="bw-hiring-line" onSubmit={e => { e.preventDefault(); setSelected({ ...selected, name: new FormData(e.currentTarget).get("name").trim() }); }}>
-        <label>Applicant name<input name="name" maxLength={80} defaultValue={name} /></label>
+        <label>Applicant name<input key={id + (name || "")} name="name" maxLength={80} defaultValue={name || ""} /></label>
         <button disabled={disabled} className="bw-op-primary">Search</button>
-        <button type="button" disabled={disabled} className="bw-op-secondary" onClick={() => setSelected({ id })}>Clear filters</button>
+        <button type="button" disabled={disabled} className="bw-op-secondary" onClick={e => { e.currentTarget.form.reset(); setSelected({ id }); }}>Clear filters</button>
       </form>
       <div className="bw-op-review-list">
         {!rows.items.length && <p>No applications match these filters.</p>}

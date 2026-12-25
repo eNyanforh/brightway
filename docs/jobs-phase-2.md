@@ -34,7 +34,7 @@ npx prisma generate
 npx prisma migrate status
 ```
 
-Review pending migrations before deploy. The first status may exit nonzero for pending migrations. Resolve divergence or failed migrations first. Keep dumps outside source control. Apply 20261225100000_jobs_pipeline before 20261225150000_job_discovery. The latter adds nullable application fields, draft, search and publication tables, the matching function and indexes. Schedule the index builds and publication backfill during a quiet window. Apply the schema before starting updated services. Check legacy assignment access as described in jobs-phase-1.md.
+Review pending migrations before deploy. The first status may exit nonzero for pending migrations. Resolve divergence or failed migrations first. Keep dumps outside source control. Apply 20261225100000_jobs_pipeline, then 20261225150000_job_discovery, then 20261225180000_job_catalog. The final migration adds an inline SQL table function for discovery and notifications, retaining the scalar interface for older processes. The discovery migration adds nullable application fields, draft, search and publication tables, the matching function and indexes. Schedule the index builds and publication backfill during a quiet window. Apply the schema before starting updated services. Check legacy assignment access as described in jobs-phase-1.md.
 
 For a local rollback, stop writers, preserve the current database, create a separate empty database and restore with `pg_restore --exit-on-error --no-owner --dbname="${LOCAL_RESTORE_URL:?empty local database required}" before-jobs.dump`. Check row counts and snapshots before switching both local URLs and regenerating the client from the previous revision. Reconcile post-backup writes separately. Do not reset shared databases.
 
@@ -47,3 +47,36 @@ JOBS_LIVE=1 SCHOLARSHIP_LIVE=1 node --test --test-concurrency=1 test/*.database.
 ```
 
 Set CHROMIUM_PATH for a custom executable. The live harness uses actual React pages, session cookies, Express and PostgreSQL with synthetic identities and an isolated in-memory file adapter. It does not certify a hosted object store, map provider, or production delivery. Browser regression fixtures run separately with npm run test:browser -w frontend. Interview scheduling, assessment and offers remain future work.
+
+## Phase 1 and 2 audit
+
+Reviewed the combined change from the parent of #192 through #193. The current workflow keeps closed jobs terminal. Reopening means resuming a paused listing after checking the deadline. To extend an expired publication, pause it and edit its deadline. The application form and capacity stay locked after first publication. Any prior published job without the new version marker retains its original declaration requirements.
+
+| Area | Evidence and boundaries |
+| --- | --- |
+| Studio | Desktop and mobile browser regression, server draft recovery after clearing session storage, manual Liberian workplace entry, two vacancies, CEFR, custom declarations and CV publication. The live publisher journey also switches to tablet size. |
+| Discovery | Each structured filter and combined query tested through PostgreSQL. Currency and period must accompany numeric bounds. Three sort orders cover 23 distinct results over two pages. Saved-job ownership, alert opt-in, deduplication, pause, republication, expiry and suspended organization checks use synthetic accounts. |
+| Applications | Mandatory negative answers block final submission while a draft remains editable. Uncertain declarations proceed to human verification. No automatic credential inference. Profile preview, submission consent, upload, download, changed versions, competing applications, withdrawal and receipts are covered. Drafts and rejected applications cannot be withdrawn. |
+| Recruitment | Admin, manager, recruiter, screening reviewer, inactive interviewer and offer approver grants are checked through service or policy tests. Vacancy assignment, revocation, private notes, shortlist, on hold, selection capacity and applicant messages are covered. Private notes stay out of candidate history. |
+| Reliability | Eager double writes are guarded by row locks and version checks. Search filters and drafts remain scoped to their owner. Equivalent reordered JSON from PostgreSQL no longer prompts the user to overwrite the local draft. |
+| Deferred | Interview and offer transitions remain disabled. Hosting, full keyboard and screen reader certification, real device coverage, production latency budgets and provider failures require separate validation. |
+
+### Local performance sample
+
+The baseline was f5266c6. These numbers measure service calls against isolated PostgreSQL on the same development host, with ordinary background load. For catalog tests, generate 5,000 open jobs under one approved organization with repeated survey descriptions, 10% Research and 20% Bong County. Fetch 20 results, discard two warm-ups and report the median of seven calls. The new query avoids matching for empty filters and exposes structured filters to the PostgreSQL planner via a lateral table function. The publication transaction uses the same predicate. The keyword scope now includes additional workplaces, categories and eligible countries.
+
+| Exercise | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Jobs, no filters | 165 | 24 |
+| Research, Liberia, Bong | 161 | 62 |
+| Surveys, high school, deadline order | 185 | 96 |
+| Publish with 1,000 searches, 200 alerts | 76 | 46 |
+| Recruitment counts and first filtered page, 1,000 submitted applications | 59 | 65 |
+
+Publication and applicant measurements are medians of seven calls including the first. The board query was unchanged and varied widely between runs. No speedup is claimed for it. The benchmark is a small sample. Recheck with representative tenants, network latency and concurrent writers before setting a service objective. Synchronous matching remains sensitive to subscription volume. Substring and nested JSON matching can still scan rows. Test exact filter combinations before adding write-heavy indexes.
+
+### Release checks
+
+- Run the commands above only against an isolated database. On a clean database expect 86 migrations at this revision. The final migration creates a function and replaces a wrapper. Earlier app builds can still call the previous signature.
+- The live harness uses preauthenticated sessions, a deterministic clock and isolated files. A separate local exercise used the application's S3 adapter against a disk-backed emulator and a synthetic PDF. Hosted bucket policies and external map services were not exercised.
+- Keep production approval separate from PR review. Before production, validate object storage, sign-in, end-user network conditions, accessible navigation and high-volume notification throughput in staging. No production schema change is required to review this PR.
