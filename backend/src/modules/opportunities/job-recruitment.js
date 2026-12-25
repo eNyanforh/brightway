@@ -50,10 +50,11 @@ export function recruitment({ organizationWork, reviewerMembership, eligibleRevi
   async function project(db, member, app) {
     const role = await roleFor(db, member, app.opportunityId);
     const writable = open(app.opportunity);
+    const managed = await db.jobCase.findUnique({where:{applicationId:app.id},select:{applicationId:true}});
     const notes = noteRoles.includes(role) ? await db.jobNote.findMany({ where: { applicationId: app.id },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, authorName: true, body: true, createdAt: true } }) : [];
     return { role, notes, canNote: writable && noteRoles.includes(role) && !["WITHDRAWN", "REJECTED"].includes(app.jobStage),
-      moves: writable ? jobMoves(app.jobStage, role) : [] };
+      moves: writable && !managed ? jobMoves(app.jobStage, role) : [] };
   }
   async function submission(db, actor, orgId, app) {
     const removed = await db.jobAssignment.deleteMany({ where: { opportunityId: app.opportunityId, membership: { accountId: actor.accountId } } });

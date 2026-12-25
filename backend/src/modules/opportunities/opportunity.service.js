@@ -1,3 +1,4 @@
+import { hiring } from "./hiring.js";
 import { jobCriteria, jobIssue } from "../../../../shared/job-eligibility.mjs";
 import { recruitment, vacancyScope } from "./job-recruitment.js";
 import { awardChange, offer } from "./scholarship-awards.js";
@@ -393,6 +394,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     lockOpportunity, audit, reviewedApplication, reviewProjection, page });
   return {
     ...jobs.methods,
+    ...hiring({organizationWork,ownerWork,reviewerMembership,lockOrganization,lockOpportunity,audit,now}),
     applicationProfile: actor => ownerWork(actor, db => profileSnapshot(db, actor)),
     listSearches: actor => ownerWork(actor, db => db.jobSearch.findMany({
       where: { accountId: actor.accountId }, orderBy: { createdAt: "desc" },
@@ -817,10 +819,19 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       return ownerWork(actor, async db => {
         const app = await lockApplicationOpportunity(db, actor, id(applicationId));
         if (app.version !== data.expectedVersion) throw conflict();
-        if (app.opportunity.type === "JOB" && (!app.submittedAt || app.jobStage === "REJECTED"))
+        if (app.opportunity.type === "JOB" && (!app.submittedAt || ["REJECTED","HIRED","OFFER_DECLINED"].includes(app.jobStage)))
           throw fail(409, "Only active submitted job applications can be withdrawn.");
         if (app.status === "WITHDRAWN") throw fail(409, "This application was already withdrawn.");
         if (app.jobStage) {
+          const currentCase=await db.jobCase.findUnique({where:{applicationId:app.id}});
+          if(currentCase){
+            const data=currentCase.data;
+            data.reserve=false;
+            if(data.offer)data.offer.status="Withdrawn";
+            const round=data.rounds.at(-1);
+            if(["Invited","Confirmed","Requested"].includes(round?.status))round.status="Cancelled";
+            await db.jobCase.update({where:{applicationId:app.id},data:{data,participants:[],due:null,starts:null,ends:null}});
+          }
           await audit(db, actor, app.opportunity.organizationId, "JOB_WITHDRAWN", app.id, { from: app.jobStage });
           await jobs.attention(db, actor, app.opportunity.organizationId, { ...app, version: app.version + 1 }, "Application withdrawn.");
         }

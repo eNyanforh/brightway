@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { available, score, average } from "../../shared/hiring.mjs";
+import { report } from "../../shared/hiring-report.mjs";
+import { calendar } from "../src/modules/opportunities/hiring-documents.js";
+import { scholarshipDeadlineToIso as instant } from "../../shared/opportunity-timezone.mjs";
+
+test("independent approval excludes selector, author and submitter", () => {
+  const state = { selector: "s", offer: { independent: true, status: "Pending", proposer: "p", author: "a" } };
+  for (const id of ["s", "p", "a"])
+    assert.ok(!available("OFFER_PENDING_APPROVAL", "PRIMARY_ADMIN", state, id).includes("APPROVE"));
+  assert.ok(available("OFFER_PENDING_APPROVAL", "OFFER_APPROVER", state, "other").includes("APPROVE"));
+  for (const role of ["INTERVIEWER", "RECRUITER", "SCREENING_REVIEWER", "APPLICANT"])
+    assert.ok(!available("OFFER_PENDING_APPROVAL", role, state, "other").includes("APPROVE"));
+});
+test("submitted weighted scores drive summary, drafts excluded", () => {
+  const total = score([{ weight: 25 }, { weight: 75 }], [20, 80]);
+  assert.equal(total, 65);
+  assert.equal(average([{ reviews: { a: { final: true, total }, b: { final: false, total: 0 } } }]), 65);
+  assert.equal(report([])["Acceptance rate"], "—");
+});
+test("calendar preserves timezone conversion, escapes input and folds long lines", () => {
+  assert.throws(() => instant("2030-03-10T02:30", "America/New_York"));
+  const starts = instant("2030-07-10T10:00", "America/New_York");
+  const output = calendar(
+    {
+      id: "abc",
+      created: starts,
+      starts,
+      ends: new Date(Date.parse(starts) + 3600000),
+      instructions: "Bring ID\nNOTE:test",
+      location: "a,b",
+    },
+    "Role".repeat(40),
+  );
+  assert.ok(output.includes("DTSTART:20300710T140000Z"));
+  assert.ok(!output.includes("\nNOTE:"));
+  assert.ok(output.split("\r\n").every((l) => Buffer.byteLength(l) <= 75));
+});

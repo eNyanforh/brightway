@@ -1,3 +1,4 @@
+import Hiring from "./Hiring";
 import JobEligibility from "./JobEligibility";
 import RecruitmentBoard from "./RecruitmentBoard";
 import { jobLabels } from "../../../../shared/job-pipeline.mjs";
@@ -46,6 +47,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
   return <>
     {error && <div className="bw-op-feedback" role="alert"><p>{error.message}</p><button type="button" disabled={busy} onClick={() => { setApp(null); setFeedback(""); void load(); }}>Reload application queue</button></div>}
     {!page && !error && <p role="status">Loading applications…</p>}
+    {!app && !dashboard && !hiring && <Hiring org={organization.id}/>}
     {!app && !dashboard && <button type="button" className="bw-op-secondary" disabled={blocked} onClick={() => setHiring(old => !old)}>{hiring ? "Back to all applications" : "Job recruitment"}</button>}
     {!app && hiring && <RecruitmentBoard organizationId={organization.id} blocked={blocked} onReview={openReview} selected={selected} setSelected={setSelected} />}
     {role === "PRIMARY_ADMIN" && !app && !hiring && <button type="button" className="bw-op-secondary" disabled={blocked} onClick={() => setDashboard(old => !old)}>{dashboard ? "Back to all applications" : "Scholarship selection dashboard"}</button>}
