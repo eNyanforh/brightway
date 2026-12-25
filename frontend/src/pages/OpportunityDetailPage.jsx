@@ -1,3 +1,4 @@
+import { jobLabels } from "../../../shared/job-pipeline.mjs";
 import { awardLabels } from "../components/opportunities/award-labels";
 import ScholarshipAward from "../components/opportunities/ScholarshipAward";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -115,7 +116,7 @@ function Detail({ id, applicationRoute }) {
       <div className="bw-op-detail-layout"><div>
         <section className="bw-op-surface"><h2>About this opportunity</h2><p className="bw-op-description">{app?.opportunitySnapshot?.description || opportunity.description}</p></section>
         <OpportunityExtendedDetails opportunity={app?.opportunitySnapshot ? { ...opportunity, ...app.opportunitySnapshot } : opportunity} />
-        <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span>}</div>
+        <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{jobLabels[app.jobStage] || awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span>}</div>
           {!open && !app && <p>{opensAt && opensAt > new Date()
             ? "Applications open on " + opensAt.toLocaleDateString("en-GB") + "."
             : "This opportunity is no longer accepting applications."}</p>}

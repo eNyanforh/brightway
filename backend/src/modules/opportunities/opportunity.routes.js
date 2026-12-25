@@ -63,6 +63,10 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
     respond((r, a) => opportunities.uploadChallengeAsset(a, r.params.organizationId, r.query, r.body, r.get("Content-Type")), 201));
   router.patch(path + "/opportunities/:id", write, respond((r, a) => opportunities.edit(a, r.params.organizationId, r.params.id, r.body)));
   router.put(path + "/opportunities/:id/status", write, respond((r, a) => opportunities.setStatus(a, r.params.organizationId, r.params.id, r.body)));
+  router.get(path + "/recruitment", read, respond((r, a) => opportunities.vacancies(a, r.params.organizationId, r.query)));
+  router.get(path + "/recruitment/:id", read, respond((r, a) => opportunities.recruitmentBoard(a, r.params.organizationId, r.params.id)));
+  router.put(path + "/recruitment/:id", write, respond((r, a) => opportunities.saveJobTeam(a, r.params.organizationId, r.params.id, r.body)));
+  router.post(path + "/applications/:applicationId/recruitment", write, respond((r, a) => opportunities.jobAction(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.get(path + "/applications", read, respond((r, a) => opportunities.reviewList(a, r.params.organizationId, r.query)));
   router.get(path + "/scholarships", read, respond((r, a) => opportunities.scholarshipDashboard(a, r.params.organizationId, r.query)));
   router.get(path + "/scholarships/:opportunityId/selection", read, respond((r, a) => opportunities.scholarshipRanking(a, r.params.organizationId, r.params.opportunityId, r.query)));

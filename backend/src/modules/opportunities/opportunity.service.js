@@ -1,3 +1,4 @@
+import { recruitment, vacancyScope } from "./job-recruitment.js";
 import { awardChange, offer } from "./scholarship-awards.js";
 import { isDeepStrictEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
@@ -26,8 +27,8 @@ const opportunitySelect = { id: true, type: true, title: true, description: true
   collaborators: { where: { state: "ACCEPTED", organization: publicOrganization }, select: collaboratorSelect } };
 const managedOpportunitySelect = { ...opportunitySelect, collaborators: { select: collaboratorSelect } };
 const fileSelect = { id: true, questionId: true, contentType: true, size: true, createdAt: true };
-const applicationSelect = { awardStage: true, awardUpdatedAt: true, interview: true, offerLetter: true, id: true, status: true, version: true, answers: true, scholarshipDeclarations: true, scholarshipScreening: true, profileSnapshot: true, opportunitySnapshot: true, feedback: true, submittedAt: true, withdrawnAt: true, publicParticipant: true, createdAt: true, opportunityId: true,
-  opportunity: { select: opportunitySelect }, files: { select: fileSelect }, events: { select: { id: true, fromStatus: true, toStatus: true, awardAction: true, feedback: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } };
+const applicationSelect = { jobStage: true, awardStage: true, awardUpdatedAt: true, interview: true, offerLetter: true, id: true, status: true, version: true, answers: true, scholarshipDeclarations: true, scholarshipScreening: true, profileSnapshot: true, opportunitySnapshot: true, feedback: true, submittedAt: true, withdrawnAt: true, publicParticipant: true, createdAt: true, opportunityId: true,
+  opportunity: { select: opportunitySelect }, files: { select: fileSelect }, events: { select: { id: true, fromStatus: true, toStatus: true, jobStage: true, awardAction: true, feedback: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] } };
 const conflict = () => fail(409, "This opportunity or application changed. Reload the saved version before continuing.");
 const unavailable = () => fail(404, "This opportunity or application is unavailable.");
 const id = value => input.parse(input.identifier, value);
@@ -328,14 +329,16 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     OR: [{ role: "PRIMARY_ADMIN" }, { permissions: { has: REVIEW } }] };
   async function reviewerMembership(db, actor, organizationId) {
     const member = await db.organizationMembership.findFirst({ where: { ...eligibleReviewer, organizationId, accountId: actor.accountId },
-      select: { id: true, role: true } });
+      select: { id: true, role: true, accountId: true } });
     if (!member) throw fail(403, "Your reviewer access is unavailable.");
     return member;
   }
   function reviewerScope(member) {
-    return member.role === "PRIMARY_ADMIN" ? {} : { OR: [
-      { opportunity: { type: { not: "SCHOLARSHIP" } } },
-      { scholarshipReviews: { some: { active: true, membershipId: member.id } } },
+    return { OR: [
+      { opportunity: vacancyScope(member) },
+      { opportunity: { type: { notIn: ["JOB", "SCHOLARSHIP"] } } },
+      { opportunity: { type: "SCHOLARSHIP" }, ...(member.role === "PRIMARY_ADMIN" ? {} :
+        { scholarshipReviews: { some: { active: true, membershipId: member.id } } }) },
     ] };
   }
   async function reviewedApplication(db, actor, organizationId, applicationId) {
@@ -353,6 +356,10 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   }
   async function reviewProjection(db, actor, orgId, app) {
     const { applicantId, interviewAssessment, ...result } = app;
+    if (app.opportunity.type === "JOB") {
+      const member = await reviewerMembership(db, actor, orgId);
+      return { ...result, canReview: false, recruitment: await jobs.project(db, member, app) };
+    }
     if (app.opportunity.type !== "SCHOLARSHIP") return { ...result, canReview: applicantId !== actor.accountId };
     const member = await reviewerMembership(db, actor, orgId);
     const admin = member.role === "PRIMARY_ADMIN" && applicantId !== actor.accountId;
@@ -381,7 +388,10 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   function ensureReviewOpen(app) {
     if (app.opportunity.type !== "SCHOLARSHIP" || !reviewOpen(app)) throw fail(409, "This scholarship application is not open for assessment.");
   }
+  const jobs = recruitment({ organizationWork, reviewerMembership, eligibleReviewer, review: REVIEW,
+    lockOpportunity, audit, reviewedApplication, reviewProjection, page });
   return {
+    ...jobs.methods,
     async searchCollaborators(actor, organizationId, query) {
       const { q } = input.parse(input.collaboratorSearchInput, query);
       return organizationWork(actor, organizationId, MANAGE, async (db, ownId) => {
@@ -600,6 +610,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
             !isDeepStrictEqual(requiredDocumentLabels(row.type, row.details || {}),
               requiredDocumentLabels(data.type, data.details || {}))))
           throw fail(409, "The type, post requirements, and application questions are locked after first publication.");
+        if (row.publishedAt && row.type === "JOB" && (row.details?.vacancies ?? null) !== (data.details?.vacancies ?? null))
+          throw fail(409, "Published vacancy counts cannot be changed in the editor.");
         if (row.publishedAt && row.type === "SCHOLARSHIP") {
           const critical = ["category", "academicLevels", "fundingType", "currency", "value", "awardsAvailable",
             "eligibleCountries", "minAge", "maxAge", "education", "academicPerformance",
@@ -677,10 +689,12 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           ...(declarations !== undefined ? { scholarshipDeclarations: declarations } : {}),
           ...(screening !== undefined ? { scholarshipScreening: screening } : {}),
           ...(submit ? { publicParticipant: row.type === "CHALLENGE" && data.publicParticipant } : {}),
+          ...(submit && row.type === "JOB" ? { jobStage: "RECEIVED" } : {}),
           ...(submit ? { status: "SUBMITTED", submittedAt: now(), profileSnapshot: snapshot,
           opportunitySnapshot: { title: row.title, type: row.type, organization: row.organization.name, questions: row.questions, description: row.description, location: row.location, workMode: row.workMode, jobDetails: row.jobDetails, details: row.details, prize: row.prize, prizes: row.prizes, postRequirements: row.postRequirements, version: row.version, deadline: row.deadline.toISOString() } } : {}) };
         const app = previous ? await db.opportunityApplication.update({ where: { id: previous.id }, data: { ...saved, version: { increment: 1 } } })
           : await db.opportunityApplication.create({ data: { opportunityId: oppId, applicantId: actor.accountId, ...saved } });
+        if (submit && row.type === "JOB") await jobs.submission(db, actor, target.organizationId, app);
         if (submit) await event(db, actor, { ...app, status: previous?.status || "DRAFT" }, "SUBMITTED");
         return ownedApplication(db, actor, app.id);
       });
@@ -736,7 +750,11 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         const app = await lockApplicationOpportunity(db, actor, id(applicationId));
         if (app.version !== data.expectedVersion) throw conflict();
         if (app.status === "WITHDRAWN") throw fail(409, "This application was already withdrawn.");
-        await db.opportunityApplication.update({ where: { id: app.id }, data: { awardStage: null, status: "WITHDRAWN", withdrawnAt: now(), version: { increment: 1 } } });
+        if (app.jobStage) {
+          await audit(db, actor, app.opportunity.organizationId, "JOB_WITHDRAWN", app.id, { from: app.jobStage });
+          await jobs.attention(db, actor, app.opportunity.organizationId, { ...app, version: app.version + 1 }, "Application withdrawn.");
+        }
+        await db.opportunityApplication.update({ where: { id: app.id }, data: { ...(app.jobStage ? { jobStage: "WITHDRAWN" } : {}), awardStage: null, status: "WITHDRAWN", withdrawnAt: now(), version: { increment: 1 } } });
         await event(db, actor, app, "WITHDRAWN");
         if (app.awardStage || app.interview) {
           await audit(db, actor, app.opportunity.organizationId, "SCHOLARSHIP_WITHDRAWN", app.id,
@@ -750,6 +768,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
         const member = await reviewerMembership(db, actor, orgId);
         return page(db, "opportunityApplication", { submittedAt: { not: null }, opportunity: { organizationId: orgId }, ...reviewerScope(member),
+          ...(q.name ? { profileSnapshot: { path: ["name"], string_contains: q.name, mode: "insensitive" } } : {}),
+          ...(q.jobStage ? { jobStage: q.jobStage } : {}),
           ...(q.opportunityId ? { opportunityId: q.opportunityId } : {}), ...(q.status ? { status: q.status } : {}) }, q.cursor, { ...applicationSelect, interview: false, offerLetter: false });
       });
     },
@@ -895,6 +915,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         const current = await reviewedApplication(db, actor, orgId, app.id);
         if (current.applicantId === actor.accountId) throw fail(403, "You cannot review your own application.");
         if (current.version !== data.expectedVersion) throw conflict();
+        if (current.opportunity.type === "JOB") throw fail(409, "Use the recruitment workflow for this job.");
         if (!input.applicationTransitions[current.status].includes(data.status)) throw fail(409, "This application cannot move to that status.");
         if (["CANCELLED", "REMOVED"].includes(current.opportunity.status)) throw fail(409, "This opportunity is no longer available for review.");
         if (current.opportunity.type === "SCHOLARSHIP") {

@@ -1,0 +1,35 @@
+export const jobRoles = {
+  HIRING_MANAGER: "Hiring manager", RECRUITER: "Recruiter", SCREENING_REVIEWER: "Screening reviewer",
+  INTERVIEWER: "Interviewer", OFFER_APPROVER: "Offer approver",
+};
+export const jobLabels = {
+  RECEIVED: "Application received", UNDER_REVIEW: "Under review", SCREENING: "Screening",
+  SHORTLISTED: "Shortlisted", FINAL_SELECTION: "Final selection", ON_HOLD: "On hold",
+  REJECTED: "Rejected", WITHDRAWN: "Withdrawn",
+};
+export const activeRoles = ["HIRING_MANAGER", "RECRUITER", "SCREENING_REVIEWER"];
+export const managers = ["PRIMARY_ADMIN", "HIRING_MANAGER"];
+export const noteRoles = [...managers, "RECRUITER"];
+export const allocatedStages = ["FINAL_SELECTION", "OFFER_PENDING_APPROVAL", "OFFER_ISSUED", "OFFER_ACCEPTED", "HIRED"];
+export const jobStatus = {
+  RECEIVED: "SUBMITTED", UNDER_REVIEW: "UNDER_REVIEW", SCREENING: "UNDER_REVIEW",
+  SHORTLISTED: "SHORTLISTED", ON_HOLD: "UNDER_REVIEW", FINAL_SELECTION: "SELECTED",
+  REJECTED: "NOT_SELECTED", WITHDRAWN: "WITHDRAWN",
+};
+const moves = {
+  RECEIVED: ["UNDER_REVIEW", "ON_HOLD", "REJECTED"],
+  UNDER_REVIEW: ["SCREENING", "ON_HOLD", "REJECTED"],
+  SCREENING: ["SHORTLISTED", "ON_HOLD", "REJECTED"],
+  SHORTLISTED: ["SCREENING", "FINAL_SELECTION", "ON_HOLD", "REJECTED"],
+  ON_HOLD: ["UNDER_REVIEW", "REJECTED"],
+  FINAL_SELECTION: ["SHORTLISTED"],
+};
+export function jobMoves(stage, role) {
+  const choices = moves[stage] || [];
+  if (managers.includes(role)) return choices;
+  if (role === "RECRUITER" && stage !== "FINAL_SELECTION")
+    return choices.filter(s => !["FINAL_SELECTION", "REJECTED"].includes(s));
+  if (role === "SCREENING_REVIEWER") return choices.filter(s =>
+    (stage === "RECEIVED" && s === "UNDER_REVIEW") || (stage === "UNDER_REVIEW" && s === "SCREENING"));
+  return [];
+}
