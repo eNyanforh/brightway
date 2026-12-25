@@ -7,6 +7,8 @@ import { opportunitiesApi as api } from "../api/opportunities";
 import { useAuth } from "../auth/useAuth";
 import { JOB_TYPES, JOB_COMPENSATION_TYPES, formatJobSalary, OPPORTUNITY_TYPES, APPLICATION_STATUSES, OPPORTUNITY_STATUSES } from "../../../shared/opportunities.mjs";
 import OpportunityOrganization from "../components/opportunities/OpportunityOrganization";
+import JobEligibility, { JobBookmark } from "../components/opportunities/JobEligibility";
+import { jobCriteria,jobIssue } from "../../../shared/job-eligibility.mjs";
 import ApplicationQuestions from "../components/opportunities/ApplicationQuestions";
 import ScholarshipEligibility from "../components/opportunities/ScholarshipEligibility";
 import { scholarshipOpeningInstant } from "../../../shared/opportunity-timezone.mjs";
@@ -34,7 +36,7 @@ function Detail({ id, applicationRoute }) {
       let row, application;
       if (applicationRoute) { application = await api.application(id, controller.signal); row = application.opportunity; }
       else { const result = await api.detail(id, controller.signal); row = result.opportunity; application = result.application ? await api.application(result.application.id, controller.signal) : null; }
-      if (!controller.signal.aborted) { setOpportunity(row); setApp(application); setAnswers(application?.answers || {}); setDeclarations(application?.scholarshipDeclarations || {}); setError(null); setDirty(false); }
+      if (!controller.signal.aborted) { setOpportunity(row); setApp(application); setAnswers(application?.answers || {}); setConsent(false); setDeclarations(application?.scholarshipDeclarations || (application?.status !== "DRAFT" || application.jobTermsVersion === row.version ? application?.jobEligibility?.declarations : null) || {}); setError(null); setDirty(false); }
     } catch (e) { if (!controller.signal.aborted) setError(e); }
   }, [id, applicationRoute]);
   useEffect(() => { let active = true; queueMicrotask(() => { if (active) void load(); }); return () => { active = false; current.current?.abort(); }; }, [load]);
@@ -42,16 +44,18 @@ function Detail({ id, applicationRoute }) {
   async function action(work) {
     if (lock.current) return; lock.current = true; setBusy(true); setNotice(""); setError(null);
     const controller = new AbortController(); current.current = controller;
-    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : result.awardStage ? "Offer response recorded." : "Draft saved."); } }
+    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || result.jobEligibility?.declarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : result.awardStage ? "Offer response recorded." : "Draft saved."); } }
     catch (e) { if (!controller.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) setNotice(""); } }
     finally { if (!controller.signal.aborted) { lock.current = false; setBusy(false); } }
   }
   const payload = (action, version = app?.version || 0) => ({ action, shareProfile: consent,
     ...(opportunity.type === "CHALLENGE" ? { publicParticipant } : {}),
+    ...(opportunity.type === "JOB" && opportunity.details?.eligibilityVersion ? { jobDeclarations: declarations } : {}),
     ...(opportunity.type === "SCHOLARSHIP" ? { scholarshipDeclarations: declarations } : {}),
     expectedVersion: version, expectedOpportunityVersion: opportunity.version, answers: Object.fromEntries(Object.entries(answers).filter(([, v]) => v !== undefined)) });
   async function upload(questionId, file) {
     if (file.size > 5 * 1024 * 1024) { setError(new Error("Choose a file up to 5 MiB.")); return; }
+    if (opportunity.type === "JOB") setConsent(false);
     await action(async signal => {
       const saved = await api.save(opportunity.id, payload("SAVE"), signal);
       // Persist the new version even if the file transfer fails, so retry uses
@@ -70,7 +74,10 @@ function Detail({ id, applicationRoute }) {
   const postRequirements = app?.opportunitySnapshot?.postRequirements || opportunity?.postRequirements || [];
   const scholarship = opportunity?.type === "SCHOLARSHIP";
   const eligibilityDetails = app?.opportunitySnapshot?.details || opportunity?.details || {};
-  const eligibilityIncomplete = scholarship && screeningIssues(scholarshipCriteria(eligibilityDetails), declarations).length > 0;
+  const job = opportunity?.type === "JOB" && eligibilityDetails.eligibilityVersion === 1;
+  const criteria = job ? jobCriteria(eligibilityDetails) : [];
+  const issue = job && jobIssue(criteria,declarations,true);
+  const eligibilityIncomplete = Boolean(issue) || scholarship && screeningIssues(scholarshipCriteria(eligibilityDetails), declarations).length > 0;
   const challenge = opportunity?.type === "CHALLENGE";
   const opportunityBackground = opportunity?.coverAssetId || (challenge ? opportunity?.backgroundAssetId || opportunity?.titleAssetId : null);
   const coverBackground = opportunityBackground ? api.challengeAssetUrl(opportunityBackground) : null;
@@ -113,6 +120,7 @@ function Detail({ id, applicationRoute }) {
           : <p>{opportunity.prize || "Prizes will be announced by the organizer."}</p>}
         <p>Applications and participation take place on BrightWay. No offline or external submissions.</p>
       </section>}
+      {opportunity.type === "JOB" && open && !applicationRoute && <JobBookmark job={opportunity}/>}
       <div className="bw-op-detail-layout"><div>
         <section className="bw-op-surface"><h2>About this opportunity</h2><p className="bw-op-description">{app?.opportunitySnapshot?.description || opportunity.description}</p></section>
         <OpportunityExtendedDetails opportunity={app?.opportunitySnapshot ? { ...opportunity, ...app.opportunitySnapshot } : opportunity} />
@@ -123,17 +131,20 @@ function Detail({ id, applicationRoute }) {
           {!editable && app?.feedback && <div className="bw-op-feedback"><h3>Update from the organization</h3><p>{app.feedback}</p></div>}
           {(editable || app) && <>
             {editable && <p>Save a draft at any time. Required questions are marked with an asterisk.</p>}
+            {job && <JobEligibility criteria={criteria} editable={editable} disabled={blocked} declarations={declarations} issue={issue}
+              changed={app?.status === "DRAFT" && app.jobTermsVersion !== opportunity.version} questions={questions} answers={answers} files={app?.files}
+              onChange={(key,value)=>{ setDeclarations(old=>{const next={...old}; if(value) next[key]=value; else delete next[key]; return next;}); setDirty(true); setConsent(false); }}/>}
             {scholarship && <ScholarshipEligibility details={eligibilityDetails} declarations={declarations} screening={app?.scholarshipScreening} readOnly={!editable} disabled={blocked} onChange={(key, value) => { setDeclarations(old => { const next = { ...old }; if (value) next[key] = value; else delete next[key]; return next; }); setDirty(true); }} />}
             <ChallengeApplicationPosts requirements={postRequirements} answers={answers} readOnly={!editable}
-              disabled={blocked} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); setDirty(true); }} />
-            <ApplicationQuestions questions={questions} answers={answers} files={app?.files} applicationId={app?.id} disabled={blocked} readOnly={!editable} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); setDirty(true); }} onFile={upload} />
+              disabled={blocked} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); if (job) setConsent(false); setDirty(true); }} />
+            <ApplicationQuestions questions={questions} answers={answers} files={app?.files} applicationId={app?.id} disabled={blocked} readOnly={!editable} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); if (job) setConsent(false); setDirty(true); }} onFile={upload} />
             {editable && <><div className="bw-op-consent"><label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !consent || eligibilityIncomplete} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
           </>}
         </section>
         {app && <ScholarshipAward key={app.id + app.version} app={app} blocked={blocked} respond={response => action(signal => api.respondToOffer(app.id, { expectedVersion: app.version, response }, signal))} />}
         {app && <ApplicationHistory events={app.events} />}
       </div><aside className="bw-op-surface bw-op-side"><h2>{app?.status === "SUBMITTED" ? "You’re on your way" : "Your next step"}</h2><p>{app?.status && app.status !== "DRAFT" ? "Check this page for decisions and feedback from the organization." : "Your application stays private between you and authorized organization staff."}</p><Link to="/opportunities?view=applications">View all my applications →</Link>
-        {app && app.status !== "WITHDRAWN" && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? {app.status === "SELECTED" && app.opportunity?.type === "SCHOLARSHIP" && "You will release your award place. "}This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
+        {app && app.status !== "WITHDRAWN" && (opportunity.type !== "JOB" || (app.status !== "DRAFT" && app.jobStage !== "REJECTED")) && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? {app.status === "SELECTED" && app.opportunity?.type === "SCHOLARSHIP" && "You will release your award place. "}This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
       </aside></div>
     </>}
   </section>;

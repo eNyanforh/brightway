@@ -103,14 +103,14 @@ export default function JobLocationPicker({draft,field,details,onDetails}) {
     <h4>Work Arrangement & Location</h4>
     <label>Work Arrangement<select value={draft.workMode} onChange={e=>{
       const mode=e.target.value; field("workMode",mode);
-      if(mode==="REMOTE"){onDetails({...details,locationScope:"WORLDWIDE"});field("location","Worldwide");}
-      else field("location",[details.city,details.region,details.country].filter(Boolean).join(", "));
+      if(mode==="REMOTE"){onDetails({...details,locationScope:"WORLDWIDE",eligibleCountries:[],moreLocations:[],country:"",city:"",region:"",address:""});field("location","Worldwide");}
+      else { onDetails({...details,locationScope:undefined}); field("location",[details.city,details.region,details.country].filter(Boolean).join(", ")); }
     }}>
       <option value="IN_PERSON">On-site</option><option value="REMOTE">Remote</option><option value="HYBRID">Hybrid</option>
     </select></label>
     {remote ? <>
       <label>Remote work eligibility<select value={scope} onChange={e=>{
-        onDetails({...details,locationScope:e.target.value});
+        onDetails({...details,locationScope:e.target.value,eligibleCountries:[]});
         field("location",e.target.value==="WORLDWIDE"?"Worldwide":"");
       }}>
         <option value="WORLDWIDE">Worldwide</option><option value="SPECIFIC">Specific countries</option>

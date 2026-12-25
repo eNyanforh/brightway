@@ -583,6 +583,207 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal((await service.application(applicant.actor, app.id)).opportunitySnapshot.title, body.title);
     app = await service.withdraw(applicant.actor, app.id, { expectedVersion: app.version }); assert.equal(app.status, "WITHDRAWN");
     await assert.rejects(service.decide(owner.actor, org.id, app.id, { expectedVersion: app.version, status: "SELECTED" }), { status: 409 });
+    const advanced = listing("JOB", []);
+    Object.assign(advanced.details, { specialization: "Biostatistics", eligibilityVersion: 1, vacancies:1, education:"NO_FORMAL_EDUCATION",
+      country: "Liberia", city: "Monrovia", moreLocations: [{country:"Liberia",region:"Bong",city:"Gbarnga"}],
+      requiredSkills: ["Stata"], preferredSkills: ["R"], applicationLimit: 1 });
+    Object.assign(advanced.jobDetails, { salaryMin: 400, salaryMax: 800, salaryPeriod: "MONTH", salaryCurrency: "USD" });
+    const buffer = await service.jobDraft(owner.actor, org.id, {draft: advanced, expectedVersion: 0});
+    assert.equal((await service.jobDraft(owner.actor, org.id)).payload.title, advanced.title);
+    await assert.rejects(service.jobDraft(owner.actor, org.id, {draft:null,expectedVersion:0}), {status:409});
+    await assert.rejects(service.jobDraft(otherOwner.actor, org.id), {status:403});
+    await service.jobDraft(owner.actor, org.id, {draft:null,expectedVersion:buffer.version});
+    const filters = { q:"stata", country:"Liberia", region:"Bong", city:"Gbarnga", minPay:"500", currency:"USD", period:"MONTH", specialization:"bio" };
+    const watch = await service.saveSearch(applicant.actor, {name:"Research", filters, alerts:true});
+    await service.saveSearch(applicant.actor, {name:"Similar", filters, alerts:true});
+    assert.equal((await service.listSearches(otherOwner.actor)).length, 0);
+    await assert.rejects(service.changeSearch(otherOwner.actor, watch.id, {expectedVersion:1,alerts:null}), {status:409});
+    let vacancy = await service.create(owner.actor, org.id, advanced);
+    const moveJob = status => service.setStatus(owner.actor,org.id,vacancy.id,{expectedVersion:vacancy.version,status});
+    vacancy = await moveJob("PUBLISHED");
+    const findJobs = extra => service.browse(applicant.actor,{type:"JOB",...filters,...extra});
+    assert.equal((await findJobs({sort:"deadline"})).items[0].id,vacancy.id);
+    assert.equal((await findJobs({city:"Monrovia"})).items.length,0);
+    assert.equal((await findJobs({minPay:"801"})).items.length,0);
+    const matched = { ...filters, organization:org.name, postedDays:7, deadlineBy:"2030-02-01",
+      category:"Research", mode:"IN_PERSON", employment:"FULL_TIME", experience:"ENTRY", education:"NO_FORMAL_EDUCATION", maxPay:800 };
+    const includesJob = async query => (await service.browse(applicant.actor,{type:"JOB",...query})).items.some(j=>j.id===vacancy.id);
+    assert.ok(await includesJob(matched));
+    for (const [key,value] of Object.entries(matched)) {
+      const units = ["minPay","maxPay"].includes(key) ? {currency:"USD",period:"MONTH"} : {};
+      assert.ok(await includesJob({...units,[key]:value}),key);
+    }
+    for (const [key,value] of Object.entries({q:"marine biology",organization:"Other employer",category:"Technology",mode:"HYBRID",
+      employment:"TEMPORARY",country:"Ghana",region:"Margibi",city:"Kakata",education:"TVET",experience:"SENIOR",period:"WEEK",
+      currency:"LRD",specialization:"Literature",deadlineBy:"2030-01-31",maxPay:399})) {
+      const units = key === "maxPay" ? {currency:"USD",period:"MONTH"} : {};
+      assert.equal(await includesJob({...units,[key]:value}),false,key);
+    }
+    await service.saveOpportunity(applicant.actor,vacancy.id,{saved:true});
+    assert.ok(await includesJob({...matched,saved:"true"}));
+    await service.saveOpportunity(applicant.actor,vacancy.id,{saved:false});
+    assert.equal(await includesJob({saved:"true"}),false);
+    const savedJob = await service.saveApplication(applicant.actor,vacancy.id,{...payload(vacancy,{},0,"SAVE"),jobDeclarations:{skill0:"MEETS",qualification0:"MEETS"}});
+    await assert.rejects(service.withdraw(applicant.actor,savedJob.id,{expectedVersion:savedJob.version}),{status:409});
+    vacancy = await moveJob("PAUSED");
+    assert.equal(await includesJob(matched),false);
+    vacancy = await moveJob("PUBLISHED");
+    assert.equal(await db.jobPublication.count({where:{opportunityId:vacancy.id}}),2);
+    assert.equal(await db.platformNotification.count({where:{recipientId:applicant.actor.accountId,eventKey:"job-match:"+vacancy.id}}),1);
+    const submitJob = payload(vacancy,{},savedJob.version);
+    await assert.rejects(service.saveApplication(applicant.actor,vacancy.id,submitJob), {status:400});
+    if (liveJobs) {
+      await visitJob({db,now,service,org,user:owner,role:"PUBLISH",application:savedJob}, async page => {
+        await page.setViewportSize({width:1280,height:900});
+        async function openJob() {
+          await page.getByRole("button", { name: "+ Create opportunity" }).click();
+          const editor = page.getByRole("dialog");
+          await editor.getByRole("radio", { name: /Job/ }).click();
+          await editor.getByRole("button", { name: "Continue" }).click();
+          return editor.getByPlaceholder("e.g. Research Assistant");
+        }
+        await (await openJob()).fill("Field epidemiologist");
+        await page.getByLabel("Specialization").fill("Community health");
+        await page.waitForResponse(r=>r.url().endsWith("/job-editor-draft") && r.request().method()==="PUT" && r.ok());
+        await page.evaluate(()=>sessionStorage.clear());
+        await page.reload();
+        const title = await openJob();
+        await page.waitForFunction(()=>document.querySelector('input[placeholder="e.g. Research Assistant"]')?.value === "Field epidemiologist");
+        assert.equal(await title.inputValue(),"Field epidemiologist");
+        assert.equal(await page.getByLabel("Specialization").inputValue(),"Community health");
+      });
+      await visitJob({db,now,service,org,user:applicant,role:"DISCOVER",application:savedJob}, async page => {
+        await page.getByRole("button",{name:"Job Vacancies",exact:true}).click();
+        await page.getByText("Job filters and sorting").click();
+        await page.getByLabel("Specialization").fill("biostatistics");
+        await page.getByLabel("County, state or region").fill("Bong");
+        await page.getByRole("button",{name:"Apply filters"}).click();
+        await page.getByText(vacancy.title,{exact:true}).first().waitFor();
+        await page.getByText("Saved searches and job alerts").click();
+        await page.getByLabel("Alerts for Research").click();
+        await page.getByText("Saved searches updated.").waitFor();
+        assert.equal(await page.getByLabel("Alerts for Research").isChecked(),false);
+        await page.setViewportSize({width:1280,height:900});
+        await page.getByRole("button",{name:"Similar",exact:true}).click();
+        await page.getByLabel("City",{exact:true}).waitFor();
+      });
+      await visitJob({db,now,service,org,user:applicant,application:savedJob}, async page => {
+        await page.getByText(/This job was republished/).waitFor();
+        await page.getByLabel(/Data collection skills/).selectOption("MEETS");
+        await page.getByLabel(/Skill · Stata/).selectOption("UNSURE");
+        await page.getByLabel(/Skill · R · Preferred/).selectOption("DOES_NOT_MEET");
+        await page.getByText("Preview shared profile").click();
+        await page.getByText(/Self-reported skills/).waitFor();
+        await page.getByLabel(/Share my answers/).check();
+        await page.getByRole("button",{name:"Submit application"}).click();
+        await page.getByText(/Your application has been submitted/).waitFor();
+      });
+    }
+    const acceptedJob = liveJobs ? await service.application(applicant.actor,savedJob.id) : await service.saveApplication(applicant.actor,vacancy.id,{...submitJob,jobDeclarations:{skill0:"UNSURE",qualification0:"MEETS",preferredSkill0:"DOES_NOT_MEET"}});
+    assert.equal(acceptedJob.jobTermsVersion,vacancy.version);
+    assert.equal(acceptedJob.jobEligibility.declarations.skill0,"UNSURE");
+    await assert.rejects(service.saveApplication(otherOwner.actor,vacancy.id,payload(vacancy)), {status:409});
+    if (liveJobs) {
+      const buffer = await service.jobDraft(owner.actor,org.id);
+      await service.jobDraft(owner.actor,org.id,{expectedVersion:buffer.version,draft:null});
+      await visitJob({db,now,service,org,user:owner,role:"PUBLISH",application:{id:"job"}},async page=>{
+        page.on("dialog", d=>d.accept());
+        await page.getByRole("button",{name:"+ Create opportunity"}).click();
+        const editor=page.getByRole("dialog");
+        const step=()=>editor.getByRole("button",{name:"Continue"}).click();
+        await editor.getByRole("radio",{name:/Job/}).click();
+        await step();
+        await editor.getByLabel("Job Title").fill("Survey specialist");
+        await editor.getByLabel("Specialization").fill("Population surveys");
+        await editor.getByLabel("Description",{exact:true}).fill("Support the community field research team to ensure survey quality.");
+        await editor.getByText("Choose job categories").click();
+        await editor.getByLabel("Research").check();
+        await editor.getByText("Choose job types").click();
+        await editor.getByLabel("Internship").check();
+        await editor.getByLabel("Country",{exact:true}).first().fill("Liberia");
+        await editor.getByLabel("City / Town").fill("Monrovia");
+        await editor.getByText(/Advanced options/).click();
+        await editor.getByText("Add location",{exact:true}).click();
+        await editor.getByLabel("Country",{exact:true}).last().fill("Liberia");
+        await editor.getByLabel("City",{exact:true}).fill("Kakata");
+        await editor.getByLabel("County, state or region").fill("Margibi");
+        await editor.getByLabel("Number of vacancies").fill("2");
+        await step();
+        await page.setViewportSize({width:768,height:1024});
+        await editor.getByLabel("Compensation Type").selectOption("PAID");
+        await editor.getByLabel("Entry").check();
+        await editor.getByLabel("Minimum Education Qualification").selectOption("HIGH_SCHOOL");
+        await editor.getByLabel("Responsibilities").fill("Conduct survey interviews");
+        await editor.getByLabel("Required Skills").fill("Fieldwork");
+        await editor.getByText(/Advanced options/).click();
+        await editor.getByText("Add CEFR language level").click();
+        await editor.getByLabel("Language",{exact:true}).fill("English");
+        await step();
+        await editor.getByLabel("Deadline (your local time)").fill("2030-02-01T12:00");
+        await editor.getByLabel("CV / résumé").selectOption("required");
+        await editor.getByText(/Advanced options/).click();
+        await editor.getByLabel("Mandatory eligibility questions").fill("Available to travel?");
+        await step();
+        await editor.getByRole("button",{name:"Publish Job Vacancy"}).click();
+        await editor.waitFor({state:"detached"});
+      });
+      const vacancy=(await service.browse(applicant.actor,{type:"JOB",region:"Margibi",q:"Kakata"})).items[0];
+      assert.equal(vacancy.details.vacancies,2);
+      const draft=await service.saveApplication(applicant.actor,vacancy.id,payload(vacancy,{},0,"SAVE"));
+      await visitJob({db,now,service,org,user:applicant,application:draft},async page=>{
+        await page.getByText("Job eligibility").waitFor();
+        const selects=page.locator(".bw-job-review select");
+        assert.equal(await selects.count(),4);
+        for(const item of await selects.all()) await item.selectOption("MEETS");
+        await page.locator('input[type="file"]').setInputFiles({name:"cv.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4 synthetic")});
+        await page.getByText(/Download attachment/).waitFor();
+        const download=page.waitForEvent("download");
+        await page.getByText(/Download attachment/).click();
+        assert.equal(await (await download).failure(),null);
+        await page.getByLabel(/Share my answers/).check();
+        await page.getByRole("button",{name:"Submit application"}).click();
+        await page.getByText(/Your application has been submitted/).waitFor();
+      });
+      assert.equal((await service.application(applicant.actor,draft.id)).jobStage,"RECEIVED");
+    }
+    {
+      const other=await person("second",true), applicant=await person("third",true);
+      const filters={q:"Survey job",category:"Research",employment:"FULL_TIME",experience:"ENTRY",mode:"IN_PERSON",organization:org.name,deadlineBy:"2030-02-01"};
+      await service.saveSearch(applicant.actor,{name:"County jobs",filters,alerts:true});
+      const published=[];
+      for(let i=0;i<23;i++) {
+        const body=listing("JOB",[]);
+        body.title="Survey job "+i;
+        Object.assign(body.details,{eligibilityVersion:1,education:"NO_FORMAL_EDUCATION",vacancies:1,applicationLimit:1});
+        const draft=await service.create(owner.actor,org.id,body);
+        published.push(await service.setStatus(owner.actor,org.id,draft.id,{status:"PUBLISHED",expectedVersion:draft.version}));
+      }
+      const vacancy=published[22];
+      assert.equal(await db.platformNotification.count({where:{recipientId:applicant.id,kind:"JOB_MATCH"}}),23);
+      assert.ok((await notifications.list(applicant.actor)).items.some(n=>n.href==="/opportunities/"+vacancy.id));
+      for(const sort of ["newest","deadline","relevance"]){
+        const query={type:"JOB",sort,...filters};
+        const start=await service.browse(applicant.actor,query);
+        assert.equal(start.items.length,20);
+        const end=await service.browse(applicant.actor,{...query,cursor:start.nextCursor});
+        assert.equal(end.items.length,3);
+        assert.equal(new Set([...start.items,...end.items].map(r=>r.id)).size,23);
+      }
+      const users=[other,applicant];
+      const submit=u=>service.saveApplication(u.actor,vacancy.id,{...payload(vacancy),jobDeclarations:{qualification0:"MEETS"}});
+      const results=await Promise.allSettled(users.map(submit));
+      assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+      const winner=results.findIndex(r=>r.status==="fulfilled");
+      assert.equal(results[1-winner].reason.status,409);
+      const submission=results[winner].value;
+      await service.withdraw(users[winner].actor,submission.id,{expectedVersion:submission.version});
+      const submitted = await submit(users[1-winner]);
+      assert.equal(submitted.jobStage,"RECEIVED");
+      const rejected = await move(owner,submitted,"REJECTED");
+      assert.equal(rejected.jobStage,"REJECTED");
+      await assert.rejects(service.withdraw(users[1-winner].actor,submitted.id,{expectedVersion:rejected.version}),{status:409});
+      assert.equal((await service.application(users[1-winner].actor,submitted.id)).jobStage,"REJECTED");
+    }
     timestamp = new Date("2030-02-01T12:00:00Z");
     assert.equal((await service.browse(applicant.actor, {})).items.filter(o => o.organizationId === org.id).length, 0);
     await assert.rejects(service.saveApplication(otherOwner.actor, otherListings[2].id, payload(otherListings[2])), { status: 409 });

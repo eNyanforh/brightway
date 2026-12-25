@@ -22,6 +22,8 @@ export default function OpportunityExtendedDetails({ opportunity }) {
   if (opportunity.type === "JOB") return <section className="bw-op-surface bw-op-extended-details">
     <h2>Job details and requirements</h2>
     <Metadata rows={[
+      ["Specialization",d.specialization], ["Contract length",d.contractMonths ? d.contractMonths+" months" : null],
+      ["Other workplaces", d.moreLocations?.map(p=>[p.city,p.region,p.country].filter(Boolean).join(", ")).join(" · ")],
       ["Job categories", join(d.categories) || d.category], ["Job types", join((d.jobTypes || []).map(x => JOB_TYPES[x] || x)) || JOB_TYPES[opportunity.jobDetails?.type]],
       ["Compensation", JOB_COMPENSATION_TYPES[opportunity.jobDetails?.compensationType]],
       ["Salary", formatJobSalary(opportunity.jobDetails)],
@@ -31,12 +33,16 @@ export default function OpportunityExtendedDetails({ opportunity }) {
       ["Expected start", d.startDate], ["Country", d.country], ["County/State", d.region], ["City", d.city],
       ["Work address", d.address], ["Hiring date", d.hiringDate],
     ]}/>
+    <List heading="Mandatory eligibility questions" items={d.eligibilityQuestions}/>
+    <List heading="Preferred eligibility questions" items={d.preferredQuestions}/>
     <List heading="Responsibilities" items={d.responsibilities}/>
     <List heading="Required qualifications" items={d.requiredQualifications}/>
     <List heading="Preferred qualifications" items={d.preferredQualifications}/>
     <List heading="Required skills" items={d.requiredSkills}/>
     <List heading="Preferred skills" items={d.preferredSkills}/>
     <List heading="Certifications" items={d.certifications}/>
+    <List heading="Eligible countries" items={d.eligibleCountries}/>
+    <List heading="Language proficiency" items={d.proficiency?.map(r=>r.language+" · "+r.level+(r.preferred?" · preferred":" · mandatory"))}/>
     <List heading="Languages" items={d.languages}/>
     <List heading="Benefits" items={d.benefits}/>
     <List heading="Recruitment stages" items={(d.recruitmentStages || []).map(human)}/>

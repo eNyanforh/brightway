@@ -1,3 +1,4 @@
+import useJobBuffer from "./useJobBuffer";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth/useAuth";
 import { OPPORTUNITY_TYPES, QUESTION_TYPES } from "../../../../shared/opportunities.mjs";
@@ -162,6 +163,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
   const [autosaveStatus, setAutosaveStatus] = useState("loading");
   const [uploading, setUploading] = useState(""), [error, setError] = useState(null);
   const requestKey = useRef(crypto.randomUUID()), request = useRef(null), persisted = useRef(opportunity || null);
+  const buffer = useJobBuffer(!opportunity && organizationId, draft, setDraft, persisted);
   const uploadController = useRef(null), lock = useRef(false), dialog = useRef(null);
   const lockedForm = Boolean(opportunity?.publishedAt);
   const challenge = draft.type === "CHALLENGE";
@@ -246,7 +248,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
       i === index ? { ...question, ...changes } : question) }));
   }
   function close() {
-    const scholarshipDraft = !opportunity && draft.type === "SCHOLARSHIP";
+    const scholarshipDraft = !opportunity && ["JOB","SCHOLARSHIP"].includes(draft.type);
     const message = scholarshipDraft
       ? "Close the editor? Your draft will remain available for recovery. Recent changes may still be saving."
       : "Close this editor and discard unsaved changes?";
@@ -266,7 +268,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
     setDraft(old => ({
       ...old, type,
       ...(old.type !== type ? {
-        details: type === "JOB" ? { requireCv: false, cvStatus: "none", vacancies: 1 } : type === "SCHOLARSHIP" ?
+        details: type === "JOB" ? { eligibilityVersion: 1, requireCv: false, cvStatus: "none", vacancies: 1 } : type === "SCHOLARSHIP" ?
           { requireTranscript: true, requireStatement: true, deadlineTimezone: scholarshipZone() } : {},
         jobDetails: null,
         questions: ["JOB", "SCHOLARSHIP"].includes(type)
@@ -444,7 +446,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
         jobDetails: draft.type === "JOB" ? draft.jobDetails : null,
         details: ["JOB", "SCHOLARSHIP"].includes(draft.type)
           ? Object.fromEntries(Object.entries(draft.details || {}).map(([key, value]) =>
-            [key, Array.isArray(value) ? value.map(item => item.trim()).filter(Boolean) : value])) : {},
+            [key, Array.isArray(value) ? value.map(item => typeof item === "string" ? item.trim() : item).filter(Boolean) : value])) : {},
         // The structured prizes are canonical. Removing every prize must not
         // silently restore a legacy reward from a previous save.
         prize: "",
@@ -473,6 +475,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
           try { await api.deleteScholarshipDraft(organizationId, controller.signal); }
           catch { /* Saved listing remains authoritative even if draft cleanup fails. */ }
         }
+        if (draft.type === "JOB") await buffer.clear().catch(() => {});
         onSaved(completed);
       }
     } catch (cause) { if (!controller.signal.aborted) setError(cause); }
@@ -528,7 +531,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
       <form onSubmit={submit}>
         {error && <div className="bw-op-wizard-error" role="alert">{error.message}</div>}
         <fieldset className={"bw-op-editor-fields bw-op-wizard-fields" + (singlePageComposer ? " is-challenge-composer" : "")} disabled={locked}>
-          {jobStudio ? <JobCreationStudio draft={draft} field={field} step={step}
+          {jobStudio ? <JobCreationStudio draftStatus={buffer.state} draft={draft} field={field} step={step}
             organizationName={organization?.name || opportunity?.organization?.name || "Your organization"}
             opportunity={opportunity} locked={locked} uploading={uploading} upload={upload}
             onGoStep={next => { setError(null); setStep(next); }}
@@ -678,7 +681,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
             onClick={() => singlePageComposer && opportunity ? close() : step ? (setError(null), setStep(current => current - 1)) : close()}>
             {singlePageComposer ? opportunity ? "Cancel" : "Back to types" : step ? "Back" : "Cancel"}
           </button>
-          <span className="bw-op-wizard-footer-hint">{jobStudio ? (opportunity ? "Editing an existing listing" : "Changes stored in this browser tab") : opportunity ? "Editing saved listing" : draft.type === "SCHOLARSHIP" ? autosaveStatus === "saved" ? "Draft autosaved to BrightWay" : autosaveStatus === "offline" ? "Offline · saved in browser" : "Scholarship draft autosave enabled" : "Changes stored in this browser tab until saved"}</span>
+          {!jobStudio && <span className="bw-op-wizard-footer-hint">{opportunity ? "Editing saved listing" : draft.type === "SCHOLARSHIP" ? autosaveStatus === "saved" ? "Draft autosaved to BrightWay" : autosaveStatus === "offline" ? "Offline · saved in browser" : "Scholarship draft autosave enabled" : "Changes stored in this browser tab until saved"}</span>}
           {draft.type === "SCHOLARSHIP" && dedicatedComposer && step < last && <button className="bw-op-secondary"
             type="button" disabled={locked} onClick={saveIncompleteDraft}>Save draft</button>}
           {dedicatedComposer && step === last ? <>
