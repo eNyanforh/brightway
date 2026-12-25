@@ -1,3 +1,4 @@
+import { jobLabels, jobRoles } from "../../../../shared/job-pipeline.mjs";
 import { z } from "zod";
 import { OPPORTUNITY_TYPES, QUESTION_TYPES, JOB_TYPES, JOB_COMPENSATION_TYPES, JOB_SALARY_PERIODS } from "../../../../shared/opportunities.mjs";
 import { CHALLENGE_COVER_IMAGES, CHALLENGE_TOPIC_OPTIONS, DEFAULT_CHALLENGE_COVER, MAX_CHALLENGE_TOPICS, CHALLENGE_PRIZE_TYPES, CHALLENGE_PRIZE_CURRENCIES, CHALLENGE_MEDIA_KINDS, MAX_CHALLENGE_SPONSORS, MAX_CHALLENGE_COLLABORATORS, MAX_CHALLENGE_PRIZES } from "../../../../shared/challenges.mjs";
@@ -75,7 +76,7 @@ const detailDate = z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/).optional();
 const detailList = z.array(text(300).min(1)).max(60).optional();
 const jobDetailsExtended = z.strictObject({
   category: detailString, categories: detailList, jobTypes: z.array(z.enum(Object.keys(JOB_TYPES))).max(8).optional(),
-  experienceLevel: detailString, experienceLevels: detailList, vacancies: detailNumber,
+  experienceLevel: detailString, experienceLevels: detailList, vacancies: z.number().int().positive().max(1000000).nullish(),
   startDate: detailDate, country: detailString, region: detailString, city: detailString, address: detailString,
   locationScope: z.enum(["WORLDWIDE", "SPECIFIC"]).optional(), eligibleCountries: detailList,
 
@@ -183,7 +184,7 @@ export const browseInput = z.strictObject({
   following: z.enum(["true"]).optional(),
 });
 export const listInput = z.strictObject({ cursor: identifier.optional() });
-export const reviewListInput = z.strictObject({ cursor: identifier.optional(), opportunityId: identifier.optional(),
+export const reviewListInput = z.strictObject({ name: text(80).optional(), jobStage: z.enum(Object.keys(jobLabels)).optional(), cursor: identifier.optional(), opportunityId: identifier.optional(),
   status: z.enum(["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED", "WITHDRAWN"]).optional() });
 export const applicationInput = z.strictObject({
   expectedVersion: version, expectedOpportunityVersion: version,
@@ -271,3 +272,14 @@ export const awardInput = z.discriminatedUnion("action", [
   z.strictObject(awardCommand("ISSUE")),
 ]);
 export const offerResponseInput = z.strictObject({ expectedVersion: version, response: z.enum(["ACCEPTED", "DECLINED"]) });
+
+export const teamChange = z.strictObject({
+  expectedVersion: version,
+  assignments: z.array(z.strictObject({ membershipId: identifier,
+    role: z.enum(Object.keys(jobRoles)) })).max(50),
+  capacity: z.number().int().min(1).max(1000000).optional(),
+});
+export const jobAction = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("NOTE"), expectedVersion: version, body: text(2000) }),
+  z.strictObject({ action: z.literal("MOVE"), expectedVersion: version, stage: text(32), message: text(1000) }),
+]);

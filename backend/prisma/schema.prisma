@@ -1289,6 +1289,7 @@ model OrganizationOperatingLocation {
   @@index([organizationId])
 }
 model OrganizationMembership {
+  jobAssignments JobAssignment[]
   id String @id @default(uuid())
   organizationId String
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1697,6 +1698,9 @@ model ScholarshipEditorDraft {
 }
 
 model Opportunity {
+  jobTeam JobAssignment[]
+  teamVersion Int @default(0)
+  jobCapacity Int?
   id String @id @default(uuid())
   organizationId String
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -1775,6 +1779,9 @@ model OpportunitySave {
   @@index([opportunityId])
 }
 model OpportunityApplication {
+  jobStage JobStage?
+  jobNotes JobNote[]
+  @@index([opportunityId, jobStage, createdAt, id])
   id String @id @default(uuid())
   opportunityId String
   opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
@@ -1851,6 +1858,7 @@ model OpportunityApplicationFile {
   @@unique([applicationId, questionId])
 }
 model OpportunityApplicationEvent {
+  jobStage JobStage?
   awardAction String?
   id String @id @default(uuid())
   applicationId String
@@ -2793,4 +2801,51 @@ model BillingAudit {
   data Json
   createdAt DateTime @default(now())
   @@index([campusId, createdAt, id])
+}
+
+enum JobRole {
+  HIRING_MANAGER
+  RECRUITER
+  SCREENING_REVIEWER
+  INTERVIEWER
+  OFFER_APPROVER
+}
+
+enum JobStage {
+  RECEIVED
+  UNDER_REVIEW
+  SCREENING
+  SHORTLISTED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  FINAL_SELECTION
+  OFFER_PENDING_APPROVAL
+  OFFER_ISSUED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  HIRED
+  REJECTED
+  WITHDRAWN
+  ON_HOLD
+}
+
+model JobAssignment {
+  opportunityId String
+  membershipId String
+  role JobRole
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  membership OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  @@id([opportunityId, membershipId])
+  @@index([membershipId, role])
+}
+
+model JobNote {
+  id String @id @default(uuid())
+  applicationId String
+  application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  authorId String
+  authorName String
+  body String @db.VarChar(2000)
+  createdAt DateTime @default(now())
+  @@index([applicationId, createdAt])
 }
