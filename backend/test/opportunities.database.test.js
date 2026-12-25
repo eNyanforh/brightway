@@ -19,6 +19,8 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     processImage: async bytes => ({ bytes }),
     processBackground: async bytes => ({ bytes }),
   });
+  const live = process.env.SCHOLARSHIP_LIVE === "1";
+  const visit = live && (await import("../test-support/scholarship-live.js")).visit;
   const notifications = createNotificationsService({ prisma: db, now });
   async function person(label, complete = false) {
     const marker = randomUUID().slice(0, 8);
@@ -257,8 +259,41 @@ test("opportunities isolate tenants and private files, enforce completion, seria
 
     // Scholarship end-to-end: applicant screening, files, scoped committee
     // reviews, reauthorization, rankings and concurrent award allocation.
+    if (live) {
+      await visit({ db, now, service, org, user: owner, role: "PUBLISH", application: { id: "publisher" } }, async page => {
+        await page.getByRole("button", { name: "+ Create opportunity" }).click();
+        const editor = page.getByRole("dialog");
+        await editor.getByRole("radio", { name: /Scholarship/ }).click();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Scholarship title").fill("Liberia research scholarship");
+        await editor.getByLabel("Description", { exact: true }).fill("Support postgraduate students conducting high-impact research in Liberia.");
+        await editor.getByLabel("Scholarship category").selectOption("RESEARCH");
+        await editor.getByRole("group", { name: "Academic levels" }).getByRole("checkbox", { name: "Masters" }).check();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Funding type").selectOption("FIXED_AMOUNT");
+        await editor.getByLabel("Currency").selectOption("USD");
+        await editor.getByLabel("Scholarship value").fill("1000");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Study destination").fill("Monrovia, Liberia");
+        await editor.getByLabel("Eligible countries").fill("Liberia");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Application deadline (selected timezone)").fill("2030-01-28T12:00");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByLabel("Selection criteria").fill("Academic achievement");
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await editor.getByRole("button", { name: "Publish Scholarship" }).click();
+        await editor.waitFor({ state: "detached" });
+      });
+      const published = await db.opportunity.findFirstOrThrow({
+        where: { organizationId: org.id, title: "Liberia research scholarship", status: "PUBLISHED" },
+      });
+      assert.equal(published.details.value, 1000);
+      assert.equal(published.questions.filter(q => q.type === "FILE_UPLOAD" && q.required).length, 2);
+
+    }
     const scholarshipFile = question("FILE_UPLOAD");
-    const scholarshipBody = { ...listing("SCHOLARSHIP", [scholarshipFile]), details: {
+    const scholarshipBody = { ...listing("SCHOLARSHIP", [scholarshipFile]), title: "Committee research scholarship", details: {
       ...listing("SCHOLARSHIP").details, awardsAvailable: 1, selectionMethod: "COMMITTEE",
       eligibilityPriority: { eligibleCountries: "PREFERRED" }, financialNeedRequired: true,
     } };
@@ -273,7 +308,13 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     sa = await service.upload(applicant.actor, sa.id, { expectedVersion: sa.version, questionId: scholarshipFile.id }, Buffer.from("synthetic evidence"), "application/pdf");
     await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT", { ...declarations, financialNeedRequired: "DOES_NOT_MEET" })), { status: 400 }, "hard failure blocks submission");
     await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT", { ...declarations, unknown: "MEETS" })), { status: 400 });
-    sa = await service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT"));
+    if (live) await visit({ db, now, service, org, user: applicant, application: sa }, async page => {
+      await page.getByRole("checkbox", { name: /Share my answers/ }).check();
+      await page.getByRole("button", { name: "Submit application" }).click();
+      await page.getByText(/Your application has been submitted/).waitFor();
+    });
+    sa = live ? await service.application(applicant.actor, sa.id) :
+      await service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT"));
     assert.equal(sa.status, "SUBMITTED");
     assert.equal(sa.scholarshipScreening.find(c => c.id === "eligibleCountries").declaration, "DOES_NOT_MEET");
     const reviewerMembership = await db.organizationMembership.findUnique({ where: { organizationId_accountId: { organizationId: org.id, accountId: reviewer.id } } });
@@ -287,12 +328,28 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     await assert.rejects(service.assignScholarshipReviewers(owner.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: [reviewerMembership.id] }), { status: 400 });
     sa = await service.assignScholarshipReviewers(owner.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: members });
     assert.equal(sa.status, "UNDER_REVIEW");
+    const unchanged = await service.assignScholarshipReviewers(owner.actor, org.id, sa.id, {
+      expectedVersion: sa.version, membershipIds: [...members].reverse(),
+    });
+    assert.equal(unchanged.version, sa.version);
     assert.equal(await db.platformNotification.count({ where: { recipientId: reviewer.id, kind: "SCHOLARSHIP_REVIEW_ASSIGNED" } }), 1);
     assert.equal((await service.reviewList(reviewer.actor, org.id, { opportunityId: scholarship.id })).items.length, 1);
     assert.equal((await service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id)).bytes.toString(), "synthetic evidence");
     await assert.rejects(service.assignScholarshipReviewers(reviewer.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: members }), { status: 403 });
     const assessment = (version, score) => ({ expectedVersion: version, checks: Object.fromEntries(criteria.map(c => [c.id, c.priority === "PREFERRED" ? "NOT_MET" : "CONFIRMED"])), scores: {}, overallScore: score, recommendation: "RECOMMEND", notes: "Internal review evidence" });
-    const reviewed = await service.assessScholarship(reviewer.actor, org.id, sa.id, assessment(sa.version, 80));
+    if (live) await visit({ db, now, service, org, user: reviewer, role: "STAFF", application: sa }, async page => {
+      const href = await page.getByText(/Download attachment/).first().getAttribute("href");
+      const file = await page.request.get(new URL(href, page.url()).href);
+      assert.equal(await file.text(), "synthetic evidence");
+      await page.getByLabel(/Overall score/).fill("80");
+      for (const input of await page.locator("select:has(option[value=CONFIRMED])").all()) await input.selectOption("CONFIRMED");
+      await page.getByLabel("Recommendation").selectOption("RECOMMEND");
+      await page.getByLabel(/Internal evidence/).fill("Internal review evidence");
+      await page.getByText("Save assessment").click();
+      await page.getByText("Revise your assessment").waitFor();
+    });
+    const reviewed = live ? await service.reviewDetail(reviewer.actor, org.id, sa.id) :
+      await service.assessScholarship(reviewer.actor, org.id, sa.id, assessment(sa.version, 80));
     assert.equal(reviewed.scholarshipReview.reviews, undefined, "committee colleagues' assessments remain private");
     assert.equal(reviewed.canReview, false);
     await assert.rejects(service.assessScholarship(owner.actor, org.id, sa.id, assessment(sa.version, 90)), { status: 409 });
@@ -312,9 +369,45 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     sb = await service.assignScholarshipReviewers(owner.actor, org.id, sb.id, { expectedVersion: sb.version, membershipIds: members });
     sb = await service.assessScholarship(reviewer.actor, org.id, sb.id, assessment(sb.version, 75));
     sb = await service.assessScholarship(owner.actor, org.id, sb.id, assessment(sb.version, 65));
+    sb = await service.decide(owner.actor, org.id, sb.id, { expectedVersion: sb.version, status: "SHORTLISTED", feedback: "Proceed to interview." });
+    const manage = (a, action, fields = {}) => service.manageAward(owner.actor, org.id, a.id, { expectedVersion: a.version, action, ...fields });
+    const invitation = { startsAt: new Date(+now() + 60000).toISOString(), location: "Room 204" };
+    await assert.rejects(service.manageAward(reviewer.actor, org.id, sa.id, { action: "INVITE", expectedVersion: sa.version, ...invitation }), { status: 403 });
+    if (live) await visit({ db, now, service, org, user: owner, role: "PRIMARY_ADMIN", application: sa }, async page => {
+      await page.getByLabel(/Interview time/).fill("2030-01-15T12:01");
+      await page.getByLabel(/Venue or meeting link/).fill(invitation.location);
+      await page.getByText("Send invitation").click();
+      await page.getByText("Reschedule interview").waitFor();
+    });
+    sa = live ? await service.reviewDetail(owner.actor, org.id, sa.id) : await manage(sa, "INVITE", invitation);
+    const firstInvite = sa;
+    await assert.rejects(service.decide(owner.actor, org.id, sa.id, { expectedVersion: sa.version, status: "SELECTED", feedback: "Early" }), { status: 409 });
+    sa = await manage(sa, "INVITE", { ...invitation, location: "Room 301" });
+    await assert.rejects(manage(firstInvite, "CANCEL_INTERVIEW"), { status: 409 });
+    sa = await manage(sa, "CANCEL_INTERVIEW");
+    assert.equal((await service.application(applicant.actor, sa.id)).interview, null);
+    sa = await manage(sa, "INVITE", invitation);
+    const invitations = (await notifications.list(applicant.actor)).items.filter(n => n.href === "/applications/" + sa.id);
+    assert.equal(invitations.length, 4);
+    assert(!JSON.stringify(await service.reviewDetail(reviewer.actor, org.id, sa.id)).includes("Room 204"));
+    const interview = { score: 87, notes: "Confidential interview evidence" };
+    await assert.rejects(manage(sa, "SCORE", interview), { status: 409 });
+    timestamp = new Date(+now() + 61000);
+    if (live) await visit({ db, now, service, org, user: owner, role: "PRIMARY_ADMIN", application: sa }, async page => {
+      await page.getByLabel(/Interview score/).fill("87");
+      await page.getByLabel("Private assessment").fill(interview.notes);
+      await page.getByText("Record final score").click();
+      await page.getByText(/Private interview score/).waitFor();
+    });
+    sa = live ? await service.reviewDetail(owner.actor, org.id, sa.id) : await manage(sa, "SCORE", interview);
+    assert.deepEqual(sa.interviewAssessment.score, 87);
+    assert(!JSON.stringify(await service.application(applicant.actor, sa.id)).includes(interview.notes));
+    sb = await manage(sb, "WAITLIST");
     const ranks = await service.scholarshipRanking(owner.actor, org.id, scholarship.id, {});
     assert.deepEqual(ranks.items.map(r => [r.id, r.rank, r.score]), [[sa.id, 1, 85], [sb.id, 2, 70]]);
     await assert.rejects(service.scholarshipRanking(reviewer.actor, org.id, scholarship.id, {}), { status: 403 });
+    const waitlist = await service.scholarshipRanking(owner.actor, org.id, scholarship.id, { stage: "WAITLISTED" });
+    assert.deepEqual(waitlist.items.map(item => item.id), [sb.id]);
     const allocations = await Promise.allSettled([sa, sb].map(a => service.decide(owner.actor, org.id, a.id, { expectedVersion: a.version, status: "SELECTED", feedback: "Award allocated." })));
     assert.equal(allocations.filter(r => r.status === "fulfilled").length, 1);
     assert.equal(allocations.find(r => r.status === "rejected").reason.status, 409);
@@ -329,6 +422,64 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal(applicantView.feedback, "Award allocated.");
     assert(!JSON.stringify(applicantView).includes("Internal review evidence"));
     assert.equal(applicantView.events.at(-1).toStatus, "SELECTED");
+    assert.equal(applicantView.awardStage, "OFFERED");
+    assert.match(applicantView.offerLetter, /Award allocated/);
+    const respond = (a, user, response) => service.respondToOffer(user, a.id, { expectedVersion: a.version, response });
+    const alternate = awarded.id === sa.id ? sb : sa;
+    const alternateActor = alternate.id === sa.id ? applicant.actor : otherOwner.actor;
+    await assert.rejects(respond(awarded, alternateActor, "ACCEPTED"), { status: 404 });
+    await assert.rejects(manage(awarded, "CONFIRM"), { status: 409 });
+    if (live) await visit({ db, now, service, org, user: awardedActor === applicant.actor ? applicant : otherOwner, application: awarded }, async page => {
+      await page.getByLabel("Your response").selectOption("DECLINED");
+      await page.getByText("Confirm response").click();
+      await page.getByRole("heading", { name: "Offer declined" }).waitFor();
+    });
+    const declined = live ? await service.application(awardedActor, awarded.id) : await respond(awarded, awardedActor, "DECLINED");
+    assert.equal(declined.status, "NOT_SELECTED");
+    await assert.rejects(respond(awarded, awardedActor, "ACCEPTED"), { status: 409 });
+    const waiting = alternate.awardStage === "WAITLISTED" ? alternate : await manage(alternate, "WAITLIST");
+    if (live) await visit({ db, now, service, org, user: owner, role: "PRIMARY_ADMIN", application: waiting }, async page => {
+      await page.getByText(/Back to applications/).click();
+      await page.getByRole("button", { name: "Scholarship selection dashboard" }).click();
+      await page.getByRole("combobox", { name: "Scholarship", exact: true }).selectOption(scholarship.id);
+      await page.getByLabel("Filter by award stage").selectOption("WAITLISTED");
+      await page.getByText("Application ranking within this stage").waitFor();
+      await page.getByText("Open application").click();
+      await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("SELECTED");
+      await page.getByLabel("Message to applicant").fill("A place opened up.");
+      await page.getByText("Promote and issue offer").click();
+      await page.getByText("Offer awaiting response").waitFor();
+    });
+    const promoted = live ? await service.reviewDetail(owner.actor, org.id, waiting.id) :
+      await service.decide(owner.actor, org.id, waiting.id, { expectedVersion: waiting.version, status: "SELECTED", feedback: "A place opened up." });
+    if (live) {
+      const user = alternateActor === applicant.actor ? applicant : otherOwner;
+      await visit({ db, now, service, org, user, application: promoted }, async page => {
+        await page.getByText(/Dear Synthetic/).waitFor();
+        await page.getByLabel("Your response").selectOption("ACCEPTED");
+        await page.getByText("Confirm response").click();
+        await page.getByText(/Accepted • awaiting confirmation/).waitFor();
+      });
+      await visit({ db, now, service, org, user: owner, role: "PRIMARY_ADMIN", application: promoted }, async page => {
+        await page.getByText("Confirm award", { exact: true }).click();
+        await page.getByText("Award confirmed", { exact: true }).waitFor();
+      });
+    }
+    const confirmed = live ? await service.application(alternateActor, promoted.id) :
+      await manage(await respond(promoted, alternateActor, "ACCEPTED"), "CONFIRM");
+    assert.equal(confirmed.awardStage, "CONFIRMED");
+    assert.deepEqual(confirmed.events.slice(-2).map(e => e.awardAction), ["ACCEPTED", "CONFIRM"]);
+    assert.equal(declined.events.at(-1).awardAction, "DECLINED");
+    await service.withdraw(awardedActor, declined.id, { expectedVersion: declined.version });
+    assert.equal(await db.organizationStaffAudit.count({ where: { entityId: declined.id, action: "SCHOLARSHIP_WITHDRAWN" } }), 1);
+    assert((await notifications.list(owner.actor)).items.some(n => n.title?.includes("offer accepted")));
+    assert((await notifications.list(alternateActor)).items.some(n => n.title?.includes("award is confirmed")));
+    await assert.rejects(db.opportunityApplication.update({ where: { id: confirmed.id }, data: { offerLetter: null } }));
+    await assert.rejects(db.opportunityApplication.update({ where: { id: confirmed.id }, data: { interviewAssessment: { score: 101 } } }));
+    const metrics = (await service.scholarshipDashboard(owner.actor, org.id, {})).items.find(s => s.id === scholarship.id).analytics;
+    assert.equal(metrics.confirmed, 1);
+    assert.equal(metrics.declined, 1);
+    assert.equal(metrics.average, 87);
 
     const paused = await service.setStatus(owner.actor, org.id, opp.id, { expectedVersion: opp.version, status: "PAUSED" });
     const { requestKey: ignored, ...editableBody } = body; void ignored;

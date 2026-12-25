@@ -1,3 +1,5 @@
+import { awardLabels } from "../components/opportunities/award-labels";
+import ScholarshipAward from "../components/opportunities/ScholarshipAward";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { opportunitiesApi as api } from "../api/opportunities";
@@ -39,7 +41,7 @@ function Detail({ id, applicationRoute }) {
   async function action(work) {
     if (lock.current) return; lock.current = true; setBusy(true); setNotice(""); setError(null);
     const controller = new AbortController(); current.current = controller;
-    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : "Draft saved."); } }
+    try { const result = await work(controller.signal); if (!controller.signal.aborted) { setApp(result); setAnswers(result.answers); setDeclarations(result.scholarshipDeclarations || {}); setDirty(false); setWithdrawOpen(false); setNotice(result.status === "SUBMITTED" ? "Your application has been submitted. Track updates here or in My applications." : result.status === "WITHDRAWN" ? "Your application has been withdrawn." : result.awardStage ? "Offer response recorded." : "Draft saved."); } }
     catch (e) { if (!controller.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) setNotice(""); } }
     finally { if (!controller.signal.aborted) { lock.current = false; setBusy(false); } }
   }
@@ -113,7 +115,7 @@ function Detail({ id, applicationRoute }) {
       <div className="bw-op-detail-layout"><div>
         <section className="bw-op-surface"><h2>About this opportunity</h2><p className="bw-op-description">{app?.opportunitySnapshot?.description || opportunity.description}</p></section>
         <OpportunityExtendedDetails opportunity={app?.opportunitySnapshot ? { ...opportunity, ...app.opportunitySnapshot } : opportunity} />
-        <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{APPLICATION_STATUSES[app.status]}</span>}</div>
+        <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span>}</div>
           {!open && !app && <p>{opensAt && opensAt > new Date()
             ? "Applications open on " + opensAt.toLocaleDateString("en-GB") + "."
             : "This opportunity is no longer accepting applications."}</p>}
@@ -127,9 +129,10 @@ function Detail({ id, applicationRoute }) {
             {editable && <><div className="bw-op-consent"><label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !consent || eligibilityIncomplete} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
           </>}
         </section>
+        {app && <ScholarshipAward key={app.id + app.version} app={app} blocked={blocked} respond={response => action(signal => api.respondToOffer(app.id, { expectedVersion: app.version, response }, signal))} />}
         {app && <ApplicationHistory events={app.events} />}
       </div><aside className="bw-op-surface bw-op-side"><h2>{app?.status === "SUBMITTED" ? "You’re on your way" : "Your next step"}</h2><p>{app?.status && app.status !== "DRAFT" ? "Check this page for decisions and feedback from the organization." : "Your application stays private between you and authorized organization staff."}</p><Link to="/opportunities?view=applications">View all my applications →</Link>
-        {app && app.status !== "WITHDRAWN" && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
+        {app && app.status !== "WITHDRAWN" && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? {app.status === "SELECTED" && app.opportunity?.type === "SCHOLARSHIP" && "You will release your award place. "}This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
       </aside></div>
     </>}
   </section>;

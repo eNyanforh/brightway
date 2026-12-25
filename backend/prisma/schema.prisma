@@ -1788,6 +1788,12 @@ model OpportunityApplication {
   opportunitySnapshot Json?
   scholarshipDeclarations Json?
   scholarshipScreening Json?
+  awardStage String?
+  interview Json?
+  interviewAssessment Json?
+  offerLetter String?
+  awardUpdatedAt DateTime?
+  @@index([opportunityId, awardStage, awardUpdatedAt], map: "award_queue")
   scholarshipReviews ScholarshipReview[]
   feedback String @default("") @db.VarChar(1000)
   submittedAt DateTime?
@@ -1845,6 +1851,7 @@ model OpportunityApplicationFile {
   @@unique([applicationId, questionId])
 }
 model OpportunityApplicationEvent {
+  awardAction String?
   id String @id @default(uuid())
   applicationId String
   application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)

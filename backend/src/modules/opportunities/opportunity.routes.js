@@ -40,6 +40,7 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.put("/opportunities/:id/application", write, respond((r, a) => opportunities.saveApplication(a, r.params.id, r.body)));
   router.get("/applications/me", read, respond((r, a) => opportunities.myApplications(a, r.query)));
   router.get("/applications/me/:applicationId", read, respond((r, a) => opportunities.application(a, r.params.applicationId)));
+  router.post("/applications/me/:applicationId/offer", write, respond((r, a) => opportunities.respondToOffer(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/withdraw", write, respond((r, a) => opportunities.withdraw(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/files", write,
     raw({ type: ["application/pdf", "image/jpeg", "image/png", "image/webp"], limit: "5mb" }),
@@ -68,6 +69,7 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.put(path + "/applications/:applicationId/reviewers", write, respond((r, a) => opportunities.assignScholarshipReviewers(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.put(path + "/applications/:applicationId/assessment", write, respond((r, a) => opportunities.assessScholarship(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.get(path + "/applications/:applicationId", read, respond((r, a) => opportunities.reviewDetail(a, r.params.organizationId, r.params.applicationId)));
+  router.post(path + "/applications/:applicationId/award", write, respond((r, a) => opportunities.manageAward(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.put(path + "/applications/:applicationId/status", write, respond((r, a) => opportunities.decide(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.get(path + "/applications/:applicationId/files/:fileId", read, download(true));
   return router;
