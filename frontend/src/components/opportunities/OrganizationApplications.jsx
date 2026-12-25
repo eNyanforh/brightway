@@ -1,3 +1,4 @@
+import ScholarshipAward from "./ScholarshipAward";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { APPLICATION_STATUSES } from "../../../../shared/opportunities.mjs";
@@ -32,7 +33,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
   const openReview = id => void perform(signal => api.review(organization.id, id, signal), data => { setApp(data); setFeedback(""); setDecision(""); });
   const saveReview = data => { setApp(data); setFeedback(""); setDecision(""); setPage(old => old ? ({ ...old, items: old.items.map(row => row.id === data.id ? data : row).filter(row => !filter || row.status === filter) }) : old); };
   const scholarship = app?.scholarshipReview;
-  const allowedTransitions = scholarship ? (transitions[app.status] || []).filter(status =>
+  const allowedTransitions = scholarship && app.interview && !app.interviewAssessment ? [] : scholarship ? (transitions[app.status] || []).filter(status =>
     status === "UNDER_REVIEW" ? app.status === "SHORTLISTED" :
       scholarship.summary.complete && (status === "NOT_SELECTED" || scholarship.summary.recommended)) : (transitions[app?.status] || []);
   return <>
@@ -48,6 +49,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
       <ChallengeApplicationPosts readOnly requirements={app.opportunitySnapshot?.postRequirements || []} answers={app.answers} />
       <ApplicationQuestions readOnly questions={app.opportunitySnapshot?.questions || []} answers={app.answers} files={app.files} applicationId={app.id} organizationId={organization.id} />
       {scholarship && <ScholarshipReview app={app} organizationId={organization.id} blocked={blocked} perform={perform} onSaved={saveReview} />}
+      {scholarship && app.canReview && <ScholarshipAward key={app.id + app.version} app={app} blocked={blocked} manage={(action, fields) => perform(signal => api.manageAward(organization.id, app.id, { expectedVersion: app.version, action, ...fields }, signal), saveReview)} />}
       <ApplicationHistory events={app.events} />
       {app.canReview && allowedTransitions.length > 0 ? <form className="bw-op-surface" onSubmit={e => { e.preventDefault(); void perform(signal => api.decide(organization.id, app.id, { expectedVersion: app.version, status: decision, feedback }, signal), saveReview); }}><h3>Update application status</h3><label>Decision<select required value={decision} disabled={blocked} onChange={e => setDecision(e.target.value)}><option value="">Choose a status</option>{allowedTransitions.map(s => <option key={s} value={s}>{APPLICATION_STATUSES[s]}</option>)}</select></label><label>Message to applicant<textarea required={Boolean(scholarship)} rows={4} maxLength={1000} disabled={blocked} value={feedback} onChange={e => setFeedback(e.target.value)} placeholder="This message will be visible to the applicant." /></label><button className="bw-op-primary" type="submit" disabled={blocked || !decision || (scholarship && !feedback.trim())}>{busy ? "Saving…" : "Save decision"}</button></form> : <p>{scholarship ? (app.canReview && transitions[app.status] ? "Complete reviewer assignments and assessments before making a decision." : "Scholarship decisions are made by the primary administrator.") : app.canReview ? "This application has reached a final status." : "Another authorized staff member must review your application."}</p>}
     </section>}

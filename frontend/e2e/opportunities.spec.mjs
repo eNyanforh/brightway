@@ -32,6 +32,13 @@ async function fixture(page) {
       return reply(state.application);
     }
     if (path === "/api/v1/applications/me") return reply({ items: state.application ? [state.application] : [], nextCursor: null });
+    if (path === "/api/v1/applications/me/" + aid + "/offer") {
+      const body = request.postDataJSON();
+      if (body.expectedVersion !== state.application.version) return reply("Stale offer", 409);
+      state.application.awardStage = body.response;
+      state.application.version++;
+      return reply(state.application);
+    }
     if (path === "/api/v1/applications/me/" + aid) return reply(state.application);
     if (path === "/api/v1/applications/me/" + aid + "/withdraw") { state.application.status = "WITHDRAWN"; return reply(state.application); }
     if (path === "/api/v1" + base + "/challenge-assets") {
@@ -578,4 +585,22 @@ test("organization publishers create and publish a form, and reviewers send an a
   await page.screenshot({ path: `/tmp/brightway-applications-${testInfo.project.name}.png`, fullPage: true }); await noOverflow(page);
   await page.goto("/notifications"); await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Unread", exact: true }).click(); await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible(); expect(state.errors).toEqual([]);
+});
+
+test("scholarship offer response is final and survives reload", async ({ page }) => {
+  const state = await fixture(page);
+  state.opportunity = { ...state.opportunity, type: "SCHOLARSHIP", title: "Research scholarship", details: {}, questions: [] };
+  state.application = { id: aid, opportunity: state.opportunity, status: "SELECTED", version: 8,
+    awardStage: "OFFERED", offerLetter: "Dear Applicant, your research scholarship is available.",
+    files: [], answers: {}, events: [], submittedAt: "2026-11-11T12:00:00Z" };
+  await page.goto("/opportunities/" + id);
+  await expect(page.getByText(/Dear Applicant/)).toBeVisible();
+  await noOverflow(page);
+  await page.getByLabel("Your response").selectOption("ACCEPTED");
+  await page.getByRole("button", { name: "Confirm response" }).click();
+  await expect(page.getByText(/Accepted • awaiting confirmation/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Accepted • awaiting confirmation/)).toBeVisible();
+  await expect(page.getByLabel("Your response")).toHaveCount(0);
+  expect(state.errors).toEqual([]);
 });

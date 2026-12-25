@@ -41,3 +41,7 @@
 .bw-scholarship-table { overflow-x: auto; }
 .bw-scholarship-table table { width: 100%; text-align: left; border-collapse: collapse; }
 .bw-scholarship-table th, .bw-scholarship-table td { padding: 10px; border-bottom: 1px solid var(--bw-op-border, #dce3e8); }
+
+.bw-award, .bw-award form, .bw-award label { display: grid; gap: 12px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.bw-award :is(input, select, textarea) { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px; border: 1px solid #bbc8d4; border-radius: 8px; font: inherit; }
+.bw-award summary { cursor: pointer; font-weight: 600; }
