@@ -37,3 +37,16 @@ test("calendar preserves timezone conversion, escapes input and folds long lines
   assert.ok(!output.includes("\nNOTE:"));
   assert.ok(output.split("\r\n").every((l) => Buffer.byteLength(l) <= 75));
 });
+test("submission filters retain current vacancy utilization and exclude unrelated jobs", () => {
+  const row = { jobId: "a", capacity: 3, rounds: [], history: [], stage: "RECEIVED" };
+  const result = report([row], [
+    row,
+    { ...row, stage: "HIRED" },
+    { ...row, stage: "OFFER_ISSUED" },
+    { ...row, jobId: "b", stage: "HIRED" },
+  ]);
+  assert.equal(result.Applications, 1);
+  assert.equal(result["Confirmed hires"], 0);
+  assert.equal(result["Unallocated places"], 1);
+  assert.equal(result["Recruitment completion"], "33.33%");
+});

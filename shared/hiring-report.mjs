@@ -6,7 +6,10 @@ function days(rows, key) {
     ? Math.round(values.reduce((sum, [a, b]) => sum + a - b, 0) / values.length / 864000) / 100
     : "—";
 }
-export function report(rows) {
+export function report(rows, roster = rows) {
+  // Capacity is a current vacancy property, independent of application dates.
+  const represented = new Set(rows.map((r) => r.jobId));
+  const current = roster.filter((r) => represented.has(r.jobId));
   const rounds = rows.flatMap((row) => row.rounds),
     events = rows.flatMap((row) => row.history);
   const interviews = rounds.filter((r) => r.status === "Completed"),
@@ -46,9 +49,9 @@ export function report(rows) {
     "Decline rate": percent(count("REFUSE"), issued),
     "Confirmed hires": hires,
     "Unallocated places":
-      capacity == null ? "—" : capacity - rows.filter((r) => allocatedStages.includes(r.stage)).length,
+      capacity == null ? "—" : capacity - current.filter((r) => allocatedStages.includes(r.stage)).length,
     "Average days to shortlist": days(rows, (r) => r.shortlisted),
     "Average days to hire": days(rows, (r) => r.history.find((e) => e.action === "HIRE")?.when),
-    "Recruitment completion": percent(hires, capacity),
+    "Recruitment completion": percent(current.filter((r) => r.stage === "HIRED").length, capacity),
   };
 }

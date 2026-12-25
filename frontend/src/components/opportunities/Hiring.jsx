@@ -306,15 +306,15 @@ function Editor({ action, row, submit, templates, defaultCriteria, cancel, busy 
     </form>
   );
 }
-function Summary({ rows }) {
-  const data = report(rows);
+function Summary({ rows, roster }) {
+  const data = report(rows, roster);
   const csv = Object.entries(data)
     .map(([k, v]) => JSON.stringify(k) + "," + v)
     .join("\r\n");
   return (
     <details>
       <summary>Recruitment report · filtered applicants</summary>
-      <p>Dates filter submission cohorts. Capacity covers represented vacancies.</p>
+      <p>Dates filter submission cohorts. Available places and completion include all applicants for the represented vacancies.</p>
       <dl>
         {Object.entries(data).map(([label, value]) => (
           <div className="bw-hiring-line" key={label}>
@@ -426,7 +426,7 @@ export default function Hiring({ org, id, onChange }) {
           </div>
           {comparison.length > 0 && (
             <>
-              <Summary rows={comparison} />
+              <Summary rows={comparison} roster={rows} />
               <details>
                 <summary>Compare assessed candidates</summary>
                 <p>Mean of submitted panel scores across rounds. Review the criteria before making a decision.</p>
