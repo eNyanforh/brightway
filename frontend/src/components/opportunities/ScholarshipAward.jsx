@@ -22,12 +22,12 @@ export default function ScholarshipAward({ app, blocked, manage, respond }) {
         const data = new FormData(e.currentTarget);
         manage("INVITE", { startsAt: new Date(data.get("time")).toISOString(), location: data.get("location") });
       }}>
-        <label>Interview time ({Intl.DateTimeFormat().resolvedOptions().timeZone})<input type="datetime-local" name="time" required /></label>
+        <label>Interview time ({Intl.DateTimeFormat().resolvedOptions().timeZone})<input type="datetime-local" name="time" required defaultValue={interview && new Date(Date.parse(interview.startsAt) - new Date(interview.startsAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16)} /></label>
         <label>Venue or meeting link<input name="location" required maxLength={500} defaultValue={interview?.location} /></label>
         <button className="bw-op-primary" disabled={disabled}>{interview ? "Reschedule interview" : "Send invitation"}</button>
       </form>
       {interview && <>
-        <button type="button" className="bw-op-secondary" disabled={disabled} onClick={() => manage("CANCEL_INTERVIEW")}>Cancel interview</button>
+        <button type="button" className="bw-op-secondary" disabled={disabled} onClick={() => { if (window.confirm("Cancel this interview and notify the applicant?")) manage("CANCEL_INTERVIEW"); }}>Cancel interview</button>
         <form onSubmit={e => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -41,7 +41,7 @@ export default function ScholarshipAward({ app, blocked, manage, respond }) {
       </>}
     </>}
     {shortlist && (!interview || interviewAssessment) && <button type="button" className="bw-op-secondary" disabled={disabled} onClick={() => manage("WAITLIST")}>Add to waitlist</button>}
-    {manage && awardStage === "WAITLISTED" && <p>Select this applicant below to promote them and issue an offer when a slot is available.</p>}
+    {manage && awardStage === "WAITLISTED" && <p>Choose Selected below to promote this applicant and issue an offer when a place is available.</p>}
     {manage && status === "SELECTED" && !awardStage && <button type="button" className="bw-op-primary" disabled={disabled} onClick={() => manage("ISSUE")}>Issue offer letter</button>}
     {offerLetter && <details open={awardStage === "OFFERED"}><summary>Scholarship offer letter</summary>
       <p style={{ whiteSpace: "pre-wrap" }}>{offerLetter}</p>

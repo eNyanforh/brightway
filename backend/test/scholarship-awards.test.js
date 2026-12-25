@@ -15,3 +15,8 @@ test("letter freezes the submitted terms without private interview notes", () =>
   assert.match(offerLetter, /USD 200/);
   assert.doesNotMatch(offerLetter, /secret/);
 });
+
+test("an equivalent timestamp cannot send a duplicate invitation", () => {
+  const app = { status: "SHORTLISTED", interview: { startsAt: "2030-01-02T12:00:00.000Z", location: "Hall" } };
+  assert.throws(() => awardChange(app, { action: "INVITE", startsAt: "2030-01-02T12:00:00Z", location: "Hall" }, date), { status: 409 });
+});

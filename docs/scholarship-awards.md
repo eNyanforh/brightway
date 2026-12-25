@@ -21,4 +21,28 @@ Open Organization workspace → Applications → Scholarship selection dashboard
 
 ## Release
 
-Apply 20261225080000_scholarship_awards with Prisma migrate deploy and regenerate the client before serving the new backend. The nullable columns preserve historical applications. Verify dashboard counts, one invitation and offer response with isolated staging accounts before rollout. If reverting, pause award mutations and reconcile active offers before restoring older writers. Preserve the migration and recorded responses.
+Apply 20261225080000_scholarship_awards and 20261225090000_scholarship_history with Prisma migrate deploy and regenerate the client before serving the new backend. The nullable columns preserve historical applications. Verify dashboard counts, one invitation and offer response with isolated staging accounts before rollout. If reverting, pause award mutations and reconcile active offers before restoring older writers. Preserve the migration and recorded responses.
+
+## History and operational checks
+
+Public interview and offer actions appear in the existing application timeline. They have separate platform notices where appropriate. History-only rows start with dismissedAt populated to suppress duplicate status notices. Private interview notes and scores never enter the public timeline. The decline total includes a decline followed by withdrawal. Filtering by Declined lists only current declines. Historical withdrawals that predate award history cannot be reconstructed from the current stage alone.
+
+The history migration checks new offer and score writes immediately. Its two NOT VALID constraints avoid a table scan on release. Schedule validation of legacy rows in a maintenance window after reviewing existing offers and scores.
+
+```sql
+ALTER TABLE "OpportunityApplication" VALIDATE CONSTRAINT "scholarship_offer_required";
+ALTER TABLE "OpportunityApplication" VALIDATE CONSTRAINT "scholarship_score_valid";
+```
+
+## Live regression
+
+From the workspace root, install locked dependencies and Playwright Chromium. Use disposable PostgreSQL credentials for TEST_DATABASE_URL and configure separate application destinations per the database test guard. Run:
+
+```sh
+npx --no-install playwright install chromium
+SCHOLARSHIP_LIVE=1 npm run test:database --workspace backend -- --migrate
+```
+
+Set CHROMIUM_PATH only when using a locally installed browser. The optional test binds to loopback on an ephemeral port. It mounts the React application and organization review screens behind seeded sessions with the real opportunity router, session authentication, services, Prisma and PostgreSQL. It uses fixture accounts, a controlled clock and in-memory evidence storage. It does not intercept browser API requests. It bypasses interactive sign-in, the outer navigation shell, production document processing and external object storage. Do not point these tests at production.
+
+Creation and publication run through service calls in this suite. The separate Opportunities Playwright suite exercises the creation wizard with fixture responses. Before release, smoke-test login, creation, upload, download and notification navigation with the configured staging storage and authentication providers.

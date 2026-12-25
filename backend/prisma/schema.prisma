@@ -1851,6 +1851,7 @@ model OpportunityApplicationFile {
   @@unique([applicationId, questionId])
 }
 model OpportunityApplicationEvent {
+  awardAction String?
   id String @id @default(uuid())
   applicationId String
   application OpportunityApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
