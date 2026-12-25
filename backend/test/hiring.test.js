@@ -6,7 +6,10 @@ import { calendar } from "../src/modules/opportunities/hiring-documents.js";
 import { scholarshipDeadlineToIso as instant } from "../../shared/opportunity-timezone.mjs";
 
 test("independent approval excludes selector, author and submitter", () => {
-  const state = { selector: "s", offer: { independent: true, status: "Pending", proposer: "p", author: "a" } };
+  const state = {
+    selector: "s",
+    offer: { independent: true, status: "Pending", proposer: "p", author: "a" },
+  };
   for (const id of ["s", "p", "a"])
     assert.ok(!available("OFFER_PENDING_APPROVAL", "PRIMARY_ADMIN", state, id).includes("APPROVE"));
   assert.ok(available("OFFER_PENDING_APPROVAL", "OFFER_APPROVER", state, "other").includes("APPROVE"));
@@ -39,14 +42,31 @@ test("calendar preserves timezone conversion, escapes input and folds long lines
 });
 test("submission filters retain current vacancy utilization and exclude unrelated jobs", () => {
   const row = { jobId: "a", capacity: 3, rounds: [], history: [], stage: "RECEIVED" };
-  const result = report([row], [
-    row,
-    { ...row, stage: "HIRED" },
-    { ...row, stage: "OFFER_ISSUED" },
-    { ...row, jobId: "b", stage: "HIRED" },
-  ]);
+  const result = report(
+    [row],
+    [
+      row,
+      { ...row, stage: "HIRED" },
+      { ...row, stage: "OFFER_ISSUED" },
+      { ...row, jobId: "b", stage: "HIRED" },
+    ],
+  );
   assert.equal(result.Applications, 1);
   assert.equal(result["Confirmed hires"], 0);
   assert.equal(result["Unallocated places"], 1);
   assert.equal(result["Recruitment completion"], "33.33%");
+});
+test("international offer pages embed matching fonts and fail closed for missing glyphs", async () => {
+  const { letter } = await import("../src/modules/opportunities/hiring-documents.js");
+  const { PDFDocument } = await import("pdf-lib");
+  const offer = {
+    organization: "Liberia Ελλάδα",
+    revision: 2,
+    fields: { letterhead: "北京 — Русский", salary: "€ 1500", conditions: "Terms\n".repeat(90) },
+    name: "Núñez Nguyễn",
+    title: "Counsellor",
+  };
+  const pdf = await PDFDocument.load(await letter(offer));
+  assert.ok(pdf.getPageCount() > 1);
+  await assert.rejects(letter({ ...offer, name: "Applicant 🧭" }), { status: 400 });
 });

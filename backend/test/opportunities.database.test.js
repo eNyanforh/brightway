@@ -652,6 +652,13 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         assert.equal(await title.inputValue(),"Field epidemiologist");
         assert.equal(await page.getByLabel("Specialization").inputValue(),"Community health");
       });
+      await visitJob({db,now,service,org,user:applicant,role:"JOB_DETAIL",application:vacancy},async page=>{
+        await page.getByRole("button",{name:"Save job",exact:true}).click();
+        await page.getByRole("button",{name:"Remove saved job"}).waitFor();
+        await page.reload();
+        await page.getByRole("button",{name:"Remove saved job"}).click();
+        await page.getByRole("button",{name:"Save job",exact:true}).waitFor();
+      });
       await visitJob({db,now,service,org,user:applicant,role:"DISCOVER",application:savedJob}, async page => {
         await page.getByRole("button",{name:"Job Vacancies",exact:true}).click();
         await page.getByText("Job filters and sorting").click();
@@ -660,6 +667,11 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         await page.getByRole("button",{name:"Apply filters"}).click();
         await page.getByText(vacancy.title,{exact:true}).first().waitFor();
         await page.getByText("Saved searches and job alerts").click();
+        await page.getByLabel("Search name").fill("Bong jobs");
+        await page.getByLabel("In-app alerts").check();
+        await page.getByRole("button",{name:"Save search",exact:true}).click();
+        await page.getByLabel("Alerts for Bong jobs").waitFor();
+        assert.ok(await page.getByLabel("Alerts for Bong jobs").isChecked());
         await page.getByLabel("Alerts for Research").click();
         await page.getByText("Saved searches updated.").waitFor();
         assert.equal(await page.getByLabel("Alerts for Research").isChecked(),false);

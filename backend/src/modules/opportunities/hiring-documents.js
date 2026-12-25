@@ -1,3 +1,7 @@
+import fontkit from "@pdf-lib/fontkit";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+const resolve = createRequire(import.meta.url).resolve;
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { terms } from "../../../../shared/hiring.mjs";
 import { fail } from "../network/network.schema.js";
@@ -6,6 +10,50 @@ export async function letter(o) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  doc.registerFontkit(fontkit);
+  const fonts = [font];
+  const missing = new Set(
+    Array.from(
+      [o.name, o.title, o.organization, ...Object.values(o.fields)]
+        .join("")
+        .normalize("NFC")
+        .replace(/[\n\r]/g, ""),
+      (c) => c.codePointAt(0),
+    ),
+  );
+  function cover(face) {
+    for (const code of face.getCharacterSet()) missing.delete(code);
+  }
+  cover(font);
+  for (const script of [
+    "latin-ext",
+    "cyrillic",
+    "greek",
+    "vietnamese",
+    "greek-ext",
+    "cyrillic-ext",
+    "chinese-simplified",
+  ]) {
+    if (!missing.size) break;
+    const family = script === "chinese-simplified" ? "noto-sans-sc" : "noto-sans";
+    const path = resolve(`@fontsource/${family}/files/${family}-${script}-400-normal.woff`);
+    const bytes = await readFile(path);
+    const face = fontkit.create(bytes);
+    if (![...missing].some((c) => face.hasGlyphForCodePoint(c))) continue;
+    const embedded = await doc.embedFont(bytes, { subset: true });
+    fonts.push(embedded);
+    cover(embedded);
+  }
+  if (missing.size)
+    throw fail(
+      400,
+      "Unsupported offer character U+" +
+        [...missing][0].toString(16).toUpperCase() +
+        ". Review the name and terms before approval.",
+    );
+  const glyphs = new Map();
+  for (const face of fonts)
+    for (const code of face.getCharacterSet()) if (!glyphs.has(code)) glyphs.set(code, face);
   const ink = rgb(0.06, 0.18, 0.3),
     accent = rgb(0.02, 0.4, 0.42);
   let page, y;
@@ -22,23 +70,45 @@ export async function letter(o) {
     y = 782;
   }
   function line(value, size = 11, strong = false) {
-    const face = strong ? bold : font;
-    let part = "";
-    const draw = () => {
+    let x = 48,
+      part = "",
+      face;
+    const flush = () => {
+      if (!part) return;
       if (y < 65) sheet();
-      page.drawText(part, { x: 48, y, size, font: face, color: strong ? accent : ink });
-      y -= size + 5;
+      page.drawText(part, { x, y, size, font: face, color: strong ? accent : ink });
+      x += face.widthOfTextAtSize(part, size);
       part = "";
     };
-    for (const char of value.replace(/\r/g, "")) {
-      if (char === "\n") {
-        draw();
-        continue;
+    const newline = () => {
+      flush();
+      x = 48;
+      y -= size + 5;
+    };
+    for (const token of value.normalize("NFC").replace(/\r\n?/g, "\n").split(/(\s+)/)) {
+      if (token && !/\s/.test(token)) {
+        const width = Array.from(token).reduce((sum, ch) => {
+          const f = glyphs.get(ch.codePointAt(0));
+          return sum + (strong && f === font ? bold : f).widthOfTextAtSize(ch, size);
+        }, 0);
+        if (width <= 495 && x + (part ? face.widthOfTextAtSize(part, size) : 0) + width > 543) newline();
       }
-      if (face.widthOfTextAtSize(part + char, size) > 495) draw();
-      part += char;
+      for (const char of token) {
+        if (char === "\n") {
+          newline();
+          continue;
+        }
+        let next = glyphs.get(char.codePointAt(0));
+        if (strong && next === font) next = bold;
+        if (next !== face) {
+          flush();
+          face = next;
+        }
+        if (x + face.widthOfTextAtSize(part + char, size) > 543) newline();
+        part += char;
+      }
     }
-    draw();
+    newline();
     y -= 4;
   }
   sheet();

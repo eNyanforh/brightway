@@ -47,7 +47,7 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
     respond((r, a) => opportunities.upload(a, r.params.applicationId, r.query, r.body, r.get("Content-Type"))));
   router.get("/applications/me/:applicationId/files/:fileId", read, download(false));
   const path = "/organization-workspace/:organizationId";
-  router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId)));
+  router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId,null,r.query)));
   router.get("/applications/me/:id/hiring",read,respond((r,a)=>opportunities.hiringList(a,null,r.params.id)));
   for(const prefix of [path,""]){
     router.post(prefix+"/applications/me/:id/hiring",write,respond((r,a)=>opportunities.hiringAction(a,r.params.organizationId,r.params.id,r.body)));

@@ -1,11 +1,31 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { processHiring } from "../src/modules/opportunities/hiring.js";
-import { terms } from "../../shared/hiring.mjs";
+import { terms, actions } from "../../shared/hiring.mjs";
 
-export async function journey({ db, person, listing, owner, org, service, payload, move, advance, now, visit }) {
+export async function journey({
+  db,
+  person,
+  listing,
+  owner,
+  org,
+  service,
+  payload,
+  move,
+  advance,
+  now,
+  visit,
+}) {
   const staff = [];
-  for (const role of ["INTERVIEWER", "OFFER_APPROVER"]) {
+  for (const role of [
+    "INTERVIEWER",
+    "OFFER_APPROVER",
+    "INTERVIEWER",
+    "SCREENING_REVIEWER",
+    "SCREENING_REVIEWER",
+    "RECRUITER",
+    "HIRING_MANAGER",
+  ]) {
     const user = await person("staff", true);
     const membership = await db.organizationMembership.create({
       data: {
@@ -17,7 +37,7 @@ export async function journey({ db, person, listing, owner, org, service, payloa
     });
     staff.push({ ...user, assignment: { membershipId: membership.id, role } });
   }
-  const [panel, approver] = staff;
+  const [panel, approver, second, screening, otherScreening, recruiter, manager] = staff;
   const body = listing("JOB", []);
   body.details.vacancies = 2;
   body.title = "Field supervision specialist";
@@ -43,18 +63,58 @@ export async function journey({ db, person, listing, owner, org, service, payloa
       await work(view, page);
     });
   }
-  for (let i = 0; i < 4; i++) {
+  const browser = visit && process.env.HIRING_LIVE === "1";
+  for (let i = 0; i < (browser ? 5 : 4); i++) {
     const user = await person("talent" + i, true);
     assert.ok(
       (await service.browse(user.actor, { q: "Field supervision", type: "JOB" })).items.some(
         (j) => j.id === job.id,
       ),
     );
-    let app = await service.saveApplication(user.actor, job.id, payload(job));
-    for (const stage of ["UNDER_REVIEW", "SCREENING", "SHORTLISTED"]) app = await move(owner, app, stage);
+    let app;
+    if (browser) {
+      app = await service.saveApplication(user.actor, job.id, payload(job, {}, 0, "SAVE"));
+      await visit({ db, now, service, org, user, application: app }, async (page) => {
+        const saved = page.waitForResponse(
+          (r) => r.request().method() === "PUT" && r.url().endsWith("/application"),
+        );
+        await page.getByRole("button", { name: "Save draft" }).click();
+        assert.ok((await saved).ok());
+        await page.reload();
+        await page.getByLabel(/Share my answers/).check();
+        await page.getByRole("button", { name: "Submit application" }).click();
+        await page.getByText(/Your application has been submitted/).waitFor();
+      });
+      app = await service.reviewDetail(owner.actor, org.id, app.id);
+      assert.equal(app.jobStage, "RECEIVED");
+      await visit(
+        { db, now, service, org, user: owner, role: "PRIMARY_ADMIN", application: app },
+        async (page) => {
+          page.on("dialog", (d) => d.accept());
+          for (const stage of ["UNDER_REVIEW", "SCREENING", i === 4 ? "REJECTED" : "SHORTLISTED"]) {
+            await page.getByLabel("Next stage").selectOption(stage);
+            const feedback = "Decision " + stage;
+            await page.getByLabel("Message to applicant").fill(feedback);
+            await page.getByText("Update stage").click();
+            await page.locator(".bw-op-history").getByText(feedback, { exact: true }).waitFor();
+          }
+        },
+      );
+      app = await service.application(user.actor, app.id);
+      assert.equal(app.jobStage, i === 4 ? "REJECTED" : "SHORTLISTED");
+      console.log("Browser submission and screening", i, app.jobStage);
+    } else {
+      app = await service.saveApplication(user.actor, job.id, payload(job));
+      for (const stage of ["UNDER_REVIEW", "SCREENING", "SHORTLISTED"]) app = await move(owner, app, stage);
+    }
     apps.push({ user, id: app.id, version: app.version });
   }
   const [a, b, c, d] = apps;
+  for (const user of [screening, otherScreening, recruiter, manager]) {
+    const result = await service.hiringList(user.actor, org.id, null, { job: job.id });
+    assert.equal(result.items.length, [screening, otherScreening].includes(user) ? 0 : apps.length);
+    assert.equal(Boolean(result.summary), user === manager);
+  }
   const invoke = (item, action, params = {}, actor = owner, key = randomUUID()) =>
     service.hiringAction(actor.actor, actor === item.user ? null : org.id, item.id, {
       expectedVersion: item.version,
@@ -63,12 +123,92 @@ export async function journey({ db, person, listing, owner, org, service, payloa
       key,
       message: "Documented decision",
     });
+
+  async function interact(item, action, params = {}, user = owner) {
+    const candidate = user === item.user;
+    await visit(
+      { db, now, service, org, user, application: item, role: candidate ? undefined : "HIRING" },
+      async (page) => {
+        await page.setViewportSize({
+          width: Number(process.env.HIRING_WIDTH || (candidate ? 390 : 1280)),
+          height: 900,
+        });
+        await page.getByRole("button", { name: "Interviews and employment offers" }).first().click();
+        const view = page.locator(".bw-hiring").filter({ hasText: "Refresh hiring workspace" }).first();
+        if (!candidate)
+          await view
+            .getByRole("button", {
+              name: new RegExp("talent" + apps.indexOf(item) + ".*Field supervision", "i"),
+            })
+            .first()
+            .click();
+        await view.getByRole("button", { name: actions[action], exact: true }).click();
+        const form = view.locator("form"),
+          field = (name) => form.locator('[name="' + name + '"]');
+        if (await field("reason").count()) await field("reason").fill("Documented decision");
+        if (action === "SCHEDULE") {
+          for (const name of ["local", "zone", "minutes", "location", "instructions", "reminder"])
+            await field(name).fill(String(params[name]));
+          await field("mode").selectOption(params.mode);
+          for (const id of params.panel) await form.locator('input[value="' + id + '"]').check();
+          while ((await field("label").count()) > params.rubric.length)
+            await form.getByText("Remove last").click();
+          for (const [i, r] of params.rubric.entries()) {
+            await field("label").nth(i).fill(r.label);
+            await field("weight").nth(i).fill(String(r.weight));
+          }
+        }
+        if (action === "SUBMIT") {
+          for (const [i, v] of params.marks.entries()) await field("mark").nth(i).fill(String(v));
+          await field("comments").fill(params.comments);
+        }
+        if (action === "DRAFT") {
+          if (params.template) await field("template").fill(params.template);
+          for (const [k, v] of Object.entries(params.fields))
+            await form.getByLabel(terms[k], { exact: true }).fill(k === "expires" ? v.slice(0, 16) : v);
+        }
+        const response = page.waitForResponse(
+          (r) => r.request().method() === "POST" && r.url().endsWith("/hiring"),
+        );
+        if (process.env.HIRING_CAPTURES && item === a && ["ACCEPT", "SUBMIT", "SCHEDULE"].includes(action)) {
+          await form.scrollIntoViewIfNeeded();
+          await page.screenshot({ path: process.env.HIRING_CAPTURES + "/" + action + ".png" });
+        }
+        await form.getByText("Confirm action").click();
+        const res = await response;
+        assert.ok(res.ok(), await res.text());
+        await view.getByText("Action recorded.").waitFor();
+        await view.getByText("Updating…").waitFor({ state: "hidden" });
+        if (["SCHEDULE", "ACCEPT", "APPROVE", "HIRE", "SUBMIT"].includes(action)) {
+          for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920]) {
+            await page.setViewportSize({ width, height: 900 });
+            assert.ok(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+              action + " overflow " + width,
+            );
+          }
+        }
+      },
+    );
+    const record = await db.hiringRecord.findFirstOrThrow({
+      where: { applicationId: item.id },
+      orderBy: { version: "desc" },
+    });
+    assert.equal(record.action, action);
+    assert.equal(record.actor, user.id);
+    assert.equal(record.version, item.version + 1);
+    item.version = record.version;
+    console.log("Browser verified", action, apps.indexOf(item));
+    return record.id;
+  }
   async function act(item, ...args) {
+    if (browser) return interact(item, ...args);
     const result = await invoke(item, ...args);
     item.version = result.version;
     return result;
   }
   async function race(item, action, params, actor) {
+    if (browser) return interact(item, action, params, actor);
     const result = await Promise.allSettled([
       invoke(item, action, params, actor),
       invoke(item, action, params, actor),
@@ -104,7 +244,7 @@ export async function journey({ db, person, listing, owner, org, service, payloa
   if (visit) a.version = (await service.application(a.user.actor, a.id)).version;
   else await act(a, "CONFIRM", {}, a.user);
   await act(a, "REQUEST", {}, a.user);
-  await act(a, "SCHEDULE", { ...round, local: "2030-01-18T11:00" });
+  await act(a, "SCHEDULE", { ...round, panel: [panel.id, second.id], local: "2030-01-18T11:00" });
   await act(a, "CONFIRM", {}, a.user);
   advance("2030-01-18T10:40:00Z");
   await processHiring(db, now());
@@ -126,9 +266,31 @@ export async function journey({ db, person, listing, owner, org, service, payloa
   await assert.rejects(invoke(a, "SELECT"), { status: 403 });
   await race(a, "SUBMIT", evaluation, panel);
   assert.equal((await service.hiringList(owner.actor, org.id)).find((row) => row.id === a.id).average, 86);
-  assert.ok(!JSON.stringify(await service.hiringList(a.user.actor, null, a.id)).includes("Private assessment"));
+  assert.ok(
+    !JSON.stringify(await service.hiringList(a.user.actor, null, a.id)).includes("Private assessment"),
+  );
   await act(a, "REOPEN", { panelist: panel.id });
   await act(a, "SUBMIT", evaluation, panel);
+  assert.ok(!JSON.stringify(await service.hiringList(second.actor, org.id)).includes("Private assessment"));
+  await act(a, "SUBMIT", { ...evaluation, marks: [80, 80], comments: "Independent evaluation" }, second);
+  const comparison = await service.hiringList(manager.actor, org.id, null, {
+    job: job.id,
+    tab: "Comparison",
+  });
+  assert.equal(comparison.items[0].average, 83);
+  await db.organizationMembership.update({
+    where: { id: second.assignment.membershipId },
+    data: { enabled: false },
+  });
+  await assert.rejects(service.hiringList(second.actor, org.id, null, {}));
+  if (browser)
+    await workspace(manager, a, async (view) => {
+      await view.getByText("Compare assessed candidates").click();
+      await view
+        .getByText(/83\/100/)
+        .first()
+        .waitFor();
+    });
   await act(c, "RESERVE");
   const fields = {
     ...Object.fromEntries(Object.keys(terms).map((k) => [k, "Standard provision"])),
@@ -150,9 +312,14 @@ export async function journey({ db, person, listing, owner, org, service, payloa
     });
     await act(item, "SEND");
     await assert.rejects(invoke(item, "APPROVE"), { status: 403 });
+    if (item === a) {
+      await act(item, "RETURN", {}, approver);
+      await act(item, "DRAFT", { fields, independent: true });
+      await act(item, "SEND");
+    }
     await race(item, "APPROVE", {}, approver);
-    const key = randomUUID();
-    await act(item, "ISSUE", {}, owner, key);
+    const key = browser ? await interact(item, "ISSUE") : randomUUID();
+    if (!browser) await act(item, "ISSUE", {}, owner, key);
     assert.equal(
       (await service.hiringFile(item.user.actor, null, item.id, key)).subarray(0, 4).toString(),
       "%PDF",
@@ -172,8 +339,11 @@ export async function journey({ db, person, listing, owner, org, service, payloa
       assert.equal(await (await download).failure(), null);
       assert.equal(await page.getByText("Private assessment").count(), 0);
     });
+  await act(a, "ASK", {}, a.user);
   await race(a, "ACCEPT", {}, a.user);
-  const accepted = await db.hiringRecord.findFirstOrThrow({ where: { applicationId: a.id, action: "ACCEPT" } });
+  const accepted = await db.hiringRecord.findFirstOrThrow({
+    where: { applicationId: a.id, action: "ACCEPT" },
+  });
   assert.equal(accepted.payload.offer.fields.salary, "500");
   await assert.rejects(db.hiringRecord.update({ where: { id: accepted.id }, data: { payload: {} } }));
   await act(b, "REFUSE", {}, b.user);
@@ -181,6 +351,7 @@ export async function journey({ db, person, listing, owner, org, service, payloa
   advance("2030-01-19T02:00:00Z");
   await assert.rejects(invoke(d, "ACCEPT", {}, d.user), { status: 409 });
   await processHiring(db, now());
+  assert.equal((await service.application(d.user.actor, d.id)).events.at(-1).systemAction, "EXPIRE");
   await issue(c, "PROMOTE");
   await act(c, "ACCEPT", {}, c.user);
   for (const item of [a, c]) await race(item, "HIRE", { start: fields.start }, owner);
@@ -192,7 +363,40 @@ export async function journey({ db, person, listing, owner, org, service, payloa
       await view.getByText("Export aggregate CSV").click();
       assert.equal(await (await download).failure(), null);
     });
+  const report = await service.hiringList(owner.actor, org.id, null, { job: job.id });
+  assert.equal(report.summary.Applications, apps.length);
+  assert.equal(report.summary["Confirmed hires"], 2);
+  assert.equal(report.summary.Expired, 1);
+  assert.equal(report.summary["Unallocated places"], 0);
+  assert.equal(report.summary["Assessment completion"], "100%");
+  assert.equal((await service.hiringList(panel.actor, org.id, null, {})).summary, null);
+  const notices = await db.platformNotification.findMany({ where: { kind: "JOB_HIRING" } });
+  const reminders = notices.filter((n) => n.title.startsWith("Interview reminder."));
+  assert.deepEqual(reminders.map((n) => n.recipientId).sort(), [a.user.id, panel.id, second.id].sort());
+  assert.equal(
+    notices.filter((n) => n.title === "Employment offer expired." && n.recipientId === d.user.id).length,
+    1,
+  );
+  assert.ok(!JSON.stringify(notices).includes("Private assessment"));
+  if (browser)
+    await visit({ db, now, service, org, user: a.user, application: a }, async (page) => {
+      await page
+        .locator(".bw-op-history")
+        .getByText(/Hire confirmed/)
+        .waitFor();
+      assert.equal(await page.getByText("Private assessment").count(), 0);
+    });
   await act(a, "CLOSE");
+  const logs = await db.organizationStaffAudit.findMany({
+    where: { entityId: { in: apps.map((x) => x.id) }, action: { startsWith: "HIRING_" } },
+  });
+  const records = await db.hiringRecord.findMany({ where: { applicationId: { in: apps.map((x) => x.id) } } });
+  for (const rec of records.filter((x) => x.action !== "EXPIRE"))
+    assert.ok(
+      logs.some(
+        (x) => x.data.key === rec.id && x.actorId === rec.actor && x.action === "HIRING_" + rec.action,
+      ),
+    );
   assert.equal((await service.recruitmentBoard(owner.actor, org.id, job.id)).used, 2);
   assert.equal((await db.opportunity.findUnique({ where: { id: job.id } })).status, "CLOSED");
   assert.equal(

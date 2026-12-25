@@ -2,7 +2,7 @@ import { useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { terms, actions } from "../../../../shared/hiring.mjs";
 import { jobLabels } from "../../../../shared/job-pipeline.mjs";
-import { report } from "../../../../shared/hiring-report.mjs";
+
 import "./recruitment.css";
 
 const button = "bw-op-secondary";
@@ -14,7 +14,7 @@ const defaultRubric = [
   "Practical exercise",
 ].map((label) => ({ label, weight: 20 }));
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const day = (t) => t.slice(0, 10);
+
 const local = (t) => new Date(t).toLocaleString();
 function Schedule({ row, defaultCriteria }) {
   const prior = row.rounds.at(-1);
@@ -60,7 +60,9 @@ function Schedule({ row, defaultCriteria }) {
       </label>
       <fieldset>
         <legend>Interview panel</legend>
-        {!row.panel.length && <p>Assign an interviewer, hiring manager or recruiter in Job recruitment first.</p>}
+        {!row.panel.length && (
+          <p>Assign an interviewer, hiring manager or recruiter in Job recruitment first.</p>
+        )}
         {row.panel.map((p) => (
           <label key={p.id}>
             <input type="checkbox" name="panel" value={p.id} defaultChecked={prior?.panel.includes(p.id)} />
@@ -77,7 +79,8 @@ function Schedule({ row, defaultCriteria }) {
               <input name="label" defaultValue={item.label} required />
             </label>
             <label>
-              Weight %<input name="weight" type="number" min="1" max="100" defaultValue={item.weight} required />
+              Weight %
+              <input name="weight" type="number" min="1" max="100" defaultValue={item.weight} required />
             </label>
           </div>
         ))}
@@ -114,7 +117,8 @@ function Offer({ fields }) {
           ),
       )}
       <p>
-        An offer is separate from an executed contract. Online acceptance is not a certified digital signature.
+        An offer is separate from an executed contract. Online acceptance is not a certified digital
+        signature.
       </p>
     </section>
   );
@@ -266,7 +270,8 @@ function Editor({ action, row, submit, templates, defaultCriteria, cancel, busy 
             Require an independent approver
           </label>
           <p>
-            Save partial terms as a draft. Complete all fields except additional terms before requesting approval.
+            Save partial terms as a draft. Complete all fields except additional terms before requesting
+            approval.
           </p>
           <Offer fields={fields} />
         </>
@@ -306,15 +311,17 @@ function Editor({ action, row, submit, templates, defaultCriteria, cancel, busy 
     </form>
   );
 }
-function Summary({ rows, roster }) {
-  const data = report(rows, roster);
+function Summary({ data }) {
   const csv = Object.entries(data)
     .map(([k, v]) => JSON.stringify(k) + "," + v)
     .join("\r\n");
   return (
     <details>
       <summary>Recruitment report · filtered applicants</summary>
-      <p>Dates filter submission cohorts. Available places and completion include all applicants for the represented vacancies.</p>
+      <p>
+        Dates filter submission cohorts. Available places and completion include all applicants for the
+        represented vacancies.
+      </p>
       <dl>
         {Object.entries(data).map(([label, value]) => (
           <div className="bw-hiring-line" key={label}>
@@ -340,20 +347,8 @@ export default function Hiring({ org, id, onChange }) {
     [chosen, pick] = useState(""),
     [action, choose] = useState("");
   const [tab, show] = useState("All");
-  const subset = (rows || []).filter(
-    (r) => (!job || r.jobId === job) && (!start || day(r.submitted) >= start) && (!end || day(r.submitted) <= end),
-  );
-  const comparison = subset.filter((r) => r.history).sort((a, b) => (b.average ?? -1) - (a.average ?? -1));
-  const list = subset.filter(
-    (r) =>
-      tab === "All" ||
-      (tab === "Reserve" && r.reserve) ||
-      (tab === "Assessments" && r.choices.includes("SUBMIT")) ||
-      (tab === "Interviews" && r.stage === "INTERVIEW_SCHEDULED") ||
-      (tab === "Offers" && r.offer) ||
-      (tab === "Hires" && r.hire) ||
-      (tab === "Approvals" && r.choices.includes("APPROVE")),
-  );
+  const [result, setResult] = useState({});
+  const list = rows || [];
   const row = org ? list.find((r) => r.id === chosen) : rows?.[0];
   const select = (value) => {
     pick(value);
@@ -361,7 +356,7 @@ export default function Hiring({ org, id, onChange }) {
     fail("");
     say("");
   };
-  async function load(params, message) {
+  async function load(params, message, next = {}) {
     if (busy) return;
     pending(true);
     fail("");
@@ -379,7 +374,21 @@ export default function Hiring({ org, id, onChange }) {
         choose("");
         onChange?.();
       }
-      setRows(await api.hiringList(org, id));
+      const response = await api.hiringList(org, id, {
+        job,
+        start,
+        end,
+        tab,
+        page: result.page ?? 1,
+        ...next,
+      });
+      if (org) {
+        setResult(response);
+        setRows(response.items);
+        show(next.tab ?? tab);
+        filter(next.job ?? job);
+        if (!params) select("");
+      } else setRows(response);
     } catch (e) {
       fail(e.message);
       if ([401, 403, 404].includes(e.status)) setRows(null);
@@ -403,12 +412,11 @@ export default function Hiring({ org, id, onChange }) {
               <select
                 value={job}
                 onChange={(e) => {
-                  filter(e.target.value);
-                  select("");
+                  load(null, null, { job: e.target.value, page: 1 });
                 }}
               >
                 <option value="">All assigned jobs</option>
-                {[...new Map(rows.map((r) => [r.jobId, r.title]))].map(([key, title]) => (
+                {result.jobs.map(({ id: key, title }) => (
                   <option key={key} value={key}>
                     {title}
                   </option>
@@ -424,29 +432,42 @@ export default function Hiring({ org, id, onChange }) {
               <input type="date" value={end} onChange={(e) => to(e.target.value)} />
             </label>
           </div>
-          {comparison.length > 0 && (
+          <button className={button} disabled={busy} onClick={() => load(null, null, { page: 1 })}>
+            Apply dates
+          </button>
+          {result.summary && (
             <>
-              <Summary rows={comparison} roster={rows} />
-              <details>
-                <summary>Compare assessed candidates</summary>
-                <p>Mean of submitted panel scores across rounds. Review the criteria before making a decision.</p>
-                {comparison
-                  .filter((r) => r.average != null)
-                  .map((r) => (
-                    <button
-                      className={button}
-                      key={r.id}
-                      onClick={() => {
-                        show("All");
-                        select(r.id);
-                      }}
-                    >
-                      {r.name} · {r.title} · {r.average}/100
-                    </button>
-                  ))}
-              </details>
+              <Summary data={result.summary} />
+              <button
+                className={button}
+                disabled={busy}
+                aria-pressed={tab === "Comparison"}
+                onClick={() => load(null, null, { page: 1, tab: "Comparison" })}
+              >
+                Compare assessed candidates
+              </button>
+              {tab === "Comparison" && (
+                <p>Ranked by mean submitted scores. Review criteria before deciding.</p>
+              )}
             </>
           )}
+          <nav aria-label="Recruitment pages" className="bw-hiring-line">
+            <button
+              className={button}
+              disabled={busy || result.page <= 1}
+              onClick={() => load(null, null, { page: result.page - 1 })}
+            >
+              Previous
+            </button>
+            <span>Page {result.page}</span>
+            <button
+              className={button}
+              disabled={busy || !result.more}
+              onClick={() => load(null, null, { page: result.page + 1 })}
+            >
+              Next
+            </button>
+          </nav>
           <div className="bw-hiring-line">
             {["All", "Interviews", "Assessments", "Approvals", "Offers", "Reserve", "Hires"].map((v) => (
               <button
@@ -454,8 +475,7 @@ export default function Hiring({ org, id, onChange }) {
                 className={button}
                 aria-pressed={tab === v}
                 onClick={() => {
-                  show(v);
-                  select("");
+                  load(null, null, { tab: v, page: 1 });
                 }}
               >
                 {v}
@@ -467,7 +487,9 @@ export default function Hiring({ org, id, onChange }) {
           <div className="bw-op-review-list">
             {list
               .sort((a, b) =>
-                tab === "Interviews" ? Date.parse(a.rounds.at(-1).starts) - Date.parse(b.rounds.at(-1).starts) : 0,
+                tab === "Interviews"
+                  ? Date.parse(a.rounds.at(-1).starts) - Date.parse(b.rounds.at(-1).starts)
+                  : 0,
               )
               .map((a) => (
                 <button
@@ -478,7 +500,7 @@ export default function Hiring({ org, id, onChange }) {
                   onClick={() => select(a.id)}
                 >
                   <strong>
-                    {a.name} · {a.title}
+                    {a.name} · {a.title} {tab === "Comparison" && a.average + "/100"}
                   </strong>
                   <span>
                     {tab === "Interviews" && local(a.rounds.at(-1).starts)} {jobLabels[a.stage]}{" "}
@@ -504,7 +526,7 @@ export default function Hiring({ org, id, onChange }) {
               </h4>
               <strong>{r.status}</strong>
               <p>
-                {local(r.starts)} ({zone}) · {r.minutes} minutes · {r.zone}
+                {local(r.starts)} ({zone}) · {r.minutes} minutes{r.zone !== zone && " · Scheduled in " + r.zone}
               </p>
               {r.mode === "Video" && ["Invited", "Confirmed", "Requested"].includes(r.status) ? (
                 <a target="_blank" rel="noopener noreferrer" href={r.location}>
@@ -585,7 +607,9 @@ export default function Hiring({ org, id, onChange }) {
               row={row}
               busy={busy}
               templates={rows[0]?.templates || []}
-              defaultCriteria={rows.find((t) => t.jobId === row.jobId && t.rounds.length)?.rounds.at(-1)?.rubric}
+              defaultCriteria={
+                rows.find((t) => t.jobId === row.jobId && t.rounds.length)?.rounds.at(-1)?.rubric
+              }
               cancel={() => choose("")}
               submit={load}
             />

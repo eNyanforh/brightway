@@ -1,3 +1,4 @@
+import { hiringPage } from "./hiring-query.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actions, available, terms, average, score } from "../../../../shared/hiring.mjs";
@@ -98,8 +99,12 @@ function project(app, role, me, filled = false) {
     .filter((r) => candidate || scheduler || (role === "INTERVIEWER" && r.panel.includes(me)))
     .map((r) => {
       const { panel, reviews, rubric, ...publicInfo } = r;
-      if (["WITHDRAWN", "REJECTED"].includes(app.jobStage) && active.includes(r.status))
+      if (
+        (["WITHDRAWN", "REJECTED"].includes(app.jobStage) || ["CANCELLED", "REMOVED"].includes(job.status)) &&
+        active.includes(r.status)
+      )
         publicInfo.status = "Cancelled";
+      if (!active.includes(publicInfo.status) && r.mode === "Video") publicInfo.location = "";
       if (candidate) return publicInfo;
       return {
         ...publicInfo,
@@ -114,7 +119,9 @@ function project(app, role, me, filled = false) {
     canOffer = manager || (role === "OFFER_APPROVER" && ["Pending", "Approved"].includes(o?.status));
   const visible =
     canOffer ||
-    (candidate && o?.document && ["Issued", "Accepted", "Declined", "Expired", "Withdrawn"].includes(o?.status));
+    (candidate &&
+      o?.document &&
+      ["Issued", "Accepted", "Declined", "Expired", "Withdrawn"].includes(o?.status));
   return {
     id: app.id,
     version: app.version,
@@ -195,7 +202,10 @@ async function store(db, app, c, change, now) {
     update: values,
   });
   const status = jobStatus[stage];
-  await db.opportunityApplication.update({ where: { id: app.id }, data: { version, status, jobStage: stage } });
+  await db.opportunityApplication.update({
+    where: { id: app.id },
+    data: { version, status, jobStage: stage },
+  });
   await db.hiringRecord.create({
     data: { id: key, applicationId: app.id, actor, version, action, payload, pdf, createdAt: now },
   });
@@ -260,34 +270,32 @@ export function hiring({
     return { app, job, c: current(app), role };
   }
   return {
-    hiringList(actor, org, id) {
+    hiringList(actor, org, id, filters) {
       return access(actor, org, async (db, m) => {
         const me = actor.accountId;
         if (!org) {
           const { app } = await context(db, m, actor, id, org);
           return [project(app, "APPLICANT", me)];
         }
-        const rows = await db.opportunityApplication.findMany({
-          where: {
-            submittedAt: { not: null },
-            jobStage: { not: null },
-            opportunity: {
-              organizationId: org,
-              type: "JOB",
-              applications: { none: { applicantId: me, submittedAt: { not: null } } },
-              ...(m.role === "PRIMARY_ADMIN" ? {} : { jobTeam: { some: { membershipId: m.id } } }),
-            },
-          },
-          select,
-          orderBy: { submittedAt: "desc" },
-        });
+        const { ids, ...result } = await hiringPage(db, org, m, me, filters ?? {}, team, staffRole);
+        const rows = await db.opportunityApplication.findMany({ where: { id: { in: ids } }, select });
+        rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         const templates =
           m.role === "PRIMARY_ADMIN"
-            ? await db.jobLetterTemplate.findMany({ where: { organizationId: org }, orderBy: { name: "asc" } })
+            ? await db.jobLetterTemplate.findMany({
+                where: { organizationId: org },
+                orderBy: { name: "asc" },
+              })
             : [];
-        const counts = new Map();
-        for (const a of rows)
-          if (a.jobStage === "HIRED") counts.set(a.opportunityId, (counts.get(a.opportunityId) || 0) + 1);
+        const counts = new Map(
+          (
+            await db.opportunityApplication.groupBy({
+              by: ["opportunityId"],
+              where: { opportunityId: { in: rows.map((a) => a.opportunityId) }, jobStage: "HIRED" },
+              _count: true,
+            })
+          ).map((a) => [a.opportunityId, a._count]),
+        );
         const items = rows.flatMap((a) => {
           const job = a.opportunity,
             role = staffRole(job, m),
@@ -299,7 +307,12 @@ export function hiring({
             (role === "OFFER_APPROVER" && !["Pending", "Approved"].includes(c.offer?.status))
           )
             return [];
-          const view = project(a, role, me, counts.get(job.id) === (job.jobCapacity ?? job.details.vacancies));
+          const view = project(
+            a,
+            role,
+            me,
+            counts.get(job.id) === (job.jobCapacity ?? job.details.vacancies),
+          );
           if (managers.includes(role)) {
             view.shortlisted = a.events.find((e) => e.jobStage === "SHORTLISTED")?.createdAt;
             view.screened = a.events.some((e) => e.jobStage === "SCREENING");
@@ -309,7 +322,7 @@ export function hiring({
           return [view];
         });
         if (items.length) items[0].templates = templates;
-        return items;
+        return filters ? { ...result, items } : items;
       });
     },
     hiringCalendar(actor, org, id, round) {
@@ -361,7 +374,8 @@ export function hiring({
           capacity ===
             (await db.opportunityApplication.count({ where: { opportunityId: job.id, jobStage: "HIRED" } }));
         if (!project(app, role, me, filled).choices.includes(action)) throw disallow();
-        if (o?.status === "Issued" && Date.parse(o.fields.expires) <= +time) throw fail(409, "Offer expired.");
+        if (o?.status === "Issued" && Date.parse(o.fields.expires) <= +time)
+          throw fail(409, "Offer expired.");
         let stage = app.jobStage,
           publicText,
           pdf;
@@ -374,7 +388,9 @@ export function hiring({
           alert(
             db,
             app,
-            recipients.filter((p) => round.panel.includes(p.id) && panelRoles.includes(p.role)).map((p) => p.id),
+            recipients
+              .filter((p) => round.panel.includes(p.id) && panelRoles.includes(p.role))
+              .map((p) => p.id),
             title,
             key,
           );
@@ -403,7 +419,8 @@ export function hiring({
               round.panel.some((pid) => !recipients.some((p) => p.id === pid && panelRoles.includes(p.role)))
             )
               throw disallow();
-            if (round.rubric.reduce((a, b) => a + b.weight, 0) !== 100) throw fail(400, "Weights must total 100.");
+            if (round.rubric.reduce((a, b) => a + b.weight, 0) !== 100)
+              throw fail(400, "Weights must total 100.");
             if (round.mode === "Video" && !z.url({ protocol: /^https$/ }).safeParse(round.location).success)
               throw fail(400, "Enter an HTTPS meeting URL.");
             let starts;
@@ -432,7 +449,8 @@ export function hiring({
               r?.status === "Completed" &&
               r.panel.some(
                 (pid) =>
-                  !r.reviews[pid]?.final && recipients.some((p) => p.id === pid && panelRoles.includes(p.role)),
+                  !r.reviews[pid]?.final &&
+                  recipients.some((p) => p.id === pid && panelRoles.includes(p.role)),
               )
             )
               throw fail(409, "Finish outstanding assessments before the next round.");
@@ -463,7 +481,8 @@ export function hiring({
           case "COMPLETE": {
             if (["ABSENT", "COMPLETE"].includes(action) && Date.parse(r.starts) > +time)
               throw fail(409, "Interview has not started.");
-            if (["REQUEST", "CONFIRM", "DECLINE"].includes(action) && Date.parse(r.starts) <= +time) throw stale();
+            if (["REQUEST", "CONFIRM", "DECLINE"].includes(action) && Date.parse(r.starts) <= +time)
+              throw stale();
             r.status = {
               CONFIRM: "Confirmed",
               REQUEST: "Requested",
@@ -484,7 +503,9 @@ export function hiring({
             const a = parse(
               z.strictObject({
                 marks: z
-                  .array(action === "SAVE" ? z.number().min(0).max(100).nullable() : z.number().min(0).max(100))
+                  .array(
+                    action === "SAVE" ? z.number().min(0).max(100).nullable() : z.number().min(0).max(100),
+                  )
                   .length(r.rubric.length),
                 comments: message,
                 recommendation: z.enum(["Proceed", "Hold", "Decline"]),
@@ -500,7 +521,10 @@ export function hiring({
           }
           case "REOPEN": {
             const pid = parse(z.uuid(), params.panelist);
-            if (!r.reviews[pid]?.final || !recipients.some((p) => p.id === pid && panelRoles.includes(p.role)))
+            if (
+              !r.reviews[pid]?.final ||
+              !recipients.some((p) => p.id === pid && panelRoles.includes(p.role))
+            )
               throw stale();
             r.reviews[pid].final = false;
             await panelNotice({ ...r, panel: [pid] }, "Assessment correction requested.");
@@ -535,7 +559,9 @@ export function hiring({
             const input = parse(
                 offer.extend({
                   fields: z.strictObject(
-                    Object.fromEntries(Object.keys(terms).map((k) => [k, z.string().trim().max(600).optional()])),
+                    Object.fromEntries(
+                      Object.keys(terms).map((k) => [k, z.string().trim().max(600).optional()]),
+                    ),
                   ),
                 }),
                 params,
@@ -549,7 +575,9 @@ export function hiring({
               for (const key of ["salary", "expires", "start"]) delete fields[key];
               if ((await db.jobLetterTemplate.count({ where: { organizationId: org } })) >= 30)
                 throw fail(400, "Organization template limit reached.");
-              await db.jobLetterTemplate.create({ data: { organizationId: org, name: input.template, fields } });
+              await db.jobLetterTemplate.create({
+                data: { organizationId: org, name: input.template, fields },
+              });
             }
             if (stage === "OFFER_ISSUED") publicText = "Previous offer withdrawn for revision.";
             c.offer = {
@@ -616,7 +644,10 @@ export function hiring({
                 ...recipients.filter((p) => p.role === "OFFER_APPROVER").map((p) => p.id),
               ].includes(o.approver)
             )
-              throw fail(409, "Approval authority has changed. Withdraw the proposal and request a new decision.");
+              throw fail(
+                409,
+                "Approval authority has changed. Withdraw the proposal and request a new decision.",
+              );
             pdf = await letter(o);
             (c.letters ??= []).push({ revision: o.revision, document: key, issued: when });
             o.status = "Issued";
@@ -740,7 +771,10 @@ export async function processHiring(prisma, time = new Date()) {
             await alert(
               db,
               app,
-              [...(await admins(db, app)), ...people.filter((p) => p.role === "HIRING_MANAGER").map((p) => p.id)],
+              [
+                ...(await admins(db, app)),
+                ...people.filter((p) => p.role === "HIRING_MANAGER").map((p) => p.id),
+              ],
               "An offer expired. Review reserve candidates.",
               key,
             );

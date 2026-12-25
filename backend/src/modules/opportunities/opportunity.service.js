@@ -94,6 +94,12 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   async function ownedApplication(db, actor, applicationId) {
     const row = await db.opportunityApplication.findFirst({ where: { id: applicationId, applicantId: actor.accountId }, select: applicationSelect });
     if (!row) throw unavailable();
+    // System expiry has no account actor. Project only the public outcome.
+    if (row.jobStage === "OFFER_DECLINED") {
+      const expiry = await db.hiringRecord.findFirst({ where: { applicationId, action: "EXPIRE" },
+        select: { id: true, createdAt: true } });
+      if (expiry) row.events.push({ ...expiry, systemAction: "EXPIRE", feedback: "Employment offer expired." });
+    }
     return row;
   }
   async function event(db, actor, app, status, feedback = "") {
