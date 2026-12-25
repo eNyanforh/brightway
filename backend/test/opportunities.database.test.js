@@ -777,7 +777,12 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       assert.equal(results[1-winner].reason.status,409);
       const submission=results[winner].value;
       await service.withdraw(users[winner].actor,submission.id,{expectedVersion:submission.version});
-      assert.equal((await submit(users[1-winner])).jobStage,"RECEIVED");
+      const submitted = await submit(users[1-winner]);
+      assert.equal(submitted.jobStage,"RECEIVED");
+      const rejected = await move(owner,submitted,"REJECTED");
+      assert.equal(rejected.jobStage,"REJECTED");
+      await assert.rejects(service.withdraw(users[1-winner].actor,submitted.id,{expectedVersion:rejected.version}),{status:409});
+      assert.equal((await service.application(users[1-winner].actor,submitted.id)).jobStage,"REJECTED");
     }
     timestamp = new Date("2030-02-01T12:00:00Z");
     assert.equal((await service.browse(applicant.actor, {})).items.filter(o => o.organizationId === org.id).length, 0);

@@ -16,7 +16,7 @@ const pretty = value => String(value || "").replaceAll("_", " ").toLowerCase().r
 const first = items => Array.isArray(items) && items.length > 0 ? items[0] : "";
 
 export default function JobCreationStudio({
-  draft, field, step, onGoStep, questions, opportunity, locked, uploading, upload, organizationName,
+  draft, field, step, onGoStep, questions, opportunity, draftStatus, locked, uploading, upload, organizationName,
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewTrigger = useRef(null);
@@ -134,8 +134,8 @@ export default function JobCreationStudio({
         <JobVacancySteps draft={draft} field={field} step={step} questions={questions} locked={locked || Boolean(opportunity?.publishedAt)}
           coverEditor={coverEditor} />
       </div>
-      <p className="bw-job-studio-privacy">
-        <NavigationIcon name="security" size={16}/> {opportunity ? "Save changes to update this listing." : "Only you can recover your unpublished job draft."}
+      <p className="bw-job-studio-privacy" role="status" aria-atomic="true">
+        <NavigationIcon name="security" size={16}/> {opportunity ? "Save changes to update this listing." : draftStatus}
       </p>
     </main>
 

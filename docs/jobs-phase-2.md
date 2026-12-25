@@ -80,3 +80,9 @@ Publication and applicant measurements are medians of seven calls including the 
 - Run the commands above only against an isolated database. On a clean database expect 86 migrations at this revision. The final migration creates a function and replaces a wrapper. Earlier app builds can still call the previous signature.
 - The live harness uses preauthenticated sessions, a deterministic clock and isolated files. A separate local exercise used the application's S3 adapter against a disk-backed emulator and a synthetic PDF. Hosted bucket policies and external map services were not exercised.
 - Keep production approval separate from PR review. Before production, validate object storage, sign-in, end-user network conditions, accessible navigation and high-volume notification throughput in staging. No production schema change is required to review this PR.
+
+### Additional browser acceptance
+
+A combined synthetic session exercised alert creation before publication, job discovery, bookmarking, private draft recovery in another browser session, document upload and download, team assignment, recruiter notes, shortlisting, applicant history and withdrawal. The applicant could not see the private note. With the browser offline, the publisher retained their edits and saw the failed-save warning. Editing again after reconnection saved the buffer. The warning now appears in the studio form even when the mobile footer hint is hidden. Desktop and mobile regression tests assert that the confirmation is visible and the title was actually saved.
+
+A keyboard check opened the filters using Enter and reached the category field using Tab. One saved-search click to visible result took 1.77 seconds with Chromium simulating 300 ms latency, 64,000 bytes/s download and 32,000 bytes/s upload. This was a warm development page, not a production load-time target.

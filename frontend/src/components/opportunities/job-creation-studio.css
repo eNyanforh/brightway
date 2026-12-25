@@ -501,8 +501,8 @@
   align-items: start;
   gap: 8px;
   margin: 23px 3px 0;
-  font-size: 11px;
-  color: #8490a1;
+  font-size: 13px;
+  color: #475467;
   line-height: 1.5;
 }
 .bw-job-studio-privacy svg { flex: 0 0 auto; }

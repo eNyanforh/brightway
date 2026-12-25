@@ -531,7 +531,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
       <form onSubmit={submit}>
         {error && <div className="bw-op-wizard-error" role="alert">{error.message}</div>}
         <fieldset className={"bw-op-editor-fields bw-op-wizard-fields" + (singlePageComposer ? " is-challenge-composer" : "")} disabled={locked}>
-          {jobStudio ? <JobCreationStudio draft={draft} field={field} step={step}
+          {jobStudio ? <JobCreationStudio draftStatus={buffer.state} draft={draft} field={field} step={step}
             organizationName={organization?.name || opportunity?.organization?.name || "Your organization"}
             opportunity={opportunity} locked={locked} uploading={uploading} upload={upload}
             onGoStep={next => { setError(null); setStep(next); }}
@@ -681,7 +681,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
             onClick={() => singlePageComposer && opportunity ? close() : step ? (setError(null), setStep(current => current - 1)) : close()}>
             {singlePageComposer ? opportunity ? "Cancel" : "Back to types" : step ? "Back" : "Cancel"}
           </button>
-          <span className="bw-op-wizard-footer-hint">{jobStudio ? (opportunity ? "Editing an existing listing" : buffer.state) : opportunity ? "Editing saved listing" : draft.type === "SCHOLARSHIP" ? autosaveStatus === "saved" ? "Draft autosaved to BrightWay" : autosaveStatus === "offline" ? "Offline · saved in browser" : "Scholarship draft autosave enabled" : "Changes stored in this browser tab until saved"}</span>
+          {!jobStudio && <span className="bw-op-wizard-footer-hint">{opportunity ? "Editing saved listing" : draft.type === "SCHOLARSHIP" ? autosaveStatus === "saved" ? "Draft autosaved to BrightWay" : autosaveStatus === "offline" ? "Offline · saved in browser" : "Scholarship draft autosave enabled" : "Changes stored in this browser tab until saved"}</span>}
           {draft.type === "SCHOLARSHIP" && dedicatedComposer && step < last && <button className="bw-op-secondary"
             type="button" disabled={locked} onClick={saveIncompleteDraft}>Save draft</button>}
           {dedicatedComposer && step === last ? <>
