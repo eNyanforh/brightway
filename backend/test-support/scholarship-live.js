@@ -1,4 +1,11 @@
 import assert from "node:assert/strict";
+import { createNotificationsRoutes } from "../src/modules/notifications/notifications.routes.js";
+import { createNotificationsService } from "../src/modules/notifications/notifications.service.js";
+import { createSessionRoutes } from "../src/modules/auth/session.routes.js";
+import { createMfaService } from "../src/modules/auth/mfa.service.js";
+import { createMfaRoutes } from "../src/modules/auth/mfa.routes.js";
+import { base32, secretBox, totp } from "../src/modules/auth/mfa.crypto.js";
+import { hashPassword } from "../src/modules/auth/password.js";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { once } from "node:events";
@@ -18,7 +25,7 @@ const cacheDir = mkdtempSync(fileURLToPath(new URL("../../node_modules/.vite-jou
 process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
 // Reuse the integration suite's isolated identities and document store. No intercepted HTTP responses.
-export async function visit({ db, now, service, user, org, role, application }, work) {
+export async function visit({ db, now, service, user, org, role, application, signIn = false }, work) {
   const app = express();
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -26,9 +33,23 @@ export async function visit({ db, now, service, user, org, role, application }, 
   let vite, browser;
   try {
     const token = randomBytes(32).toString("hex");
-    await db.session.update({ where: { id: user.actor.sessionId }, data: { tokenHash: tokenHash(token) } });
-    const sessions = createSessionService({ prisma: db, now });
+    if (!signIn) await db.session.update({ where: { id: user.actor.sessionId }, data: { tokenHash: tokenHash(token) } });
+    const key = randomBytes(32).toString("hex");
+    const mfa = createMfaService({ prisma: db, now, key });
+    const sessions = createSessionService({ prisma: db, now, mfa });
+    const password = randomBytes(24).toString("hex");
+    const secret = base32(randomBytes(20));
+    if (signIn) {
+      await db.account.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } });
+      await db.mfaFactor.update({ where: { accountId: user.id }, data: {
+        encryptedSecret: secretBox(key).seal(user.id, secret), lastCounter: -1n,
+      } });
+      const config = { sessions, clientUrl, nodeEnv: "test" };
+      app.use("/api/v1/auth", express.json(), createSessionRoutes(config), createMfaRoutes({ ...config, mfa }));
+    }
     app.use("/api/v1", express.json(), createOpportunityRoutes({ sessions, opportunities: service, clientUrl, nodeEnv: "test" }));
+    const notifications = createNotificationsService({ prisma: db, now });
+    app.use("/api/v1", createNotificationsRoutes({ notifications, sessions, clientUrl, nodeEnv: "test" }));
     const avatar = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#305470" } }).webp().toBuffer();
     const profiles = createOrganizationProfileService({ prisma: db, now, storage: { get: async () => avatar } });
     app.use("/api/v1", createOrganizationProfileRoutes({ sessions, profiles, clientUrl, nodeEnv: "test" }));
@@ -37,7 +58,7 @@ export async function visit({ db, now, service, user, org, role, application }, 
     });
     vite = await createServer({ cacheDir, root: fileURLToPath(new URL("../../frontend", import.meta.url)),
       appType: "custom", server: { middlewareMode: true, hmr: false, ws: { server } } });
-    const fixture = { account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
+    const fixture = { signIn, account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>
       <meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>
       <script>window.fixture=${JSON.stringify(fixture)}</script><script type="module" src="/test-support/scholarship-live.jsx"></script>`)));
@@ -47,12 +68,32 @@ export async function visit({ db, now, service, user, org, role, application }, 
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.context().addCookies([{ url: clientUrl, name: "brightway_session", value: token, httpOnly: true }]);
-    page.on("response", res => { if (res.status() >= 400) errors.push([res.status(), res.url()]); });
+    if (!signIn) await page.context().addCookies([{ url: clientUrl, name: "brightway_session", value: token, httpOnly: true }]);
+    page.on("response", res => { if (res.status() >= 400 && !(signIn && res.status() === 401 && res.url() === clientUrl + "/api/v1/auth/me")) errors.push([res.status(), res.url()]); });
     await page.clock.setFixedTime(now());
     await page.goto(clientUrl);
     try {
-      if (role && !["PUBLISH","DISCOVER","HIRING","JOB_DETAIL"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
+      if (signIn) {
+        await page.locator("#login-identifier").fill(user.email);
+        await page.locator("#login-password").fill(password);
+        await page.getByRole("button", { name: "Log in", exact: true }).click();
+        await page.locator("#login-mfa-code").waitFor();
+        const pending = await page.context().cookies();
+        assert.ok(pending.some(c => c.name === "brightway_mfa" && c.httpOnly));
+        assert.ok(!pending.some(c => c.name === "brightway_session"));
+        await page.locator("#login-mfa-code").fill(totp(secret, Math.floor(+now() / 30000)));
+        await page.getByRole("button", { name: "Verify and log in" }).click();
+        await page.locator(".bw-op-application-row").first().waitFor();
+        const cookies = await page.context().cookies();
+        assert.ok(!cookies.some(c => c.name === "brightway_mfa"));
+        const authenticated = cookies.find(c => c.name === "brightway_session" && c.httpOnly);
+        assert.ok(authenticated);
+        const session = await db.session.findUniqueOrThrow({where:{tokenHash: tokenHash(authenticated.value)}});
+        assert.equal(session.accountId, user.id);
+        assert.ok(session.mfaVerifiedAt);
+        console.log("Verified administrator sign-in with MFA");
+      }
+      if (role && !["PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();
       await work(page);
       assert.deepEqual(errors, []);

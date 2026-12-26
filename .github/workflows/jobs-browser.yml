@@ -64,3 +64,24 @@ jobs:
           HIRING_LIVE: "1"
           HIRING_WIDTH: ${{ matrix.width }}
         run: node --test test/opportunities.database.test.js
+      - name: Verify logical backup and restore inside disposable PostgreSQL
+        if: matrix.width == 1280
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$PG_CONTAINER" bash -euo pipefail <<'POSTGRES'
+          export PGUSER=brightway PGDATABASE=brightway_jobs_test
+          umask 077
+          psql -X -v ON_ERROR_STOP=1 -c "CREATE TABLE ci_restore_probe AS SELECT 195 AS marker"
+          pg_dump --format=custom --file=/tmp/jobs.dump
+          pg_restore --list /tmp/jobs.dump >/dev/null
+          createdb brightway_restored
+          pg_restore --exit-on-error --no-owner --dbname=brightway_restored /tmp/jobs.dump
+          query='SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name'
+          source_history=$(psql -XAt -v ON_ERROR_STOP=1 -c "$query")
+          export PGDATABASE=brightway_restored
+          restored_history=$(psql -XAt -v ON_ERROR_STOP=1 -c "$query")
+          test -n "$source_history"
+          test "$source_history" = "$restored_history"
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT marker FROM ci_restore_probe')" = "195"
+          POSTGRES
