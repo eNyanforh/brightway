@@ -93,9 +93,17 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       throw fail(409, "Scholarship applications have not opened yet.");
     return row;
   }
+  async function registrationState(db,actor,row,app){
+    if(!row.details?.competition || (app&&app.status!=="DRAFT"))return;
+    try{await entry(db,row,actor,app,{action:"SAVE"},now)}
+    catch(error){if(![403,409].includes(error.status))throw error;row.registrationIssue=error.message}
+    const c=row.details.competition;
+    if(c.submitFrom&&+now()<Date.parse(instant(c.submitFrom,c.zone)))row.submissionPending=true;
+  }
   async function ownedApplication(db, actor, applicationId) {
     const row = await db.opportunityApplication.findFirst({ where: { id: applicationId, applicantId: actor.accountId }, select: applicationSelect });
     if (!row) throw unavailable();
+    await registrationState(db,actor,row.opportunity,row);
     // System expiry has no account actor. Project only the public outcome.
     if (row.jobStage === "OFFER_DECLINED") {
       const expiry = await db.hiringRecord.findFirst({ where: { applicationId, action: "EXPIRE" },
@@ -264,7 +272,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     const asset = await prisma.opportunityAsset.findUnique({
       where: { id: id(assetId) },
       include: { opportunity: { select: {
-        id: true, status: true, backgroundAssetId: true, titleAssetId: true, coverAssetId: true,
+        id: true, type:true, status: true, backgroundAssetId: true, titleAssetId: true, coverAssetId: true,
         sponsorLogoIds: true, organization: { select: {
           status: true, profileReadyAt: true, profilePhotoId: true, username: true,
           profileSetupStep: true, request: { select: { status: true } },
@@ -283,6 +291,10 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       row.organization?.profileSetupStep === 5;
     if (publicImage) await assertNetworkSession(prisma, actor, now);
     else await organizationWork(actor, asset.organizationId, MANAGE, async db => {
+      if(row?.type==="CHALLENGE"){
+        const member=await db.organizationMembership.findFirst({where:{organizationId:asset.organizationId,accountId:actor.accountId,enabled:true}});
+        if(member?.role!=="PRIMARY_ADMIN"&&!await db.competitionMember.findFirst({where:{opportunityId:row.id,accountId:actor.accountId,role:{in:["MANAGER","COORDINATOR"]}}}))throw unavailable()
+      }
       const valid = await db.opportunityAsset.findFirst({ where: {
         id: asset.id, organizationId: asset.organizationId,
         ...(asset.opportunityId ? { opportunityId: asset.opportunityId }
@@ -589,6 +601,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         const row = await opportunity(db, id(opportunityId));
         const application = await db.opportunityApplication.findUnique({ where: { opportunityId_applicantId: { opportunityId: row.id, applicantId: actor.accountId } }, select: { id: true, status: true, version: true } });
         const saved = await db.opportunitySave.findUnique({ where: { accountId_opportunityId: { accountId: actor.accountId, opportunityId: row.id } }, select: { accountId: true } });
+        await registrationState(db,actor,row,application);
         const participants = await challengeParticipantSummaries(db, actor, [row]);
         return { opportunity: { ...row, saved: Boolean(saved),
           ...(row.type === "CHALLENGE" ? { participantSummary: participants.get(row.id) ?? { count: 0, members: [] } } : {}),
@@ -649,7 +662,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       return organizationWork(actor,organizationId,MANAGE,async(db,orgId)=>{
         const primary=await db.organizationMembership.findFirst({where:{organizationId:orgId,accountId:actor.accountId,role:"PRIMARY_ADMIN",enabled:true}});
         const where={organizationId:orgId};
-        if(!primary)where.OR=[{type:{not:"CHALLENGE"}},{authorId:actor.accountId},{competitionMembers:{some:{accountId:actor.accountId,role:{in:["MANAGER","COORDINATOR"]}}}}];
+        if(!primary)where.OR=[{type:{not:"CHALLENGE"}},{competitionMembers:{some:{accountId:actor.accountId,role:{in:["MANAGER","COORDINATOR"]}}}}];
         return page(db,"opportunity",where,q.cursor,managedOpportunitySelect)
       });
     },

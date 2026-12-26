@@ -167,6 +167,12 @@ export default function OpportunityEditor({ organizationId, organization, opport
   const buffer = useJobBuffer(!opportunity && organizationId, draft, setDraft, persisted);
   const uploadController = useRef(null), lock = useRef(false), dialog = useRef(null);
   const lockedForm = Boolean(opportunity?.publishedAt);
+  useEffect(()=>{
+    if(draft.type!=="CHALLENGE"||!step)return;
+    const guard=e=>{e.preventDefault();e.returnValue=""};
+    window.addEventListener("beforeunload",guard);
+    return ()=>window.removeEventListener("beforeunload",guard);
+  },[draft.type,step]);
   const challenge = draft.type === "CHALLENGE";
   const dedicated = ["JOB", "SCHOLARSHIP"].includes(draft.type);
   const dedicatedComposer = step > 0 && dedicated;

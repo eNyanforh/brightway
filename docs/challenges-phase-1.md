@@ -21,7 +21,7 @@ The shared Opportunity remains the listing. Structured settings live in details.
 | Actor | Effective scope |
 | --- | --- |
 | Primary administrator | Host administration, staffing, publication and final application decisions. Cannot approve own submission or authorship. |
-| Challenge author or assigned manager | Requires ongoing organization publishing permission. Edit and control the assigned challenge. |
+| Assigned manager (including staff author until revoked) | Requires ongoing organization publishing permission. Edit and control the assigned challenge. |
 | Coordinator | Requires publishing permission. View history, pause, close or reopen registration. |
 | Eligibility reviewer | Organization review permission plus challenge assignment. Submitted entries and private files for that challenge, no final decisions on structured competitions. |
 | Collaborator | Existing host invitation and response controls only. Acceptance confers no applicant access. |
@@ -65,7 +65,7 @@ npx prisma generate
 npx prisma migrate status
 ```
 
-Migration 20261226130000_competitions follows hiring. It adds Opportunity control fields, an application consent revision, CompetitionMember, CompetitionBuffer, CompetitionEvent, indexes and a history trigger. A clean migration and upgrade from 07d457c both reached 88. One synthetic marker survived the upgrade. A rollback to writers unaware of competition restrictions can bypass them. Stop writers, restore into a fresh local database and verify data and files against the matching revision before switching connections. Reconcile intervening writes separately.
+Migration 20261226130000_competitions follows hiring. It backfills revocable manager assignments for active staff authors with publishing permission. It adds Opportunity control fields, an application consent revision, CompetitionMember, CompetitionBuffer, CompetitionEvent, indexes and a history trigger. A clean migration and upgrade from 07d457c both reached 88. One synthetic marker survived the upgrade. A rollback to writers unaware of competition restrictions can bypass them. Stop writers, restore into a fresh local database and verify data and files against the matching revision before switching connections. Reconcile intervening writes separately.
 
 ```bash
 createdb -h localhost brightway_before_challenges &&

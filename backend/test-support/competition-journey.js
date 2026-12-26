@@ -299,13 +299,11 @@ export async function competitionJourney({
               r.request().method() === "POST" &&
               r.url().includes("/challenge-assets"),
           );
-          await editor
-            .getByLabel(label, { exact: true })
-            .setInputFiles({
-              name: "cover.png",
-              mimeType: "image/png",
-              buffer: image,
-            });
+          await editor.getByLabel(label, { exact: true }).setInputFiles({
+            name: "cover.png",
+            mimeType: "image/png",
+            buffer: image,
+          });
           assert.ok((await res).ok());
         };
         await editor.getByText("Branding and sponsors").click();
@@ -499,6 +497,19 @@ export async function competitionJourney({
     expectedVersion: 5,
     status: "CANCELLED",
   });
+  await service.competition(a, id, secured.id, {
+    expectedVersion: 6,
+    action: "REVOKE",
+    username: outsider.username,
+  });
+  await assert.rejects(service.competition(outsider.actor, id, secured.id), {
+    status: 403,
+  });
+  assert.ok(
+    !(await service.list(outsider.actor, id, {})).items.some(
+      (row) => row.id === secured.id,
+    ),
+  );
   const timings = [];
   for (let i = 0; i < 10; i++) {
     const start = performance.now();

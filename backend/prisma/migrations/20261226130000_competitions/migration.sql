@@ -28,3 +28,9 @@ ALTER TABLE "OpportunityApplication" ADD COLUMN "consentRevision" INTEGER NOT NU
 ALTER TABLE "CompetitionMember" ADD CONSTRAINT competition_account_fk FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON DELETE CASCADE;
 ALTER TABLE "CompetitionBuffer" ADD CONSTRAINT competition_author_fk FOREIGN KEY ("authorId") REFERENCES "Account"(id) ON DELETE CASCADE;
 ALTER TABLE "CompetitionBuffer" ADD CONSTRAINT competition_org_fk FOREIGN KEY ("organizationId") REFERENCES "Organization"(id) ON DELETE CASCADE;
+-- Preserve active staff authors as revocable managers on pre-existing challenges.
+INSERT INTO "CompetitionMember" ("opportunityId","accountId",role)
+ SELECT o.id,o."authorId",'MANAGER' FROM "Opportunity" o
+ JOIN "OrganizationMembership" m ON m."organizationId"=o."organizationId" AND m."accountId"=o."authorId"
+ WHERE o.type='CHALLENGE' AND m.enabled AND m.role='STAFF' AND 'organization.opportunities.manage'=ANY(m.permissions)
+ ON CONFLICT DO NOTHING;

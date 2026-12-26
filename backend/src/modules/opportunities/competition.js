@@ -75,7 +75,7 @@ async function access(db, actor, row) {
     throw denied();
   if (admin) return "ADMIN";
   if (assignment) return assignment.role;
-  return row.authorId === accountId ? "MANAGER" : null;
+  return null;
 }
 export async function requireManager(db, actor, row, action) {
   const role = await access(db, actor, row);
@@ -114,6 +114,23 @@ export async function record(db, actor, id, action, now, extra = {}) {
   const row = await db.opportunity.findUniqueOrThrow({ where: { id } });
   if (row.type !== "CHALLENGE") return;
   const { inputHash, requestKey, ...snapshot } = row;
+  if (action === "CREATE") {
+    const member = await db.organizationMembership.findFirst({
+      where: {
+        organizationId: row.organizationId,
+        accountId: actor.accountId,
+        enabled: true,
+      },
+    });
+    if (member?.role === "STAFF")
+      await db.competitionMember.create({
+        data: {
+          opportunityId: id,
+          accountId: actor.accountId,
+          role: "MANAGER",
+        },
+      });
+  }
   snapshot.collaborators = await db.opportunityCollaborator.findMany({
     where: { opportunityId: id },
     select: { organizationId: true, state: true },
@@ -217,7 +234,10 @@ export function competitions({
         const key = { organizationId: org, authorId: actor.accountId },
           where = { organizationId_authorId: key };
         const prior = await db.competitionBuffer.findUnique({ where });
-        if (body === undefined) return prior || { version: 0, payload: null };
+        if (body === undefined)
+          return prior
+            ? { version: prior.version, payload: prior.payload }
+            : { version: 0, payload: null };
         const { draft, expectedVersion } = parse(buffer, body);
         if ((prior?.version || 0) !== expectedVersion) throw conflict();
         if (
@@ -289,7 +309,13 @@ export function competitions({
           const user = await db.account.findFirst({
             where: { username: { equals: username, mode: "insensitive" } },
           });
-          if (!user || user.id === actor.accountId || user.id === row.authorId)
+          if (
+            !user ||
+            user.id === actor.accountId ||
+            (user.id === row.authorId &&
+              action === "ASSIGN" &&
+              next !== "MANAGER")
+          )
             throw denied();
           const accountId = user.id,
             key = { opportunityId_accountId: { ...where, accountId } };
@@ -357,6 +383,21 @@ export function competitions({
             Boolean(row.approvalBy) !== (action === "RETURN")
           )
             throw conflict();
+          if (
+            action === "REQUEST" &&
+            !(await db.organizationMembership.findFirst({
+              where: {
+                organizationId: org,
+                role: "PRIMARY_ADMIN",
+                enabled: true,
+                accountId: { notIn: [row.authorId, actor.accountId] },
+              },
+            }))
+          )
+            throw fail(
+              409,
+              "An independent primary administrator is required. Return to the editor or ask a staff publisher to submit.",
+            );
           data.approvalBy = action === "REQUEST" ? actor.accountId : null;
         } else {
           if (row.status !== "PUBLISHED" || row.deadline <= now())

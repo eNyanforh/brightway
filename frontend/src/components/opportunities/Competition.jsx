@@ -403,87 +403,89 @@ export function CompetitionPanel({ org, row, refresh }) {
             </>
           ) : (
             <>
-              {c?.approval && ["DRAFT", "PAUSED"].includes(row.status) && (
-                <button onClick={() => run("REQUEST")}>Request approval</button>
-              )}
-              {row.status === "PUBLISHED" && (
-                <>
-                  {c && (
-                    <button
-                      onClick={() =>
-                        run(
-                          row.registrationClosed
-                            ? "OPEN_REGISTRATION"
-                            : "CLOSE_REGISTRATION",
-                        )
-                      }
-                    >
-                      {row.registrationClosed
-                        ? "Reopen registration"
-                        : "Close registration"}
-                    </button>
-                  )}
-                  {data.role !== "COORDINATOR" && (
-                    <>
-                      <label>
-                        Later deadline ({c?.zone || "UTC"})
-                        <input
-                          type="datetime-local"
-                          value={date}
-                          onChange={(e) => extend(e.target.value)}
-                        />
-                      </label>
-                      <button disabled={!date} onClick={() => run("EXTEND")}>
-                        Extend deadline
-                      </button>
-                    </>
-                  )}
-                </>
-              )}
-              {data.role === "ADMIN" && row.status !== "REMOVED" && (
-                <>
-                  <label>
-                    BrightWay username
-                    <input
-                      value={username}
-                      onChange={(e) => name(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Assignment
-                    <select
-                      value={role}
-                      onChange={(e) => assign(e.target.value)}
-                    >
-                      {Object.entries(roles).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    disabled={!username.trim()}
-                    onClick={() => run("ASSIGN", { username, role })}
-                  >
-                    Assign or replace role
+              {data.role !== "COORDINATOR" &&
+                c?.approval &&
+                ["DRAFT", "PAUSED"].includes(row.status) && (
+                  <button onClick={() => run("REQUEST")}>
+                    Request approval
                   </button>
-                </>
-              )}
+                )}
+              {row.status === "PUBLISHED" &&
+                data.phase !== "Submission closed" && (
+                  <>
+                    {c && (
+                      <button
+                        onClick={() =>
+                          run(
+                            row.registrationClosed
+                              ? "OPEN_REGISTRATION"
+                              : "CLOSE_REGISTRATION",
+                          )
+                        }
+                      >
+                        {row.registrationClosed
+                          ? "Reopen registration"
+                          : "Close registration"}
+                      </button>
+                    )}
+                    {data.role !== "COORDINATOR" && (
+                      <>
+                        <label>
+                          Later deadline ({c?.zone || "UTC"})
+                          <input
+                            type="datetime-local"
+                            value={date}
+                            onChange={(e) => extend(e.target.value)}
+                          />
+                        </label>
+                        <button disabled={!date} onClick={() => run("EXTEND")}>
+                          Extend deadline
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+              {data.role === "ADMIN" &&
+                !["CANCELLED", "REMOVED"].includes(row.status) && (
+                  <>
+                    <label>
+                      BrightWay username
+                      <input
+                        value={username}
+                        onChange={(e) => name(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Assignment
+                      <select
+                        value={role}
+                        onChange={(e) => assign(e.target.value)}
+                      >
+                        {Object.entries(roles).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      disabled={!username.trim()}
+                      onClick={() => run("ASSIGN", { username, role })}
+                    >
+                      Assign or replace role
+                    </button>
+                  </>
+                )}
             </>
           )}
           {data.members.map((m) => (
             <p key={m.username}>
               {m.username} · {roles[m.role]}{" "}
-              {data.role === "ADMIN" &&
-                !row.approvalBy &&
-                row.status !== "REMOVED" && (
-                  <button
-                    onClick={() => run("REVOKE", { username: m.username })}
-                  >
-                    Revoke
-                  </button>
-                )}
+              {data.role === "ADMIN" && row.status !== "REMOVED" && (
+                <button onClick={() => run("REVOKE", { username: m.username })}>
+                  Revoke
+                </button>
+              )}
             </p>
           ))}
           <details>
