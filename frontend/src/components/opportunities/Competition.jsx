@@ -313,7 +313,8 @@ export function Terms({ row }) {
             p.place,
             challengePrizeValue(p),
             p.category,
-            p.rewards && p.rewards + " recipients",
+            p.rewards &&
+              p.rewards + (p.rewards === 1 ? " recipient" : " recipients"),
             p.sponsor,
             p.conditions,
             p.allocation,
@@ -334,7 +335,7 @@ export function CompetitionPanel({ org, row, refresh }) {
     [date, extend] = useState(""),
     [index, pick] = useState(0);
   const c = row.details?.competition;
-  async function run(action, fields = {}) {
+  async function run(action, fields = {}, before) {
     if (
       busy ||
       (action &&
@@ -352,17 +353,22 @@ export function CompetitionPanel({ org, row, refresh }) {
         action
           ? { action, expectedVersion: row.version, ...fields }
           : undefined,
+        before,
       );
       if (action) {
         show(null);
         await refresh();
       } else {
-        show(result);
-        pick(0);
+        show(
+          before
+            ? { ...result, history: [...data.history, ...result.history] }
+            : result,
+        );
+        pick(before ? data.history.length : 0);
       }
     } catch (e) {
       say(e.message);
-      show(null);
+      if (!before || [401, 403, 404].includes(e.status)) show(null);
     } finally {
       lock(false);
     }
@@ -506,6 +512,15 @@ export function CompetitionPanel({ org, row, refresh }) {
                     ))}
                   </select>
                 </label>
+                {data.nextBefore && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(undefined, {}, data.nextBefore)}
+                  >
+                    Load older revisions
+                  </button>
+                )}
                 {previous && (
                   <p>
                     Changed since version {previous.version} —{" "}

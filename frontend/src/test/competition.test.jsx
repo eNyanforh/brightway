@@ -1,3 +1,4 @@
+import { groups } from "../../../shared/competition.mjs";
 import { expect, it } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
@@ -33,4 +34,21 @@ it("retains competition terms and clears team sizes when switching to individual
     target: { value: "Individual" },
   });
   expect(screen.queryByLabelText("Minimum team size")).toBeNull();
+});
+
+it("shows every configured organizer text field in the participant guide", () => {
+  const { container } = render(<Studio />);
+  for (const fields of Object.values(groups)) {
+    for (const [key, label] of Object.entries(fields)) {
+      const text =
+        key === "website" ? "https://example.org/contest" : "Verified " + key;
+      fireEvent.change(screen.getByLabelText(label, { selector: "textarea" }), {
+        target: { value: text },
+      });
+      expect(container.querySelector("dl").textContent).toContain(text);
+    }
+  }
+  expect(container.querySelector("dl a").getAttribute("href")).toBe(
+    "https://example.org/contest",
+  );
 });

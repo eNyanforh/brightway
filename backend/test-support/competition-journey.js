@@ -101,6 +101,17 @@ export async function competitionJourney({
     draft.id,
   );
   await service.saveOpportunity(applicant.actor, draft.id, { saved: true });
+  await processCompetitions(db, new Date(competition.registerBy + ":00Z"));
+  assert.equal(
+    await db.platformNotification.count({
+      where: {
+        recipientId: applicant.id,
+        eventKey: { startsWith: "competition:Registration:" + draft.id },
+      },
+    }),
+    0,
+    "A worker restarting exactly at cutoff must not invite late registrations",
+  );
   await Promise.all([
     processCompetitions(db, now()),
     processCompetitions(db, now()),
@@ -215,6 +226,32 @@ export async function competitionJourney({
         db,
         now,
         service,
+        user: applicant,
+        org,
+        role: "INBOX",
+        application: submitted,
+      },
+      async (page) => {
+        await page.setViewportSize({
+          width: Number(process.env.HIRING_WIDTH || 1280),
+          height: 900,
+        });
+        const link = page.getByRole("link", {
+          name: /Challenge terms changed.*Monrovia innovation/,
+        });
+        assert.equal(
+          await link.getAttribute("href"),
+          "/applications/" + submitted.id,
+        );
+        await link.click();
+        await page.getByText("Revised competition terms").waitFor();
+      },
+    );
+    await visit(
+      {
+        db,
+        now,
+        service,
         user: owner,
         org,
         role: "PUBLISH",
@@ -230,6 +267,16 @@ export async function competitionJourney({
         await card.getByText("Manage competition").click();
         await card.getByText("Configuration and history").click();
         await card.getByText("Updated conditions", { exact: true }).waitFor();
+        await card
+          .getByRole("button", { name: "Load older revisions" })
+          .click();
+        await card
+          .getByRole("combobox", { name: "Revision" })
+          .selectOption("11");
+        await card
+          .getByText(competition.rules, { exact: true })
+          .first()
+          .waitFor();
         await page
           .getByRole("button", { name: "+ Create opportunity" })
           .click();
@@ -379,6 +426,37 @@ export async function competitionJourney({
         await listing
           .getByRole("button", { name: "Pause", exact: true })
           .waitFor();
+        const click = (name) =>
+          listing.getByRole("button", { name, exact: true }).click();
+        const manage = () => click("Manage competition");
+        await manage();
+        await listing
+          .getByRole("textbox", { name: "BrightWay username" })
+          .fill(outsider.username);
+        await click("Assign or replace role");
+        await manage();
+        await listing
+          .getByText(outsider.username, { exact: false })
+          .first()
+          .waitFor();
+        await click("Revoke");
+        await manage();
+        await click("Close registration");
+        await manage();
+        await click("Reopen registration");
+        await manage();
+        await listing.getByText("Configuration and history").click();
+        const revisions = listing.getByRole("combobox", { name: "Revision" });
+        assert.match(await revisions.innerText(), /REVOKE/);
+        assert.match(await revisions.innerText(), /OPEN_REGISTRATION/);
+        await revisions.focus();
+        assert.ok(
+          await revisions.evaluate((el) => el === document.activeElement),
+        );
+        assert.ok(
+          await listing.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          "Competition must fit the card",
+        );
       },
     );
     const published = await db.opportunity.findFirstOrThrow({
@@ -422,15 +500,57 @@ export async function competitionJourney({
             await page.getByText("Open to all disciplines").waitFor();
         },
       );
+    await visit(
+      {
+        db,
+        now,
+        service,
+        user: owner,
+        org,
+        role: "PUBLISH",
+        application: published,
+      },
+      async (page) => {
+        page.on("dialog", (dialog) => dialog.accept());
+        await page.setViewportSize({
+          width: Number(process.env.HIRING_WIDTH || 1280),
+          height: 900,
+        });
+        const card = page.getByRole("article", {
+          name: published.title,
+          exact: true,
+        });
+        for (const name of ["Close submissions", "Archive"]) {
+          await card.getByLabel("More actions for " + published.title).click();
+          await card.getByRole("button", { name, exact: true }).click();
+          await card
+            .getByText(name === "Archive" ? "Archived" : "Submission closed", {
+              exact: false,
+            })
+            .first()
+            .waitFor();
+        }
+      },
+    );
     await db.competitionBuffer.deleteMany({ where: key });
   }
   await status(12, "CLOSED");
   await status(13, "REMOVED");
   const report = await cmd(owner);
   assert.equal(report.phase, "Archived");
-  assert.equal(report.history.length, 14);
+  const older = (actor, cursor) =>
+    service.competition(actor, id, draft.id, undefined, cursor);
+  assert.equal(report.history.length, 10);
+  await assert.rejects(older(outsider.actor, "5"), { status: 403 });
+  await assert.rejects(older(a, "-1"), { status: 400 });
+  const prior = await older(a, String(report.nextBefore));
+  assert.equal(prior.nextBefore, null);
+  assert.deepEqual(
+    [...report.history, ...prior.history].map((h) => h.version),
+    Array.from({ length: 14 }, (_, i) => 14 - i),
+  );
   assert.equal(
-    report.history.at(-1).snapshot.details.competition.rules,
+    prior.history.at(-1).snapshot.details.competition.rules,
     competition.rules,
   );
   await assert.rejects(
@@ -463,6 +583,15 @@ export async function competitionJourney({
     expectedVersion: 1,
   });
   await assert.rejects(publish(outsider.actor, 2), { status: 403 });
+  for (const [actor, allowed] of [
+    [a, true],
+    [outsider.actor, false],
+  ]) {
+    const item = (await service.list(actor, id, {})).items.find(
+      (item) => item.id === secured.id,
+    );
+    assert.equal(item.canApproveCompetition, allowed);
+  }
   const approved = await publish(a, 2);
   await assert.rejects(
     service.saveApplication(

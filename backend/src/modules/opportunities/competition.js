@@ -254,7 +254,7 @@ export function competitions({
         });
       });
     },
-    competition(actor, org, id, body) {
+    competition(actor, org, id, body, before) {
       return organizationWork(actor, org, manage, async (db) => {
         parse(identifier, id);
         await lockOpportunity(db, id);
@@ -269,6 +269,22 @@ export function competitions({
           where: { ...where, status: { not: "WITHDRAWN" } },
         });
         if (body === undefined) {
+          const cursor =
+            before === undefined
+              ? undefined
+              : parse(
+                  z
+                    .string()
+                    .regex(/^[1-9]\d{0,9}$/)
+                    .transform(Number)
+                    .pipe(version),
+                  before,
+                );
+          const history = await db.competitionEvent.findMany({
+            where: cursor ? { ...where, version: { lt: cursor } } : where,
+            orderBy: { version: "desc" },
+            take: 11,
+          });
           const members = await db.competitionMember.findMany({ where });
           const names = await db.account.findMany({
             where: { id: { in: members.map((m) => m.accountId) } },
@@ -282,11 +298,8 @@ export function competitions({
               role: m.role,
               username: names.find((n) => n.id === m.accountId)?.username,
             })),
-            history: await db.competitionEvent.findMany({
-              where,
-              orderBy: { version: "desc" },
-              take: 50,
-            }),
+            history: history.slice(0, 10),
+            nextBefore: history.length > 10 ? history[9].version : null,
           };
         }
         const {
@@ -455,7 +468,7 @@ export async function processCompetitions(db, time = new Date()) {
  FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a.status='DRAFT' AND (coalesce(o.details->'competition'->>'access','Public')='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=a."applicantId" AND m.role='INVITEE')) AND o.deadline<=${horizon}
  UNION ALL
  SELECT s."accountId",'Registration',o."competitionCutoff",'/opportunities/'||o.id
- FROM "OpportunitySave" s WHERE s."opportunityId"=o.id AND NOT o."registrationClosed" AND o."competitionCutoff" BETWEEN ${time} AND ${horizon}
+ FROM "OpportunitySave" s WHERE s."opportunityId"=o.id AND NOT o."registrationClosed" AND o."competitionCutoff">${time} AND o."competitionCutoff"<=${horizon}
  AND NOT EXISTS(SELECT FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a."applicantId"=s."accountId")
  AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=s."accountId" AND m.role='INVITEE'))
  ) t WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL

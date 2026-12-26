@@ -50,7 +50,7 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   const path = "/organization-workspace/:organizationId";
   router.get(path+"/competition-buffer",read,respond((r,a)=>opportunities.competitionBuffer(a,r.params.organizationId)));
   router.put(path+"/competition-buffer",write,respond((r,a)=>opportunities.competitionBuffer(a,r.params.organizationId,r.body)));
-  router.get(path+"/competitions/:id",read,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id)));
+  router.get(path+"/competitions/:id",read,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id,undefined,r.query.before)));
   router.post(path+"/competitions/:id",write,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id,r.body)));
   router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId,null,r.query)));
   router.get("/applications/me/:id/hiring",read,respond((r,a)=>opportunities.hiringList(a,null,r.params.id)));

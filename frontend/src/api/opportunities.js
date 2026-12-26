@@ -40,7 +40,7 @@ export const opportunitiesApi = {
   saveSearch: body => request("/job-searches", { method: "POST", body }),
   changeSearch: (search, alerts) => request("/job-searches/" + encodeURIComponent(search.id), { method: "PUT", body: { alerts, expectedVersion: search.version } }),
   competitionBuffer:(id,body)=>request(org(id)+"/competition-buffer",body?{method:"PUT",body}:{}),
-  competition:(id,key,body)=>request(org(id)+"/competitions/"+encodeURIComponent(key),body?{method:"POST",body}:{}),
+  competition:(id,key,body,before)=>request(org(id)+"/competitions/"+encodeURIComponent(key)+(before ? "?before="+encodeURIComponent(before) : ""),body?{method:"POST",body}:{}),
   jobDraft: (id, body) => request(org(id) + "/job-editor-draft", body ? {method:"PUT",body} : {}),
   getScholarshipDraft: (id, signal) => request(org(id) + "/scholarship-editor-draft", { signal }),
   saveScholarshipDraft: (id, draft, signal) => request(org(id) + "/scholarship-editor-draft", { method: "PUT", body: { draft }, signal }),

@@ -663,7 +663,15 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         const primary=await db.organizationMembership.findFirst({where:{organizationId:orgId,accountId:actor.accountId,role:"PRIMARY_ADMIN",enabled:true}});
         const where={organizationId:orgId};
         if(!primary)where.OR=[{type:{not:"CHALLENGE"}},{competitionMembers:{some:{accountId:actor.accountId,role:{in:["MANAGER","COORDINATOR"]}}}}];
-        return page(db,"opportunity",where,q.cursor,managedOpportunitySelect)
+        const result = await page(db,"opportunity",where,q.cursor,{
+          ...managedOpportunitySelect,
+          competitionMembers:{where:{accountId:actor.accountId},select:{role:true}},
+        });
+        result.items = result.items.map(({competitionMembers,...row}) => row.type !== "CHALLENGE" ? row : {
+          ...row, competitionRole: primary ? "ADMIN" : competitionMembers[0]?.role,
+          canApproveCompetition: Boolean(primary && row.approvalBy && row.approvalBy !== actor.accountId && row.authorId !== actor.accountId),
+        });
+        return result;
       });
     },
     async create(actor, organizationId, body) {

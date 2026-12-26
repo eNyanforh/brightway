@@ -53,3 +53,41 @@ test("Invalid sequence, capacity, team and award conflicts are rejected", () => 
   ])
     assert.ok(validateCompetition(c, deadline, prizes));
 });
+
+test("Monrovia midnight, Kathmandu offset and Lord Howe half-hour DST boundaries", () => {
+  assert.equal(
+    instant("2030-01-01T00:00", "Africa/Monrovia"),
+    "2030-01-01T00:00:00.000Z",
+  );
+  assert.equal(
+    instant("2030-01-01T00:00", "Asia/Kathmandu"),
+    "2029-12-31T18:15:00.000Z",
+  );
+  assert.throws(() => instant("2026-04-05T01:45", "Australia/Lord_Howe"));
+  assert.throws(() => instant("2026-10-04T02:15", "Australia/Lord_Howe"));
+});
+
+test("Competition rejects missing categories, duplicate awards and contradictory settings", () => {
+  const reward = { type: "TRAINING", title: "Workshop" };
+  assert.ok(
+    validateCompetition(c, deadline, [{ ...reward, place: "Category" }]),
+  );
+  assert.ok(
+    validateCompetition(c, deadline, [
+      reward,
+      { title: " workshop ", type: "TRAINING" },
+    ]),
+  );
+  assert.equal(
+    validateCompetition(c, deadline, [{ ...reward, rewards: 2 }]),
+    undefined,
+  );
+  assert.ok(validateCompetition({ ...c, mode: "Individual" }, deadline, []));
+  assert.ok(
+    validateCompetition(
+      { ...c, evaluate: "2030-03-01T12:00", evaluated: "2030-03-01T12:00" },
+      deadline,
+      [],
+    ),
+  );
+});

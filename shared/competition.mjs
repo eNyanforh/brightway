@@ -143,8 +143,27 @@ export function validateCompetition(c, deadline, prizes) {
     return "Winners and finalists must fit the entry limit.";
   if (c.format && c.format !== "Online" && !c.venue)
     return "Enter a location for this competition.";
+  if (c.mode === "Individual" && (c.minTeam || c.maxTeam))
+    return "Remove team sizes for individual registration.";
+  if (evaluate !== undefined && evaluate === evaluated)
+    return "Evaluation must end after it begins.";
   const ranks = new Set();
+  const rewards = new Set();
   for (const p of prizes) {
+    if (p.place === "Category" && !p.category?.trim())
+      return "Name the award category.";
+    const signature = JSON.stringify(
+      Object.entries(p)
+        .filter(([, value]) => value !== undefined && value !== "")
+        .map(([key, value]) => [
+          key,
+          typeof value === "string" ? value.trim().toLowerCase() : value,
+        ])
+        .sort(([a], [b]) => a.localeCompare(b)),
+    );
+    if (rewards.has(signature))
+      return "Duplicate prize. Use the recipient count for identical rewards.";
+    rewards.add(signature);
     const rank = ["First", "Second", "Third"].indexOf(p.place) + 1;
     if (rank && (ranks.has(rank) || rank > c.winners || p.rewards > 1))
       return "Check duplicate places, winner count and ranked reward quantities.";
