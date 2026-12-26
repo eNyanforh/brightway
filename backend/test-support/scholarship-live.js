@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -10,6 +11,11 @@ import { createServer } from "vite";
 import { chromium } from "@playwright/test";
 import { createSessionService, tokenHash } from "../src/modules/auth/session.service.js";
 import { createOpportunityRoutes } from "../src/modules/opportunities/opportunity.routes.js";
+
+// Concurrent desktop and mobile processes must not invalidate each other's
+// optimized bundles. Reuse one private cache across visits within this run.
+const cacheDir = mkdtempSync(fileURLToPath(new URL("../../node_modules/.vite-journey-", import.meta.url)));
+process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
 // Reuse the integration suite's isolated identities and document store. No intercepted HTTP responses.
 export async function visit({ db, now, service, user, org, role, application }, work) {
@@ -29,7 +35,7 @@ export async function visit({ db, now, service, user, org, role, application }, 
     app.use((error, req, res, next) => {
       res.status(error.status || 500).json({ success: false, message: error.message });
     });
-    vite = await createServer({ root: fileURLToPath(new URL("../../frontend", import.meta.url)),
+    vite = await createServer({ cacheDir, root: fileURLToPath(new URL("../../frontend", import.meta.url)),
       appType: "custom", server: { middlewareMode: true, hmr: false } });
     const fixture = { account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>

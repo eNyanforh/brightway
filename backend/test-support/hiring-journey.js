@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { processHiring } from "../src/modules/opportunities/hiring.js";
 import { terms, actions } from "../../shared/hiring.mjs";
@@ -53,7 +54,7 @@ export async function journey({
   const apps = [];
   async function workspace(user, app, work) {
     await visit({ db, now, service, org, user, application: app, role: "HIRING" }, async (page) => {
-      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.setViewportSize({ width: Number(process.env.HIRING_WIDTH || 1280), height: 900 });
       await page.getByRole("button", { name: "Interviews and employment offers" }).click();
       const view = page.locator(".bw-hiring").filter({ hasText: "Refresh hiring workspace" }).first();
       await view
@@ -273,11 +274,20 @@ export async function journey({
   await act(a, "SUBMIT", evaluation, panel);
   assert.ok(!JSON.stringify(await service.hiringList(second.actor, org.id)).includes("Private assessment"));
   await act(a, "SUBMIT", { ...evaluation, marks: [80, 80], comments: "Independent evaluation" }, second);
+  // The second candidate scores higher but the hiring decision remains human.
+  await act(b, "SCHEDULE", { ...round, local: "2030-01-18T13:00" });
+  await act(b, "CONFIRM", {}, b.user);
+  advance("2030-01-18T14:00:00Z");
+  await act(b, "COMPLETE");
+  await act(b, "SUBMIT", { ...evaluation, marks: [95, 90] }, panel);
   const comparison = await service.hiringList(manager.actor, org.id, null, {
     job: job.id,
     tab: "Comparison",
   });
-  assert.equal(comparison.items[0].average, 83);
+  assert.deepEqual(comparison.items.map((row) => [row.id, row.average]), [
+    [b.id, 93],
+    [a.id, 83],
+  ]);
   await db.organizationMembership.update({
     where: { id: second.assignment.membershipId },
     data: { enabled: false },
@@ -286,10 +296,11 @@ export async function journey({
   if (browser)
     await workspace(manager, a, async (view) => {
       await view.getByText("Compare assessed candidates").click();
-      await view
-        .getByText(/83\/100/)
-        .first()
-        .waitFor();
+      const ranked = view.locator(".bw-op-application-row");
+      await ranked.filter({ hasText: "93/100" }).waitFor();
+      assert.equal(await ranked.count(), 2);
+      assert.match(await ranked.nth(0).innerText(), /talent1.*93\/100/is);
+      assert.match(await ranked.nth(1).innerText(), /talent0.*83\/100/is);
     });
   await act(c, "RESERVE");
   const fields = {
@@ -355,18 +366,37 @@ export async function journey({
   await issue(c, "PROMOTE");
   await act(c, "ACCEPT", {}, c.user);
   for (const item of [a, c]) await race(item, "HIRE", { start: fields.start }, owner);
+  const report = await service.hiringList(owner.actor, org.id, null, { job: job.id });
   if (visit)
     await workspace(owner, a, async (view, page) => {
+      const vacancy = view.getByRole("combobox", { name: /Vacancy/i });
+      await vacancy.selectOption({ value: job.id });
       await view.getByText(/Recruitment report/).click();
+      await view.locator("dl > div").filter({ has: page.getByText("Applications", { exact: true }) })
+        .getByText(String(apps.length), { exact: true }).waitFor();
+      assert.equal(await vacancy.inputValue(), job.id);
       await view.getByText("Confirmed hires").waitFor();
       const download = page.waitForEvent("download");
       await view.getByText("Export aggregate CSV").click();
-      assert.equal(await (await download).failure(), null);
+      const file = await download;
+      assert.equal(await file.failure(), null);
+      const csv = await readFile(await file.path(), "utf8");
+      const lines = csv.trimEnd().split(/\r?\n/);
+      assert.equal(lines.length, Object.keys(report.summary).length);
+      for (const [label, value] of Object.entries(report.summary)) {
+        assert.ok(lines.includes(JSON.stringify(label) + "," + value), label);
+      }
     });
-  const report = await service.hiringList(owner.actor, org.id, null, { job: job.id });
   assert.equal(report.summary.Applications, apps.length);
   assert.equal(report.summary["Confirmed hires"], 2);
   assert.equal(report.summary.Expired, 1);
+  assert.equal(report.summary.Attended, 2);
+  assert.equal(report.summary["Interview to offer"], "100%");
+  assert.equal(report.summary["Offers issued"], 4);
+  assert.equal(report.summary.Accepted, 2);
+  assert.equal(report.summary.Declined, 1);
+  assert.equal(report.summary["Acceptance rate"], "50%");
+  assert.equal(report.summary["Decline rate"], "25%");
   assert.equal(report.summary["Unallocated places"], 0);
   assert.equal(report.summary["Assessment completion"], "100%");
   assert.equal((await service.hiringList(panel.actor, org.id, null, {})).summary, null);
