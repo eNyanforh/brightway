@@ -15,6 +15,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
   const storage = { check() {}, async put(k, b) { objects.set(k, b); }, async get(k) { return objects.get(k); }, async delete(k) { objects.delete(k); } };
   const service = createOpportunityService({
     prisma: db, storage, imageStorage: storage, now,
+    ...(process.env.COMPETITION_LOCAL_S3 === "1" ? (await import("../test-support/competition-storage.js")).isolatedStorage() : {}),
     processFile: async bytes => ({ bytes, contentType: "application/pdf" }),
     processImage: async bytes => ({ bytes }),
     processBackground: async bytes => ({ bytes }),

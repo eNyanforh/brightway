@@ -210,6 +210,7 @@ export const alertInput = z.strictObject({expectedVersion: version, alerts: z.bo
 export const browseInput = z.strictObject({
   ...jobFilters,
   q: text(80).default(""), type: z.enum(Object.keys(OPPORTUNITY_TYPES)).optional(), cursor: identifier.optional(),
+  hostId: identifier.optional(),
   saved: z.enum(["true"]).optional(),
   following: z.enum(["true"]).optional(),
 }).refine(validPay,payMessage).refine(q => q.type === "JOB" || !Object.keys(jobFilters).some(k => k in q), "Select Jobs to use job filters.");

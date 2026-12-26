@@ -124,6 +124,7 @@ function Detail({ id, applicationRoute }) {
           : <p>{opportunity.prize || "Prizes will be announced by the organizer."}</p>}
         <p>Applications and participation take place on BrightWay. No offline or external submissions.</p>
       </section>}
+      {challenge && open && !applicationRoute && <JobBookmark job={opportunity} label="challenge"/>}
       {opportunity.type === "JOB" && open && !applicationRoute && <JobBookmark job={opportunity}/>}
       <div className="bw-op-detail-layout"><div>
         <section className="bw-op-surface"><h2>About this opportunity</h2><p className="bw-op-description">{app?.opportunitySnapshot?.description || opportunity.description}</p></section>

@@ -8,7 +8,7 @@ async function checkAccessibility(page, locator) {
     const report = await window.axe.run(el, {
       runOnly: {
         type: "tag",
-        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
       },
     });
     return report.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]);
@@ -53,8 +53,15 @@ export async function competitionJourney({
     rounds,
     registerBy: "2030-01-20T01:00",
   };
+  const evidence = {
+    id: crypto.randomUUID(),
+    label: "Project evidence",
+    type: "FILE_UPLOAD",
+    required: true,
+    options: [],
+  };
   const input = {
-    ...listing("CHALLENGE"),
+    ...listing("CHALLENGE", [evidence]),
     title,
     details: { competition },
     prizes: [
@@ -82,6 +89,15 @@ export async function competitionJourney({
   });
   await buffer({ draft: null, expectedVersion: 1 });
   await db.competitionBuffer.deleteMany({ where: key });
+  for (const [bytes, mime, status] of [
+    [Buffer.alloc(0), "image/webp", 413],
+    [Buffer.alloc(5242881), "image/png", 413],
+    [Buffer.from("html"), "text/html", 415],
+  ])
+    await assert.rejects(
+      service.uploadChallengeAsset(a, id, { kind: "COVER" }, bytes, mime),
+      { status },
+    );
   const draft = await service.create(a, id, input);
   assert.equal(draft.details.competition.mode, "Both");
   assert.equal((await service.create(a, id, input)).id, draft.id);
@@ -98,6 +114,14 @@ export async function competitionJourney({
     role: "MANAGER",
   });
   assert.equal((await cmd(outsider)).role, "MANAGER");
+  const toggle = (enabled) =>
+    db.organizationMembership.updateMany({
+      where: { accountId: outsider.id, organizationId: id },
+      data: { enabled },
+    });
+  await toggle(false);
+  await assert.rejects(cmd(outsider), { status: 403 });
+  await toggle(true);
   await cmd(owner, {
     expectedVersion: 2,
     action: "REVOKE",
@@ -117,6 +141,14 @@ export async function competitionJourney({
     draft.id,
   );
   await service.saveOpportunity(applicant.actor, draft.id, { saved: true });
+  // Roll back a sweep to simulate a failed commit, then retry from persisted state.
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      await processCompetitions(tx, now());
+      throw new Error("interrupted sweep");
+    }),
+    /interrupted sweep/,
+  );
   await processCompetitions(db, new Date(competition.registerBy + ":00Z"));
   assert.equal(
     await db.platformNotification.count({
@@ -128,6 +160,15 @@ export async function competitionJourney({
     0,
     "A worker restarting exactly at cutoff must not invite late registrations",
   );
+  const { execFileSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const sweep = fileURLToPath(
+    new URL("./competition-sweep.js", import.meta.url),
+  );
+  for (let restart = 0; restart < 2; restart++)
+    execFileSync(process.execPath, [sweep, now().toISOString()], {
+      timeout: 30000,
+    });
   await Promise.all([
     processCompetitions(db, now()),
     processCompetitions(db, now()),
@@ -145,11 +186,37 @@ export async function competitionJourney({
     service.saveApplication(applicant.actor, draft.id, payload(live)),
     { status: 409 },
   );
+  assert.ok(
+    (
+      await service.browse(applicant.actor, {
+        type: "CHALLENGE",
+        hostId: id,
+        saved: "true",
+      })
+    ).items.some((item) => item.id === draft.id),
+  );
+  assert.ok(
+    !(
+      await service.browse(applicant.actor, {
+        type: "CHALLENGE",
+        hostId: foreign.id,
+      })
+    ).items.some((item) => item.id === draft.id),
+  );
   const saved = await service.saveApplication(
     applicant.actor,
     draft.id,
     payload(live, {}, 0, "SAVE"),
   );
+  await processCompetitions(db, new Date("2030-02-01T10:00Z"));
+  const reminderCount = () =>
+    db.platformNotification.count({
+      where: {
+        recipientId: applicant.id,
+        eventKey: { startsWith: "competition:Submission:" + draft.id },
+      },
+    });
+  assert.equal(await reminderCount(), 1);
   await cmd(owner, { expectedVersion: 4, action: "CLOSE_REGISTRATION" });
   await assert.rejects(
     service.saveApplication(otherOwner.actor, draft.id, {
@@ -164,8 +231,29 @@ export async function competitionJourney({
     action: "EXTEND",
     deadline: "2030-02-01T18:00:00.000Z",
   });
+  await processCompetitions(db, new Date("2030-02-01T10:00Z"));
+  assert.equal(await reminderCount(), 2, "A new deadline has its own reminder");
+  const attach = (version, text) =>
+    service.upload(
+      applicant.actor,
+      saved.id,
+      { questionId: evidence.id, expectedVersion: version },
+      Buffer.from(text),
+      "application/pdf",
+    );
+  const original = await attach(saved.version, "Original evidence");
+  const replaced = await attach(original.version, "Updated evidence");
+  const fileId = replaced.files[0].id;
+  const read = () => service.readFile(reviewer.actor, saved.id, fileId, id);
+  await assert.rejects(read(), { status: 404 });
+  assert.equal(
+    (
+      await service.readFile(applicant.actor, saved.id, fileId)
+    ).bytes.toString(),
+    "Updated evidence",
+  );
   const submitted = await service.saveApplication(applicant.actor, draft.id, {
-    ...payload(live, {}, saved.version),
+    ...payload(live, {}, replaced.version),
     expectedOpportunityVersion: 7,
     competitionConsent: 7,
   });
@@ -182,6 +270,7 @@ export async function competitionJourney({
     (await service.reviewDetail(reviewer.actor, id, submitted.id)).id,
     submitted.id,
   );
+  assert.equal((await read()).bytes.toString(), "Updated evidence");
   await cmd(owner, {
     action: "REVOKE",
     username: reviewer.username,
@@ -190,6 +279,7 @@ export async function competitionJourney({
   await assert.rejects(service.reviewDetail(reviewer.actor, id, submitted.id), {
     status: 404,
   });
+  await assert.rejects(read(), { status: 404 });
   await status(9, "PAUSED");
   const { requestKey, ...edit } = input;
   await service.edit(a, id, draft.id, {
@@ -206,6 +296,29 @@ export async function competitionJourney({
   await assert.rejects(service.decide(a, id, submitted.id, decision), {
     status: 409,
   });
+  const notices = await db.platformNotification.findMany({
+    where: {
+      recipientId: applicant.id,
+      eventKey: { startsWith: "challenge:" + draft.id + ":" },
+    },
+  });
+  for (const prefix of [
+    "Registration closed",
+    "Registration reopened",
+    "Deadline extended",
+    "Challenge paused",
+    "Challenge terms changed",
+    "Challenge published",
+  ]) {
+    assert.ok(
+      notices.some(
+        (n) =>
+          n.title.startsWith(prefix) &&
+          n.href === "/applications/" + submitted.id,
+      ),
+      prefix,
+    );
+  }
   const accepted = await service.consentCompetition(
     applicant.actor,
     submitted.id,
@@ -303,6 +416,17 @@ export async function competitionJourney({
         await editor
           .getByLabel("Challenge Title", { exact: true })
           .fill("Competition recovery");
+        const titleField = editor.getByLabel("Challenge Title", {
+          exact: true,
+        });
+        await editor.getByText(/Challenge draft autosaved/).waitFor();
+        await page.context().setOffline(true);
+        await titleField.fill("Disconnected draft");
+        await editor.getByText(/Autosave failed/).waitFor();
+        assert.equal(await titleField.inputValue(), "Disconnected draft");
+        await page.context().setOffline(false);
+        await titleField.fill("Competition recovery");
+        await editor.getByText(/Challenge draft autosaved/).waitFor();
         await editor.getByText("Format, access and capacity").click();
         await editor
           .getByRole("combobox", { name: "Participation" })
@@ -375,6 +499,12 @@ export async function competitionJourney({
           assert.ok((await res).ok());
         };
         await editor.getByText("Branding and sponsors").click();
+        await upload("Background artwork");
+        await editor
+          .getByRole("button", { name: "Remove Background artwork 1" })
+          .click();
+        await upload("Background artwork");
+        await upload("Title artwork");
         await upload("Sponsor logo");
         await upload("Challenge cover photo");
         await editor
@@ -430,6 +560,40 @@ export async function competitionJourney({
             .inputValue(),
           "Competition recovery",
         );
+        const second = await page.context().newPage();
+        second.setDefaultTimeout(12000);
+        second.on("dialog", (d) => d.accept());
+        await second.goto(page.url());
+        await second
+          .getByRole("button", { name: "+ Create opportunity" })
+          .click();
+        const copy = second.getByRole("dialog");
+        await copy.getByRole("radio", { name: /Challenge/ }).click();
+        await copy.getByRole("button", { name: "Continue" }).click();
+        await copy.getByText("Challenge draft recovered").waitFor();
+        const titleInput = editor.getByLabel("Challenge Title", {
+          exact: true,
+        });
+        const write = page.waitForResponse(
+          (r) =>
+            r.request().method() === "PUT" &&
+            r.url().endsWith("competition-buffer"),
+        );
+        await titleInput.fill("Latest competition");
+        assert.ok((await write).ok());
+        await copy
+          .getByLabel("Challenge Title", { exact: true })
+          .fill("Stale competition");
+        await copy.getByText(/Draft changed elsewhere/).waitFor();
+        assert.equal((await buffer()).payload.title, "Latest competition");
+        assert.equal(
+          await copy
+            .getByLabel("Challenge Title", { exact: true })
+            .inputValue(),
+          "Stale competition",
+        );
+        await second.close();
+        await titleInput.fill("Competition recovery");
         await editor.getByRole("button", { name: "Save draft" }).click();
         const listing = page.getByRole("article", {
           name: "Competition recovery",
@@ -487,6 +651,11 @@ export async function competitionJourney({
         status: "PUBLISHED",
       },
     });
+    assert.ok(
+      published.backgroundAssetId &&
+        published.titleAssetId &&
+        published.coverAssetId,
+    );
     assert.equal(published.prizes.length, 2);
     assert.equal(published.sponsorLogoIds.length, 1);
     assert.equal(published.details.competition.rounds.length, 2);
@@ -523,6 +692,43 @@ export async function competitionJourney({
             .click();
           await page.waitForURL("**/opportunities/" + published.id);
           await page.getByText("Open to all disciplines").waitFor();
+          await page
+            .getByRole("button", { name: "Save challenge", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Remove saved challenge" })
+            .waitFor();
+          await page.goBack();
+          await page
+            .getByRole("button", { name: "Saved opportunities" })
+            .click();
+          const result = page
+            .getByRole("article", { name: /Competition recovery/ })
+            .first();
+          await result
+            .getByText("Competition recovery", { exact: true })
+            .waitFor();
+          await result
+            .getByRole("link", { name: /organization profile/ })
+            .click();
+          await page
+            .getByRole("link", { name: "View open challenges" })
+            .click();
+          await result.waitFor();
+          assert.equal(new URL(page.url()).searchParams.get("hostId"), id);
+          const search = page.getByPlaceholder("Search BrightWay", {
+            exact: true,
+          });
+          await search.fill("Competition recovery");
+          await search.press("Enter");
+          await page
+            .getByRole("navigation", { name: "Search filters" })
+            .getByRole("link", { name: "Opportunities" })
+            .click();
+          await result
+            .getByText("Competition recovery", { exact: true })
+            .click();
+          await page.waitForURL("**/opportunities/" + published.id);
           console.log("REAL SHELL NAVIGATION OK");
         },
       );
@@ -617,7 +823,7 @@ export async function competitionJourney({
       data: { action: "ALTER" },
     }),
   );
-  const secured = await service.create(outsider.actor, id, {
+  const securedInput = {
     ...listing("CHALLENGE"),
     details: {
       competition: {
@@ -629,7 +835,8 @@ export async function competitionJourney({
         access: "Invitation only",
       },
     },
-  });
+  };
+  const secured = await service.create(outsider.actor, id, securedInput);
   const publish = (actor, expectedVersion) =>
     service.setStatus(actor, id, secured.id, {
       expectedVersion,
@@ -650,7 +857,19 @@ export async function competitionJourney({
     );
     assert.equal(item.canApproveCompetition, allowed);
   }
+  await toggle(false);
+  await assert.rejects(publish(a, 2), { status: 409 });
+  await toggle(true);
   const approved = await publish(a, 2);
+  assert.ok(
+    await db.platformNotification.findFirst({
+      where: {
+        recipientId: outsider.id,
+        title: "Challenge publication approved",
+        href: "/organization-workspace/" + id + "/opportunities",
+      },
+    }),
+  );
   await assert.rejects(
     service.saveApplication(
       applicant.actor,
@@ -696,6 +915,132 @@ export async function competitionJourney({
     !(await service.list(outsider.actor, id, {})).items.some(
       (row) => row.id === secured.id,
     ),
+  );
+  async function winner(tasks) {
+    const outcomes = await Promise.allSettled(tasks);
+    assert.equal(outcomes.filter((x) => x.status === "fulfilled").length, 1);
+    assert.equal(
+      outcomes.find((x) => x.status === "rejected").reason.status,
+      409,
+    );
+  }
+  const base = listing("CHALLENGE");
+  const race = await service.create(a, id, {
+    ...base,
+    details: { competition },
+  });
+  const { requestKey: ignore, ...fields } = base;
+  await winner(
+    ["A", "B"].map((letter) =>
+      service.edit(a, id, race.id, {
+        ...fields,
+        details: { competition },
+        expectedVersion: 1,
+        title: "Concurrent challenge " + letter,
+      }),
+    ),
+  );
+  await service.setStatus(a, id, race.id, {
+    status: "PUBLISHED",
+    expectedVersion: 2,
+  });
+  await winner([
+    service.setStatus(a, id, race.id, { status: "CLOSED", expectedVersion: 3 }),
+    service.competition(a, id, race.id, {
+      expectedVersion: 3,
+      action: "EXTEND",
+      deadline: "2030-02-01T18:00:00Z",
+    }),
+  ]);
+  const raceState = await db.opportunity.findUnique({ where: { id: race.id } });
+  if (raceState.status === "PUBLISHED")
+    await service.setStatus(a, id, race.id, {
+      status: "CLOSED",
+      expectedVersion: 4,
+    });
+  const assign = await service.create(a, id, {
+    ...listing("CHALLENGE"),
+    details: { competition },
+  });
+  for (const [index, role] of [
+    "SPONSOR",
+    "APPROVER",
+    "JUDGE",
+    "LEAD_JUDGE",
+    "FULFILLMENT",
+    "COORDINATOR",
+  ].entries()) {
+    await service.competition(a, id, assign.id, {
+      expectedVersion: index + 1,
+      action: "ASSIGN",
+      username: outsider.username,
+      role,
+    });
+    if (role !== "COORDINATOR")
+      await assert.rejects(service.competition(outsider.actor, id, assign.id), {
+        status: 403,
+      });
+  }
+  await assert.rejects(
+    service.setStatus(outsider.actor, id, assign.id, {
+      status: "PUBLISHED",
+      expectedVersion: 7,
+    }),
+    { status: 403 },
+  );
+  await winner(
+    ["REVOKE", "REVOKE"].map((action) =>
+      service.competition(a, id, assign.id, {
+        expectedVersion: 7,
+        action,
+        username: outsider.username,
+      }),
+    ),
+  );
+  console.log(
+    "edit, close vs extend, double revocation and restricted roles passed",
+  );
+
+  await assert.rejects(service.create(outsider.actor, id, securedInput), {
+    status: 403,
+  });
+  const old = await service.uploadChallengeAsset(
+    a,
+    id,
+    { kind: "COVER" },
+    Buffer.from("draft"),
+    "image/png",
+  );
+  await db.opportunityAsset.update({
+    where: { id: old.id },
+    data: { createdAt: new Date(+now() - 172800000) },
+  });
+  const pausedDraft = {
+    ...listing("CHALLENGE"),
+    coverAssetId: old.id,
+    details: { competition },
+  };
+  await assert.rejects(service.create(a, id, pausedDraft), { status: 400 });
+  const current = await buffer();
+  await buffer({ draft: pausedDraft, expectedVersion: current.version });
+  const recovered = await service.create(a, id, pausedDraft);
+  assert.equal(recovered.coverAssetId, old.id);
+  await buffer({ draft: null, expectedVersion: current.version + 1 });
+  const invite = await service.create(a, id, {
+    ...listing("CHALLENGE"),
+    details: { competition },
+    collaboratorIds: [foreign.id],
+  });
+  await service.respondCollaboration(otherOwner.actor, foreign.id, invite.id, {
+    decision: "DECLINED",
+  });
+  assert.ok(
+    await db.platformNotification.findFirst({
+      where: {
+        recipientId: owner.id,
+        title: { startsWith: "Challenge collaboration declined" },
+      },
+    }),
   );
   const timings = [];
   for (let i = 0; i < 10; i++) {

@@ -83,7 +83,8 @@ export async function visit({ db, now, service, user, org, role, application, si
     if(role==="SHELL") app.get("/explore", async (req,res)=>res.send(await vite.transformIndexHtml("/explore", '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/main.jsx"></script>')));
     app.use(vite.middlewares);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-    const page = await browser.newPage({ viewport: { width: role === "PRIMARY_ADMIN" ? 1280 : 390, height: 850 } });
+    const context = await browser.newContext({ viewport: { width: role === "PRIMARY_ADMIN" ? 1280 : 390, height: 850 } });
+    const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));

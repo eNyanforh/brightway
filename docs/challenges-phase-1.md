@@ -207,3 +207,92 @@ Disposable local PostgreSQL, warm sequential service calls, 40 samples per row, 
 | Later phases | Team invitations, member consent and roster locking, private round artifacts, advancement, judging and prize fulfillment remain separate from these Phase 1 release gates. |
 
 Recommendation remains hold for independent review and isolated staging. This audit supplies no deployment or merge approval.
+
+## Final release verification for PR #197
+
+This section supersedes the earlier baseline where coverage changed. The PR records the exact tested hash, Actions links and merge disposition. No additional migrations after 20261226130000_competitions. Follow the Windows procedure above for a pre-merge rehearsal. For a merged checkout replace the three Git branch commands with the following and compare against origin/main instead of origin/challenges-phase1.
+
+```powershell
+git fetch origin main
+git switch main
+git merge --ff-only origin/main
+if ((git rev-parse HEAD) -ne (git rev-parse origin/main)) { throw 'Unexpected local commits' }
+```
+
+### Acceptance register
+
+B denotes React in Chromium with Express, Prisma and PostgreSQL. S denotes a service call with an isolated database. D denotes a database or migration assertion. L denotes local S3 API integration. B uses synthetic clocks and seeded sessions except for the administrator sign-in. The desktop Explore journey uses the full React application. The other journeys use route harnesses. The default CI storage adapter is in memory. The evidence is distributed across multiple contests in backend/test-support/competition-journey.js and backend/test/opportunities.database.test.js.
+
+| Step | Coverage and assertion |
+| --- | --- |
+| 1 | B/D password, TOTP, MFA session |
+| 2 | B create and persist a competition |
+| 3 | B individual and team options, minimum and maximum sizes |
+| 4 | B/D two named rounds |
+| 5 | B education field, participant-facing text. Other eligibility labels tested at component level |
+| 6 | S/D original rules and revised terms, B historical display |
+| 7 | B/D two prizes, S typed cash and training |
+| 8 | B/L logo, background replacement, title image and cover |
+| 9 | B invitation, S acceptance and separate decline, D accepted hosts only |
+| 10 | B manager, S reviewer and reserved roles |
+| 11 | B offline, reconnect, second context and stale tab, S two-day artwork recovery |
+| 12 | B partial visual parity. Cover preview and participant guide checked separately |
+| 13 | S self-approval denied, disabled staff blocked, independent administrator succeeds |
+| 14 | B publish and D published listing |
+| 15 | B Explore, Opportunities, profile link and organization filter |
+| 16 | B header search, Opportunities filter and matching detail URL |
+| 17 | B save and revisit Saved opportunities, S account and host filtering |
+| 18 | S legacy application posts and structured registration |
+| 19 | S invitation required and checked |
+| 20 | S one slot, two concurrent requests, one 409 |
+| 21 | S pause, edit and publish with expected versions |
+| 22 | B older history pages and D version ordering |
+| 23 | S stale consent blocks decision, repeated acceptance is idempotent |
+| 24 | S later cutoff and second reminder key |
+| 25 | B inbox link to revised terms, D event keys and destinations. Partial across all notification variants |
+| 26 | B revoke assignment |
+| 27 | S/L management, private file and original creation replay denied after revocation |
+| 28 | S publication, edit, close versus extension and duplicate revocation races |
+| 29 | B pause and resume |
+| 30 | B early registration closure and reopening, S new entry blocked |
+| 31 | B close submissions |
+| 32 | S cancel separate restricted competition |
+| 33 | B archive |
+| 34 | D original submission and historical terms preserved |
+| 35 | D immutable history rejects updates |
+| 36 | D disposable PostgreSQL dump, restore, migration checksum and probe comparison in desktop CI |
+
+### Changes since 259677a
+
+High priority fixes cover rechecking publication requester authority after membership loss and revalidating manager authority on duplicate creation. Medium priority fixes cover private draft artwork after 24 hours, unnecessary version increments on untouched recovered drafts, missing save and host navigation, missing requester notices and wasted discovery reads. Challenge cards include the scheduled phase, participation mode and invitation requirement. Registration authorization is always determined by the server. Restricted listings remain discoverable. Removing a staff member does not unpublish an organization's existing listing.
+
+The registration worker test rolls back an interrupted transaction, runs new Node processes against the same persisted deadlines and checks repeated parallel execution. No late registration reminder is issued at the exact cutoff. Rescheduling the submission deadline creates a separate reminder. The system does not deliver missed reminders after expiration. Staff assignment, revocation, return, publication, host invitations, decisions and applicant status paths use role-scoped routes. The full hosted read/unread, stale link and provider delivery matrix remains a staging check.
+
+### Object storage boundary
+
+The opt-in test uses COMPETITION_LOCAL_S3=1 with the normal post-media and application storage wrappers, AWS SDK, an explicit loopback endpoint on port 45679 and disposable buckets bw-media and bw-files. Start an isolated S3rver 3.7.1 instance with those buckets and its test credentials in the same network namespace. Keep this disposable tool out of application dependencies. Run the database journey as above. Local tests exercise actual PUT, GET and DELETE operations. Image and PDF preprocessing in the journey uses synthetic bytes. The profile avatar adapter is in memory. Do not use production credentials.
+
+For the independent provider check configure the backend only with an isolated 32-hex R2_ACCOUNT_ID, matching R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY, R2_JURISDICTION matching the test account, distinct private R2_BUCKET for photos, R2_POST_BUCKET for artwork and R2_APPLICATION_BUCKET for evidence. Keep identity and message storage separate. Grant object operations only on the test buckets. Leave COMPETITION_LOCAL_S3 unset and use the staging API with actual files. Check replacement, interrupted uploads, provider denial, revocation and restore before release. Failed writes attempt compensating deletion. Replaced bound artwork stays attached for history. Inventory abandoned unbound media separately and reconcile personal draft references before any deletion. No destructive orphan purge was authorized or run.
+
+### Synthetic performance
+
+Temporary fixture on an AMD EPYC 9V74 virtual host, local PostgreSQL, two organizations, 500 extra published challenges, 1,000 additional submitted applications, 1,000 saves and two rounds. A sweep took 19.44 ms in one run. Each service row is 100 calls with nearest-rank milliseconds. Parallel search uses groups of five. Other rows run sequentially. Query counts are Prisma query events including transaction statements. The second sample shared a host with browser testing. No call failed.
+
+| Operation | p50 | p95 | p99 | Queries per call |
+| --- | ---: | ---: | ---: | ---: |
+| Create | 22.49 | 36.32 | 46.92 | 28 |
+| Publish | 19.23 | 25.76 | 32.00 | 35 |
+| Autosave | 16.94 | 31.07 | 42.93 | 17 |
+| History | 15.03 | 20.55 | 24.40 | 24 |
+| Review page | 22.05 | 29.15 | 36.25 | 23 |
+| Dashboard | 13.67 | 19.26 | 23.77 | 21 |
+| Keyword before | 24.95 | 37.30 | 56.51 | 89 |
+| Keyword after | 13.41 | 29.16 | 36.79 | 9 |
+| Parallel before | 74.19 | 95.32 | 96.64 | 89 |
+| Parallel after | 24.01 | 37.96 | 54.12 | 9 |
+
+A single window query now applies consent, identity and both block directions before counting and taking three previews. History EXPLAIN ANALYZE used CompetitionEvent_pkey for the bounded read. Measurements cover service calls, including database time. Separate lock duration, browser rendering percentiles, sustained concurrent intake, large positive participant preview datasets and real mobile networks still require staging.
+
+### Release boundary
+
+Browser widths exercised across local and CI runs are 320, 360, 390, 430, 768, 1024, 1280 and 1440 CSS pixels. Scoped axe checks include WCAG 2.2 AA tags. The keyboard focus assertion and overflow checks are limited to exercised surfaces. These tests do not certify full WCAG compliance. Physical devices, assistive technology, long-content visual review, session expiry during offline work, provider validation and sustained load remain release checks. No production database, deployment, payment, recurring automation or Phase 2 work is included.

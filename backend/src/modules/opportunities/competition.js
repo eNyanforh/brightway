@@ -87,12 +87,41 @@ export async function requireManager(db, actor, row, action) {
     )
   )
     throw denied();
-  if (row.approvalBy && !["PUBLISHED", "RETURN", "REVOKE"].includes(action))
+  if (
+    row.approvalBy &&
+    !["PUBLISHED", "RETURN", "REVOKE", "REPLAY"].includes(action)
+  )
     throw fail(
       409,
       "Return the pending request before changing the challenge.",
     );
   if (action === "PUBLISHED" && row.details?.competition?.approval) {
+    if (row.approvalBy) {
+      const requester = await db.organizationMembership.findFirst({
+        where: {
+          organizationId: row.organizationId,
+          accountId: row.approvalBy,
+          enabled: true,
+          account: { status: "ACTIVE", emailVerifiedAt: { not: null } },
+        },
+      });
+      if (
+        !requester ||
+        (requester.role !== "PRIMARY_ADMIN" &&
+          (!requester.permissions.includes(manage) ||
+            !(await db.competitionMember.findFirst({
+              where: {
+                opportunityId: row.id,
+                accountId: row.approvalBy,
+                role: "MANAGER",
+              },
+            }))))
+      )
+        throw fail(
+          409,
+          "The requester no longer has publication access. Return the request for revision.",
+        );
+    }
     if (
       !row.approvalBy ||
       role !== "ADMIN" ||
@@ -147,6 +176,20 @@ export async function record(db, actor, id, action, now, extra = {}) {
     },
   });
   const key = id + ":" + row.version;
+  if (
+    ["PUBLISHED", "RETURN"].includes(action) &&
+    extra.requester &&
+    extra.requester !== actor.accountId
+  )
+    await notify(
+      db,
+      extra.requester,
+      key,
+      action === "RETURN"
+        ? "Challenge returned for revision"
+        : "Challenge publication approved",
+      orgPath(row.organizationId),
+    );
   if (["REQUEST", "PUBLISHED", "RETURN"].includes(action))
     await hosts(
       db,
@@ -448,6 +491,7 @@ export function competitions({
         await record(db, actor, id, action, now, {
           username,
           assignedRole: next,
+          requester: action === "RETURN" ? row.approvalBy : undefined,
         });
         await audit(db, actor, org, "CHALLENGE_" + action, id, {
           version: expectedVersion + 1,

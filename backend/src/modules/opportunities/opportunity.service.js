@@ -141,52 +141,40 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   async function challengeParticipantSummaries(db, viewer, opportunities) {
     const challengeIds = [...new Set(opportunities.filter(row => row.type === "CHALLENGE").map(row => row.id))];
     if (!challengeIds.length) return new Map();
-    const blocked = [{ leftBlocked: true }, { rightBlocked: true }];
-    const eligibleApplicant = {
-      status: "ACTIVE",
-      manualIdentityRequest: { state: "APPROVED" },
-      networkLeft: { none: { rightAccountId: viewer.accountId, OR: blocked } },
-      networkRight: { none: { leftAccountId: viewer.accountId, OR: blocked } },
-    };
-    const where = {
-      opportunityId: { in: challengeIds },
-      publicParticipant: true,
-      submittedAt: { not: null },
-      status: { in: ["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "SELECTED"] },
-      applicant: eligibleApplicant,
-    };
-    const [counts, ...previews] = await Promise.all([
-      db.opportunityApplication.groupBy({
-        by: ["opportunityId"], where, _count: { _all: true },
-      }),
-      ...challengeIds.map(opportunityId => db.opportunityApplication.findMany({
-        where: { ...where, opportunityId },
-        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-        take: 3,
-        select: {
-          applicant: { select: {
-            username: true,
-            person: { select: {
-              firstName: true, middleName: true, lastName: true,
-              profile: { select: { photoId: true } },
-            } },
-          } },
-        },
-      })),
-    ]);
-    const totals = new Map(counts.map(row => [row.opportunityId, row._count._all]));
-    return new Map(challengeIds.map((opportunityId, index) => [
-      opportunityId,
-      {
-        count: totals.get(opportunityId) ?? 0,
-        members: previews[index].map(({ applicant }) => ({
-          username: applicant.username,
-          name: [applicant.person.firstName, applicant.person.middleName, applicant.person.lastName].filter(Boolean).join(" "),
-          photoId: applicant.person.profile?.photoId ?? null,
-          verified: true,
-        })),
-      },
-    ]));
+    // Apply consent and both directions of blocking before counting or ranking.
+    // One snapshot prevents a count and its preview from seeing different grants.
+    const previews = await db.$queryRaw`
+      WITH eligible AS (
+        SELECT a."opportunityId", u.username, u."personId",
+          count(*) OVER (PARTITION BY a."opportunityId")::int AS total,
+          row_number() OVER (PARTITION BY a."opportunityId" ORDER BY a."submittedAt" DESC, a.id DESC) AS pos
+        FROM "OpportunityApplication" a
+        JOIN "Account" u ON u.id = a."applicantId" AND u.status = 'ACTIVE'
+        JOIN "ManualIdentityRequest" m ON m."accountId" = u.id AND m.state = 'APPROVED'
+        WHERE a."opportunityId" IN (${Prisma.join(challengeIds)})
+          AND a."publicParticipant" AND a."submittedAt" IS NOT NULL
+          AND a.status IN ('SUBMITTED','UNDER_REVIEW','SHORTLISTED','SELECTED')
+          AND NOT EXISTS (
+            SELECT 1 FROM "NetworkPair" n WHERE (n."leftBlocked" OR n."rightBlocked")
+            AND ((n."leftAccountId" = u.id AND n."rightAccountId" = ${viewer.accountId})
+              OR (n."rightAccountId" = u.id AND n."leftAccountId" = ${viewer.accountId})))
+      )
+      SELECT e."opportunityId", e.username, e.total, p."firstName", p."middleName", p."lastName", f."photoId"
+      FROM eligible e JOIN "Person" p ON p.id = e."personId"
+      LEFT JOIN "Profile" f ON f."personId" = p.id
+      WHERE e.pos <= 3 ORDER BY e."opportunityId", e.pos`;
+    const summaries = new Map(challengeIds.map(id => [id, { count: 0, members: [] }]));
+    for (const row of previews) {
+      const summary = summaries.get(row.opportunityId);
+      summary.count = row.total;
+      summary.members.push({
+        username: row.username,
+        name: [row.firstName,row.middleName,row.lastName].filter(Boolean).join(" "),
+        photoId: row.photoId,
+        verified: true,
+      });
+    }
+    return summaries;
   }
 
   // All Challenges accept applications natively on BrightWay. The stored
@@ -222,10 +210,18 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     if (!requests.length) return;
     const ids = requests.map(row => row.assetId);
     if (new Set(ids).size !== ids.length) throw fail(400, "An opportunity image cannot fill multiple roles.");
+    // A recovered personal draft can outlive the one-day attachment window.
+    const recovered = data.type === "CHALLENGE" && await db.competitionBuffer.findUnique({
+      where:{ organizationId_authorId:{organizationId:orgId,authorId:actor.accountId} },
+      select:{payload:true},
+    });
+    const buffer = recovered?.payload;
+    const retained = [buffer?.coverAssetId,buffer?.backgroundAssetId,buffer?.titleAssetId,
+      ...(Array.isArray(buffer?.sponsorLogoIds) ? buffer.sponsorLogoIds : [])].filter(v => ids.includes(v));
     const rows = await db.opportunityAsset.findMany({
       where: { id: { in: ids }, organizationId: orgId,
         OR: [{ opportunityId: oppId }, { opportunityId: null, uploaderId: actor.accountId,
-          createdAt: { gte: new Date(+now() - 86400000) } }] },
+          OR: [{createdAt: { gte: new Date(+now() - 86400000) }}, {id:{in:retained}}] }] },
       select: { id: true, kind: true, opportunityId: true },
     });
     if (rows.length !== ids.length || rows.some(row =>
@@ -528,8 +524,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         ? await processBackground(bytes, contentType)
         : await processImage(bytes, contentType);
       const key = `challenges/${orgId}/${randomUUID()}`;
-      await imageStorage.put(key, image.bytes, "image/webp");
       try {
+        await imageStorage.put(key, image.bytes, "image/webp");
         return await organizationWork(actor, orgId, MANAGE, async db => {
           return db.opportunityAsset.create({
             data: { organizationId: orgId, uploaderId: actor.accountId,
@@ -557,7 +553,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       // Rank exact titles first, then prefixes, then other text matches. Every
       // cursor is looked up inside this same authorized query and filter scope.
       const filters = Object.fromEntries(Object.entries(q).filter(([key,value]) =>
-        value !== "" && !["type","cursor","following","saved","sort"].includes(key)));
+        value !== "" && !["type","cursor","following","saved","sort","hostId"].includes(key)));
       const filteredJobs = q.type === "JOB" && Object.keys(filters).length > 0;
       const term = q.q.replace(/[\\%_]/g, "\\$&"), pattern = `%${term}%`, prefix = `${term}%`;
       const rows = await prisma.$queryRaw(Prisma.sql`
@@ -573,7 +569,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           WHERE o."status" = 'PUBLISHED' AND o."deadline" > ${now()}
             AND org."status" = 'ACTIVE' AND r."status" = 'APPROVED' AND org."profileReadyAt" IS NOT NULL
             AND org."profilePhotoId" IS NOT NULL AND org."username" IS NOT NULL AND org."profileSetupStep" = 5
-            ${q.type ? Prisma.sql`AND o."type"::text = ${q.type}` : Prisma.empty}
+            ${q.hostId ? Prisma.sql`AND o."organizationId" = ${q.hostId}` : Prisma.empty}
+          ${q.type ? Prisma.sql`AND o."type"::text = ${q.type}` : Prisma.empty}
             ${filteredJobs ? Prisma.sql`AND filter_result.matched`
               : q.q ? Prisma.sql`AND (o."title" ILIKE ${pattern} OR o."description" ILIKE ${pattern} OR o."location" ILIKE ${pattern} OR org."name" ILIKE ${pattern})` : Prisma.empty}
             ${q.following ? Prisma.sql`AND EXISTS (SELECT 1 FROM "NetworkFollow" f WHERE f."followerId" = ${actor.accountId} AND f."targetOrganizationId" = org."id" AND f."active" = true)` : Prisma.empty}
@@ -680,7 +677,12 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
       return organizationWork(actor, organizationId, MANAGE, async (db, orgId) => {
         const prior = await db.opportunity.findUnique({ where: { organizationId_authorId_requestKey: { organizationId: orgId, authorId: actor.accountId, requestKey } } });
-        if (prior) { if (prior.inputHash !== hash) throw conflict(); return opportunity(db, prior.id, orgId); }
+        if (prior) {
+          if (prior.inputHash !== hash) throw conflict();
+          const existing = await opportunity(db, prior.id, orgId);
+          if (existing.type === "CHALLENGE") await requireManager(db, actor, existing, "REPLAY");
+          return existing;
+        }
         if (Date.parse(data.deadline) <= +now()) throw fail(400, "Choose a future application deadline.");
         const { collaboratorIds, ...persisted } = data;
         persisted.jobDetails = data.jobDetails ?? Prisma.DbNull;
@@ -766,7 +768,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
               WHERE s.alerts AND s."accountId"=a.id AND matched_job.matched)
             ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
         }
-        if(row.type==="CHALLENGE")await record(db,actor,row.id,data.status,now);
+        if(row.type==="CHALLENGE")await record(db,actor,row.id,data.status,now,{requester:row.approvalBy});
         await audit(db, actor, orgId, "OPPORTUNITY_" + data.status, row.id);
         return opportunity(db, row.id, orgId);
       });
@@ -1114,9 +1116,9 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       });
       storage.check();
       const processed = await processFile(bytes, contentType), key = `applications/${randomUUID()}`;
-      await storage.put(key, processed.bytes, processed.contentType);
       let replaced;
       try {
+        await storage.put(key, processed.bytes, processed.contentType);
         const result = await ownerWork(actor, async db => {
           const app = await lockApplicationOpportunity(db, actor, appId);
           const opp = await openOpportunity(db, app.opportunityId);
