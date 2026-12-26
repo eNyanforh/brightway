@@ -36,7 +36,7 @@ export async function visit({ db, now, service, user, org, role, application }, 
       res.status(error.status || 500).json({ success: false, message: error.message });
     });
     vite = await createServer({ cacheDir, root: fileURLToPath(new URL("../../frontend", import.meta.url)),
-      appType: "custom", server: { middlewareMode: true, hmr: false } });
+      appType: "custom", server: { middlewareMode: true, hmr: false, ws: { server } } });
     const fixture = { account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>
       <meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>
