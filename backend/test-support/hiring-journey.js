@@ -431,6 +431,18 @@ export async function journey({
       }
     });
   assert.equal(report.summary.Applications, apps.length);
+  assert.equal(report.summary["Screening completed"], apps.length);
+  assert.equal(report.summary["Shortlist rate"], browser ? "80%" : "100%");
+  assert.equal(report.summary["Average days to shortlist"], 0);
+  const submitted = await db.opportunityApplication.findUniqueOrThrow({
+    where: { id: a.id }, select: { submittedAt: true },
+  });
+  const day = (offset) => new Date(+submitted.submittedAt + offset * 86400000).toISOString().slice(0, 10);
+  const read = (dates) => service.hiringList(owner.actor, org.id, null, { job: job.id, ...dates });
+  assert.deepEqual((await read({ start: day(0), end: day(0) })).summary, report.summary);
+  for (const dates of [{ end: day(-1) }, { start: day(1) }])
+    assert.equal((await read(dates)).summary.Applications, 0);
+  await assert.rejects(read({ start: day(1), end: day(-1) }), { status: 400 });
   assert.equal(report.summary["Confirmed hires"], 2);
   assert.equal(report.summary.Expired, 1);
   assert.equal(report.summary.Attended, 2);

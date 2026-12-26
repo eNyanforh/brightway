@@ -18,7 +18,7 @@ export const vacancyScope = member => ({
   ...(!admin(member) ? { jobTeam: assigned(member) } : {}),
 });
 
-export function recruitment({ organizationWork, reviewerMembership, eligibleReviewer, review, lockOpportunity,
+export function recruitment({ now, organizationWork, reviewerMembership, eligibleReviewer, review, lockOpportunity,
   audit, reviewedApplication, reviewProjection, page }) {
   const access = (actor, org, fn) => organizationWork(actor, org, review, async (db, orgId) =>
     fn(db, orgId, await reviewerMembership(db, actor, orgId)));
@@ -141,8 +141,9 @@ export function recruitment({ organizationWork, reviewerMembership, eligibleRevi
             if (used >= capacity(job)) throw fail(409, "All vacancy places are allocated.");
           }
           Object.assign(update, { jobStage: data.stage, status: jobStatus[data.stage], feedback: data.message });
-          await db.opportunityApplicationEvent.create({ data: { applicationId: id, actorId: actor.accountId, fromStatus: app.status,
-            toStatus: update.status, jobStage: data.stage, feedback: data.message, dismissedAt: new Date() } });
+          const decidedAt = now();
+          await db.opportunityApplicationEvent.create({ data: { createdAt: decidedAt, applicationId: id, actorId: actor.accountId, fromStatus: app.status,
+            toStatus: update.status, jobStage: data.stage, feedback: data.message, dismissedAt: decidedAt } });
           await audit(db, actor, orgId, "JOB_STAGE_CHANGED", id, { from: app.jobStage, to: data.stage, version: app.version + 1 });
           if (["SCREENING", "SHORTLISTED", "ON_HOLD"].includes(data.stage))
             await attention(db, actor, orgId, { ...app, version: app.version + 1 }, "Review needed · " + jobLabels[data.stage] + ".");

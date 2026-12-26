@@ -94,7 +94,8 @@ async function metrics(db, ids, from, until) {
     stages AS (SELECT stage,count(*) n FROM cohort GROUP BY stage),
     screening AS (
       SELECT a.id,a.submitted,min(e."createdAt") FILTER(WHERE e."jobStage"='SHORTLISTED') shortlisted,
-       bool_or(e."jobStage"='SCREENING') screened
+       bool_or(e."jobStage"='SCREENING') screened,
+       bool_or(e."jobStage"='REJECTED') rejected
       FROM cohort a JOIN "OpportunityApplicationEvent" e ON a.id=e."applicationId" GROUP BY a.id,a.submitted
     ), rounds AS (
       SELECT a.id,r FROM cohort a JOIN "JobCase" c ON a.id=c."applicationId",
@@ -107,7 +108,7 @@ async function metrics(db, ids, from, until) {
       (SELECT sum(coalesce(o."jobCapacity",(o.details->>'vacancies')::int))::int FROM represented JOIN "Opportunity" o ON job=o.id) capacity,
       (SELECT count(*)::int FROM all_rows JOIN represented USING(job) WHERE stage::text=ANY(${allocatedStages}::text[])) used,
       (SELECT count(*)::int FROM all_rows JOIN represented USING(job) WHERE stage='HIRED') filled,
-      (SELECT count(*)::int FROM screening WHERE screened AND shortlisted IS NOT NULL) screened,
+      (SELECT count(*)::int FROM screening WHERE screened AND (shortlisted IS NOT NULL OR rejected)) screened,
       (SELECT count(shortlisted)::int FROM screening) shortlisted,
       (SELECT round(avg(extract(epoch FROM shortlisted-submitted))/86400,2)::float FROM screening WHERE shortlisted>=submitted) shortlist_days,
       (SELECT count(*)::int FROM rounds) appointments,

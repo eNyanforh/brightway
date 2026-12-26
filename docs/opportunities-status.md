@@ -6,9 +6,9 @@ Scholarship selection and awards through #191 (372897d), Jobs pipeline #192 (dc8
 
 ## Current correction and continuation
 
-Branch jobs-verification-recovery fixes a lost response generating a new command key on retry. Local Chromium passed at 390 and 1280 pixels in parallel against isolated PostgreSQL, including the administrator login, invitation link and acceptance retry. The service journey covers concurrent sweeps, reassignment and closing intake with active cases. No schema changes. See the branch PR for the exact tested head and restore result.
+Branch jobs-verification-recovery fixes a lost response generating a new command key on retry. Local Chromium passed at 390 and 1280 pixels in parallel against isolated PostgreSQL, including the administrator login, invitation link and acceptance retry. The service journey covers concurrent sweeps, reassignment and closing intake with active cases. An isolated outage drill on be846bd stopped PostgreSQL before expiry, confirmed connection failure, restarted the database and ran two fresh worker processes. Exactly one expiry record persisted. No schema changes. See the branch PR for the exact tested head and restore result.
 
-On resume, check main push results and the open PR for this branch before writing. Resolve any failed check first. Once green and merged, continue with real attachment upload and private retrieval using isolated provider credentials. If unavailable, extend browser role coverage and verify report date boundaries. Preserve existing verified results, record changed evidence here and keep Challenges read-only. Never use live accounts or production storage.
+On resume, check main push results and the open PR for this branch before writing. Resolve any failed check first. Once green and merged, continue with real attachment upload and private retrieval using isolated provider credentials. If unavailable, extend browser role coverage and independently reconcile remaining report formulas. Preserve existing verified results, record changed evidence here and keep Challenges read-only. Never use live accounts or production storage.
 
 ## Jobs acceptance matrix
 
@@ -59,7 +59,7 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 41. Close completed recruitment. | Browser | Administrator closed the vacancy. PostgreSQL showed CLOSED. |
 | 42. Verify notifications. | Partial | Interview invitation mark-read and deep link tested in the browser harness. Worker and recipient checks use PostgreSQL. |
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |
-| 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. Date boundaries and every formula still need independent reconciliation. |
+| 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. Other formulas need independent reconciliation. |
 | 45. Verify applicant-facing history. | Browser | Applicant saw hire confirmation. Private assessment absent. |
 | 46. Verify organization isolation and revoked access. | Service | Organization isolation, revoked membership, panel removal and immediate calendar denial. Full browser role matrix outstanding. |
 
