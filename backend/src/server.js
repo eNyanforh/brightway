@@ -1,3 +1,4 @@
+import { processHiring } from "./modules/opportunities/hiring.js";
 
 import app from "./app.js";
 import { env } from "./config/env.js";
@@ -18,6 +19,7 @@ const server = app.listen(env.PORT, () => {
  * Close the HTTP server and disconnect Prisma.
  */
 async function shutdown(signal) {
+  clearInterval(hiringTimer);
   console.log(`${signal} received. Shutting down...`);
 
   server.close(async (error) => {
@@ -37,3 +39,15 @@ async function shutdown(signal) {
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+let running=false;
+async function reminders(){
+  if(running)return;
+  running=true;
+  try{await processHiring(prisma);}
+  catch{console.error("Recruitment reminder sweep failed. Retrying next minute.");}
+  finally{running=false;}
+}
+const hiringTimer=setInterval(reminders,60000);
+hiringTimer.unref();
+void reminders();

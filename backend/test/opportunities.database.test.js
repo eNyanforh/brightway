@@ -652,6 +652,13 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         assert.equal(await title.inputValue(),"Field epidemiologist");
         assert.equal(await page.getByLabel("Specialization").inputValue(),"Community health");
       });
+      await visitJob({db,now,service,org,user:applicant,role:"JOB_DETAIL",application:vacancy},async page=>{
+        await page.getByRole("button",{name:"Save job",exact:true}).click();
+        await page.getByRole("button",{name:"Remove saved job"}).waitFor();
+        await page.reload();
+        await page.getByRole("button",{name:"Remove saved job"}).click();
+        await page.getByRole("button",{name:"Save job",exact:true}).waitFor();
+      });
       await visitJob({db,now,service,org,user:applicant,role:"DISCOVER",application:savedJob}, async page => {
         await page.getByRole("button",{name:"Job Vacancies",exact:true}).click();
         await page.getByText("Job filters and sorting").click();
@@ -660,6 +667,11 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         await page.getByRole("button",{name:"Apply filters"}).click();
         await page.getByText(vacancy.title,{exact:true}).first().waitFor();
         await page.getByText("Saved searches and job alerts").click();
+        await page.getByLabel("Search name").fill("Bong jobs");
+        await page.getByLabel("In-app alerts").check();
+        await page.getByRole("button",{name:"Save search",exact:true}).click();
+        await page.getByLabel("Alerts for Bong jobs").waitFor();
+        assert.ok(await page.getByLabel("Alerts for Bong jobs").isChecked());
         await page.getByLabel("Alerts for Research").click();
         await page.getByText("Saved searches updated.").waitFor();
         assert.equal(await page.getByLabel("Alerts for Research").isChecked(),false);
@@ -784,6 +796,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       await assert.rejects(service.withdraw(users[1-winner].actor,submitted.id,{expectedVersion:rejected.version}),{status:409});
       assert.equal((await service.application(users[1-winner].actor,submitted.id)).jobStage,"REJECTED");
     }
+    await (await import("../test-support/hiring-journey.js")).journey({db,person,listing,owner,org,service,payload,move,now,advance:iso=>{timestamp=new Date(iso);},visit:visitJob});
     timestamp = new Date("2030-02-01T12:00:00Z");
     assert.equal((await service.browse(applicant.actor, {})).items.filter(o => o.organizationId === org.id).length, 0);
     await assert.rejects(service.saveApplication(otherOwner.actor, otherListings[2].id, payload(otherListings[2])), { status: 409 });

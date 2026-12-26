@@ -3,6 +3,8 @@ export const jobRoles = {
   INTERVIEWER: "Interviewer", OFFER_APPROVER: "Offer approver",
 };
 export const jobLabels = {
+  INTERVIEW_SCHEDULED:"Interview scheduled", INTERVIEW_COMPLETED:"Interview completed", OFFER_PENDING_APPROVAL:"Offer awaiting approval",
+  OFFER_ISSUED:"Offer issued", OFFER_ACCEPTED:"Offer accepted", OFFER_DECLINED:"Offer declined", HIRED:"Hired",
   RECEIVED: "Application received", UNDER_REVIEW: "Under review", SCREENING: "Screening",
   SHORTLISTED: "Shortlisted", FINAL_SELECTION: "Final selection", ON_HOLD: "On hold",
   REJECTED: "Rejected", WITHDRAWN: "Withdrawn",
@@ -12,6 +14,8 @@ export const managers = ["PRIMARY_ADMIN", "HIRING_MANAGER"];
 export const noteRoles = [...managers, "RECRUITER"];
 export const allocatedStages = ["FINAL_SELECTION", "OFFER_PENDING_APPROVAL", "OFFER_ISSUED", "OFFER_ACCEPTED", "HIRED"];
 export const jobStatus = {
+  INTERVIEW_SCHEDULED:"SHORTLISTED", INTERVIEW_COMPLETED:"SHORTLISTED", OFFER_PENDING_APPROVAL:"SELECTED",
+  OFFER_ISSUED:"SELECTED", OFFER_ACCEPTED:"SELECTED", OFFER_DECLINED:"NOT_SELECTED", HIRED:"SELECTED",
   RECEIVED: "SUBMITTED", UNDER_REVIEW: "UNDER_REVIEW", SCREENING: "UNDER_REVIEW",
   SHORTLISTED: "SHORTLISTED", ON_HOLD: "UNDER_REVIEW", FINAL_SELECTION: "SELECTED",
   REJECTED: "NOT_SELECTED", WITHDRAWN: "WITHDRAWN",

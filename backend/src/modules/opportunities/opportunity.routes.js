@@ -47,6 +47,23 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
     respond((r, a) => opportunities.upload(a, r.params.applicationId, r.query, r.body, r.get("Content-Type"))));
   router.get("/applications/me/:applicationId/files/:fileId", read, download(false));
   const path = "/organization-workspace/:organizationId";
+  router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId,null,r.query)));
+  router.get("/applications/me/:id/hiring",read,respond((r,a)=>opportunities.hiringList(a,null,r.params.id)));
+  for(const prefix of [path,""]){
+    router.post(prefix+"/applications/me/:id/hiring",write,respond((r,a)=>opportunities.hiringAction(a,r.params.organizationId,r.params.id,r.body)));
+    router.get(prefix+"/applications/me/:id/calendar/:round",read,async(req,res,next)=>{
+      try{
+        const data=await opportunities.hiringCalendar(actor(req),req.params.organizationId,req.params.id,req.params.round);
+        res.set({"Content-Type":"text/calendar; charset=utf-8","Content-Disposition":"attachment; filename=interview.ics"}).send(data);
+      }catch(e){next(e.status?e:fail(503,"Calendar unavailable."));}
+    });
+    router.get(prefix+"/applications/me/:id/hiring/:doc",read,async(req,res,next)=>{
+      try{
+        const pdf=await opportunities.hiringFile(actor(req),req.params.organizationId,req.params.id,req.params.doc);
+        res.set({"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=employment-offer.pdf","X-Content-Type-Options":"nosniff"}).send(pdf);
+      }catch(e){next(e.status?e:fail(503,"Offer unavailable."));}
+    });
+  }
   router.get(path + "/opportunities", read, respond((r, a) => opportunities.list(a, r.params.organizationId, r.query)));
   router.get("/job-application-profile", read, respond((r,a) => opportunities.applicationProfile(a)));
   router.get("/job-searches", read, respond((r,a) => opportunities.listSearches(a)));

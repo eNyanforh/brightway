@@ -46,7 +46,7 @@ export async function visit({ db, now, service, user, org, role, application }, 
     await page.clock.setFixedTime(now());
     await page.goto(clientUrl);
     try {
-      if (role && !["PUBLISH","DISCOVER"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
+      if (role && !["PUBLISH","DISCOVER","HIRING","JOB_DETAIL"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();
       await work(page);
       assert.deepEqual(errors, []);
