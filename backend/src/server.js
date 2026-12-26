@@ -1,3 +1,4 @@
+import {processCompetitions} from "./modules/opportunities/competition.js";
 import { processHiring } from "./modules/opportunities/hiring.js";
 
 import app from "./app.js";
@@ -46,6 +47,8 @@ async function reminders(){
   running=true;
   try{await processHiring(prisma);}
   catch{console.error("Recruitment reminder sweep failed. Retrying next minute.");}
+  try{await processCompetitions(prisma);}
+  catch{console.error("Competition reminder sweep failed. Retrying next minute.");}
   finally{running=false;}
 }
 const hiringTimer=setInterval(reminders,60000);

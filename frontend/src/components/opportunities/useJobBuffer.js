@@ -10,45 +10,55 @@ export default function useJobBuffer(id, draft, setDraft, persisted) {
   const [state,setState] = useState("Loading job draft…");
   const [ready,setReady] = useState(false);
   const version = useRef(null), queue = useRef(Promise.resolve());
-  const latest = useRef(draft);
+  const latest = useRef(draft), confirmed = useRef(null);
   useEffect(() => { latest.current = draft; },[draft]);
-  const enabled = id && draft.type === "JOB";
+  const challenge=draft.type==="CHALLENGE";
+  const save=challenge?api.competitionBuffer:api.jobDraft;
+  const enabled=id && (challenge||draft.type==="JOB");
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     const start = latest.current;
     version.current = null;
+    queueMicrotask(()=>{if(active)setReady(false)});
     queue.current = queue.current.then(async () => {
       if (!active) return;
       try {
-        const data = await api.jobDraft(id);
+        const data = await save(id);
         if (!active) return;
         if (data.payload) {
           const local = latest.current;
-          const edited = start !== local || local.title || local.description || local.location || local.questions.length || local.jobDetails || Object.keys(local.details).some(k=>!["eligibilityVersion","cvStatus","requireCv","vacancies"].includes(k));
+          const edited = start !== local || local.title || local.description || (!challenge&&local.location) || local.questions.length || local.jobDetails || !challenge&&Object.keys(local.details).some(k=>!["eligibilityVersion","cvStatus","requireCv","vacancies"].includes(k));
           if (edited && canonical(local) !== canonical(data.payload)) {
-            if (!window.confirm("A different job draft exists on BrightWay. Restore it and replace your local changes? Cancel keeps your local work with autosave paused.")) {
+            if (!window.confirm("A different draft exists on BrightWay. Restore it and replace your local changes? Cancel keeps your local work with autosave paused.")) {
               setState("Local changes retained · server autosave paused");
               return;
             }
           }
           setDraft(current => current === local ? { ...current, ...data.payload } : current);
         }
+        confirmed.current = data.payload ? canonical(data.payload) : null;
         version.current = data.version;
         setState(data.payload ? "Job draft recovered" : "Job draft autosave enabled");
         setReady(true);
       } catch { if (active) setState("Server draft unavailable · keep this tab open"); }
     });
     return () => { active = false; };
-  },[enabled,id,setDraft]);
+  },[enabled,id,setDraft,save,challenge]);
   useEffect(() => {
     if (!enabled || !ready) return;
     const timer = setTimeout(() => {
       queue.current = queue.current.then(async () => {
         if (persisted.current || version.current == null) return;
+        // A recovered tab must not acquire a new version until it actually edits.
+        if (challenge && confirmed.current === canonical(draft)) {
+          setState("Challenge draft autosaved to BrightWay");
+          return;
+        }
         setState("Saving job draft…");
         try {
-          const data = await api.jobDraft(id,{draft,expectedVersion:version.current});
+          const data = await save(id,{draft,expectedVersion:version.current});
+          confirmed.current = canonical(draft);
           version.current = data.version;
           setState("Job draft autosaved to BrightWay");
         } catch (e) {
@@ -58,10 +68,10 @@ export default function useJobBuffer(id, draft, setDraft, persisted) {
       });
     },800);
     return () => clearTimeout(timer);
-  },[enabled,id,ready,draft,persisted]);
+  },[enabled,id,ready,draft,persisted,save,challenge]);
   async function clear() {
     await queue.current;
-    if (enabled && version.current != null) await api.jobDraft(id,{draft:null,expectedVersion:version.current});
+    if (enabled && version.current != null) await save(id,{draft:null,expectedVersion:version.current});
   }
-  return {state,clear};
+  return {state:challenge?state.replace("Job","Challenge").replace("job","challenge"):state,clear};
 }

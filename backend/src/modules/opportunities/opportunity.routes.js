@@ -40,6 +40,7 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.put("/opportunities/:id/application", write, respond((r, a) => opportunities.saveApplication(a, r.params.id, r.body)));
   router.get("/applications/me", read, respond((r, a) => opportunities.myApplications(a, r.query)));
   router.get("/applications/me/:applicationId", read, respond((r, a) => opportunities.application(a, r.params.applicationId)));
+  router.post("/applications/me/:applicationId/competition-consent",write,respond((r,a)=>opportunities.consentCompetition(a,r.params.applicationId,r.body)));
   router.post("/applications/me/:applicationId/offer", write, respond((r, a) => opportunities.respondToOffer(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/withdraw", write, respond((r, a) => opportunities.withdraw(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/files", write,
@@ -47,6 +48,10 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
     respond((r, a) => opportunities.upload(a, r.params.applicationId, r.query, r.body, r.get("Content-Type"))));
   router.get("/applications/me/:applicationId/files/:fileId", read, download(false));
   const path = "/organization-workspace/:organizationId";
+  router.get(path+"/competition-buffer",read,respond((r,a)=>opportunities.competitionBuffer(a,r.params.organizationId)));
+  router.put(path+"/competition-buffer",write,respond((r,a)=>opportunities.competitionBuffer(a,r.params.organizationId,r.body)));
+  router.get(path+"/competitions/:id",read,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id,undefined,r.query.before)));
+  router.post(path+"/competitions/:id",write,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id,r.body)));
   router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId,null,r.query)));
   router.get("/applications/me/:id/hiring",read,respond((r,a)=>opportunities.hiringList(a,null,r.params.id)));
   for(const prefix of [path,""]){

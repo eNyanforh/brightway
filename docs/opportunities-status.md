@@ -72,3 +72,19 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | Interviews, scoring, offers, waitlist, awards and reports | See [award integration coverage](scholarship-awards.md) and [screening](scholarship-selection-phase-1.md). Run service and live tests separately. Reconcile staging delivery and access before release. |
 
 See [audit and performance measurements](jobs-audit-194.md) and [local migration, backup and restore](jobs-phase-3.md). Still required before production sign-off are hosted authentication, provider recovery, outage and restart under load, international shaping beyond available fonts, representative data and network performance, real devices, keyboard and screen reader review. Synthetic results alone do not establish readiness. Preserve expired and accepted decisions during recovery. Review retention and independent approval policy with the owner.
+
+## Challenges Phase 1 · owner-authorized branch
+
+Base 07d457c includes #196. The jobs-verification-recovery continuation above is historical. All six #196 PR jobs and three main jobs passed. No change to scheduled automation scope. Challenges work remains manual and requires a separate audit and explicit merge approval.
+
+Branch challenges-phase1 implements structured competition settings, participation and deadlines, staff assignments, revision consent, reporting of registration counts, private autosave and in-app notifications. See [implementation, validation and limitations](challenges-phase-1.md). Local isolated PostgreSQL migrated from 87 to 88 and preserved a marker. Browser and service evidence is split by acceptance step in the report. Check the PR head and Actions before resuming. Resolve any regressions, then validate the hosted shell and storage in an isolated environment. Keep the PR unmerged. Phase 2 team rosters and private multiround submissions remain out of scope.
+
+[Draft PR #197](https://github.com/eNyanforh/brightway/pull/197) is the continuation point. At 2243062, 77 isolated database tests, both integrated browser widths, 480 frontend tests, production builds and audits passed. A populated upgrade preserved a pre-existing Challenge and backfilled a revocable manager role. The broader browser suite found a description-label collision. Both unchanged composer scenarios passed locally after the cover alternative-text label was clarified. Use the exact head results on the PR for the final CI record.
+
+### Challenges audit continuation
+
+PR #197 remains a manual draft. Base 07d457c, prior head d3efaaf, corrective code 44a425a. The follow-up adds axe checks, a desktop Explore navigation regression and the Windows runbook. See [audit matrix](challenges-phase-1.md#audit-findings-against-d3efaaf). Reconfirm the exact head and its seven jobs on GitHub before resumption. Local database regression passed 77/77. The full shell used an isolated photo adapter after a missing provider caused 503 responses. Next verify isolated R2, interrupted requests and worker recovery, remaining visibility and role cases, and physical accessibility. Keep Phase 2 and merge blocked pending review and explicit approval.
+
+### Phase 1 release candidate after 259677a
+
+[PR #197](https://github.com/eNyanforh/brightway/pull/197) records the tested head, merge decision and main checks. See [36 acceptance steps, storage setup, remaining staging checks and measurements](challenges-phase-1.md#final-release-verification-for-pr-197). Recovered media, stale tabs, revocation, approval, discovery and notification processing have additional coverage. Local S3-compatible validation and full desktop navigation passed. Discovery query count fell from 89 to 9 per 20-result page. No schema delta since migration 88. Merge authorization is conditional on all checks and no unresolved blockers. After merge, verify main and prepare the Phase 2 roadmap only. No implementation until approval. No deployment or production operations.

@@ -15,6 +15,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
   const storage = { check() {}, async put(k, b) { objects.set(k, b); }, async get(k) { return objects.get(k); }, async delete(k) { objects.delete(k); } };
   const service = createOpportunityService({
     prisma: db, storage, imageStorage: storage, now,
+    ...(process.env.COMPETITION_LOCAL_S3 === "1" ? (await import("../test-support/competition-storage.js")).isolatedStorage() : {}),
     processFile: async bytes => ({ bytes, contentType: "application/pdf" }),
     processImage: async bytes => ({ bytes }),
     processBackground: async bytes => ({ bytes }),
@@ -797,6 +798,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       assert.equal((await service.application(users[1-winner].actor,submitted.id)).jobStage,"REJECTED");
     }
     await (await import("../test-support/hiring-journey.js")).journey({db,person,listing,owner,org,service,payload,move,now,advance:iso=>{timestamp=new Date(iso);},visit:visitJob});
+    await (await import("../test-support/competition-journey.js")).competitionJourney({db,org,foreign,owner,otherOwner,outsider,applicant,reviewer,listing,service,payload,now});
     timestamp = new Date("2030-02-01T12:00:00Z");
     assert.equal((await service.browse(applicant.actor, {})).items.filter(o => o.organizationId === org.id).length, 0);
     await assert.rejects(service.saveApplication(otherOwner.actor, otherListings[2].id, payload(otherListings[2])), { status: 409 });

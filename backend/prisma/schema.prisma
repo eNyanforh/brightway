@@ -1702,6 +1702,12 @@ model ScholarshipEditorDraft {
 }
 
 model Opportunity {
+  competitionRevision Int @default(0)
+  competitionEvents CompetitionEvent[]
+  competitionMembers CompetitionMember[]
+  registrationClosed Boolean @default(false)
+  competitionCutoff DateTime?
+  approvalBy String?
   publications JobPublication[]
   jobTeam JobAssignment[]
   teamVersion Int @default(0)
@@ -1784,6 +1790,7 @@ model OpportunitySave {
   @@index([opportunityId])
 }
 model OpportunityApplication {
+  consentRevision Int @default(0)
   hiringCase JobCase?
   hiringRecords HiringRecord[]
   jobEligibility Json?
@@ -2921,4 +2928,31 @@ model JobLetterTemplate {
   name String @db.VarChar(80)
   fields Json
   @@id([organizationId,name])
+}
+
+model CompetitionEvent {
+  opportunityId String
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  version Int
+  actorId String
+  action String
+  snapshot Json
+  createdAt DateTime @default(now())
+  @@id([opportunityId, version])
+}
+model CompetitionMember {
+  opportunityId String
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  accountId String
+  role String
+  @@id([opportunityId, accountId])
+  @@index([accountId,role])
+}
+model CompetitionBuffer {
+  organizationId String
+  authorId String
+  version Int @default(1)
+  payload Json?
+  updatedAt DateTime @updatedAt
+  @@id([organizationId, authorId])
 }

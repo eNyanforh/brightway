@@ -1,3 +1,4 @@
+import {instant,validateCompetition} from "../../../../shared/competition.mjs";
 import useJobBuffer from "./useJobBuffer";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth/useAuth";
@@ -57,7 +58,7 @@ function initialDraft(opportunity) {
   return { ...initial,
     ...(opportunity.coverImage ? { coverImage: opportunity.coverImage } : {}),
     collaboratorIds: (opportunity.collaborators || []).map(item => item.organizationId),
-    deadline: opportunity.type === "SCHOLARSHIP" && opportunity.details?.deadlineTimezone
+    deadline: opportunity.details?.competition ? formatDeadlineInZone(opportunity.deadline,opportunity.details.competition.zone) : opportunity.type === "SCHOLARSHIP" && opportunity.details?.deadlineTimezone
       ? formatDeadlineInZone(opportunity.deadline, opportunity.details.deadlineTimezone)
       : toLocal(opportunity.deadline),
   };
@@ -149,7 +150,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
     if (opportunity) return initialDraft(opportunity);
     try {
       const recovered = JSON.parse(window.sessionStorage.getItem(draftKey) || "null");
-      if (["JOB", "SCHOLARSHIP"].includes(recovered?.type))
+      if (["JOB", "SCHOLARSHIP", "CHALLENGE"].includes(recovered?.type))
         return { ...blank(), ...recovered };
     } catch { /* Private browsing may not permit session storage. */ }
     return blank();
@@ -166,6 +167,12 @@ export default function OpportunityEditor({ organizationId, organization, opport
   const buffer = useJobBuffer(!opportunity && organizationId, draft, setDraft, persisted);
   const uploadController = useRef(null), lock = useRef(false), dialog = useRef(null);
   const lockedForm = Boolean(opportunity?.publishedAt);
+  useEffect(()=>{
+    if(draft.type!=="CHALLENGE"||!step)return;
+    const guard=e=>{e.preventDefault();e.returnValue=""};
+    window.addEventListener("beforeunload",guard);
+    return ()=>window.removeEventListener("beforeunload",guard);
+  },[draft.type,step]);
   const challenge = draft.type === "CHALLENGE";
   const dedicated = ["JOB", "SCHOLARSHIP"].includes(draft.type);
   const dedicatedComposer = step > 0 && dedicated;
@@ -189,7 +196,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
   }, []);
   useEffect(() => { if (step > 0) dialog.current?.querySelector("#bw-op-step-heading")?.focus(); }, [step]);
   useEffect(() => {
-    if (opportunity || !["JOB", "SCHOLARSHIP"].includes(draft.type)) return;
+    if (opportunity || !["JOB", "SCHOLARSHIP","CHALLENGE"].includes(draft.type)) return;
     try { window.sessionStorage.setItem(draftKey, JSON.stringify(draft)); }
     catch { /* An unavailable browser session store does not block editing. */ }
   }, [draft, opportunity, draftKey]);
@@ -248,7 +255,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
       i === index ? { ...question, ...changes } : question) }));
   }
   function close() {
-    const scholarshipDraft = !opportunity && ["JOB","SCHOLARSHIP"].includes(draft.type);
+    const scholarshipDraft = !opportunity && ["JOB","SCHOLARSHIP","CHALLENGE"].includes(draft.type);
     const message = scholarshipDraft
       ? "Close the editor? Your draft will remain available for recovery. Recent changes may still be saving."
       : "Close this editor and discard unsaved changes?";
@@ -269,7 +276,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
       ...old, type,
       ...(old.type !== type ? {
         details: type === "JOB" ? { eligibilityVersion: 1, requireCv: false, cvStatus: "none", vacancies: 1 } : type === "SCHOLARSHIP" ?
-          { requireTranscript: true, requireStatement: true, deadlineTimezone: scholarshipZone() } : {},
+          { requireTranscript: true, requireStatement: true, deadlineTimezone: scholarshipZone() } : type==="CHALLENGE"?{competition:{zone:scholarshipZone(),rounds:[]}}:{},
         jobDetails: null,
         questions: ["JOB", "SCHOLARSHIP"].includes(type)
           ? syncDocumentQuestions(type, type === "JOB" ? { requireCv: false } :
@@ -294,7 +301,8 @@ export default function OpportunityEditor({ organizationId, organization, opport
     try {
       const asset = await api.uploadChallengeAsset(organizationId, kind, file, controller.signal);
       if (!controller.signal.aborted) {
-        setDraft(old => ({ ...old, coverAssetId: asset.id }));
+        setDraft(old => kind==="SPONSOR_LOGO"?{...old,sponsorLogoIds:[...old.sponsorLogoIds,asset.id]}:
+          {...old,[{BACKGROUND:"backgroundAssetId",TITLE_IMAGE:"titleAssetId",COVER:"coverAssetId"}[kind]||"coverAssetId"]:asset.id});
       }
     } catch (cause) { if (!controller.signal.aborted) setError(cause); }
     finally { if (!controller.signal.aborted) setUploading(""); }
@@ -401,8 +409,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
       return item.maxPages < 1 || item.maxPages > 100;
     })) return "Check each post type's minimum and maximum requirements.";
     if (singlePageComposer || steps[step]?.endsWith("Applications")) {
-      if (!draft.deadline || !Number.isFinite(new Date(draft.deadline).getTime()) ||
-          new Date(draft.deadline).getTime() <= Date.now()) return "Choose a future deadline.";
+      if (!draft.deadline || (!draft.details?.competition && !(Date.parse(draft.deadline)>Date.now()))) return "Choose a future deadline.";
       if (draft.questions.some(q => ["SINGLE_CHOICE", "MULTIPLE_CHOICE"].includes(q.type) &&
           (q.options.length < 2 || q.options.length > 12 ||
             q.options.some(option => !option.trim())))) return "Choice questions need 2–12 choices.";
@@ -425,7 +432,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
     }
     let normalizedDeadline;
     try {
-      normalizedDeadline = draft.type === "SCHOLARSHIP"
+      normalizedDeadline = challenge && draft.details?.competition ? instant(draft.deadline,draft.details.competition.zone) : draft.type === "SCHOLARSHIP"
         ? scholarshipDeadlineToIso(draft.deadline, scholarshipZone(draft.details))
         : new Date(draft.deadline).toISOString();
     } catch {
@@ -435,6 +442,8 @@ export default function OpportunityEditor({ organizationId, organization, opport
         !draft.deadline || new Date(normalizedDeadline).getTime() <= Date.now()) {
       setError(new Error("Check the required details and future deadline before saving.")); return;
     }
+    const issue=validateCompetition(draft.details?.competition,normalizedDeadline,draft.prizes);
+    if(issue){setError(new Error(issue));return;}
     const publishOnSave = dedicatedComposer && step === last && e.nativeEvent?.submitter?.value === "publish";
     lock.current = true; setBusy(true);
     const controller = new AbortController(); request.current = controller;
@@ -444,7 +453,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
         location: challenge ? "BrightWay" : draft.location,
         workMode: challenge ? "REMOTE" : draft.workMode,
         jobDetails: draft.type === "JOB" ? draft.jobDetails : null,
-        details: ["JOB", "SCHOLARSHIP"].includes(draft.type)
+        details: ["JOB", "SCHOLARSHIP","CHALLENGE"].includes(draft.type)
           ? Object.fromEntries(Object.entries(draft.details || {}).map(([key, value]) =>
             [key, Array.isArray(value) ? value.map(item => typeof item === "string" ? item.trim() : item).filter(Boolean) : value])) : {},
         // The structured prizes are canonical. Removing every prize must not
@@ -475,7 +484,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
           try { await api.deleteScholarshipDraft(organizationId, controller.signal); }
           catch { /* Saved listing remains authoritative even if draft cleanup fails. */ }
         }
-        if (draft.type === "JOB") await buffer.clear().catch(() => {});
+        if (draft.type === "JOB"||challenge) await buffer.clear().catch(() => {});
         onSaved(completed);
       }
     } catch (cause) { if (!controller.signal.aborted) setError(cause); }
@@ -529,6 +538,7 @@ export default function OpportunityEditor({ organizationId, organization, opport
         </button>)}
       </nav>}
       <form onSubmit={submit}>
+        {challengeComposer&&!opportunity&&<small role="status">{buffer.state}</small>}
         {error && <div className="bw-op-wizard-error" role="alert">{error.message}</div>}
         <fieldset className={"bw-op-editor-fields bw-op-wizard-fields" + (singlePageComposer ? " is-challenge-composer" : "")} disabled={locked}>
           {jobStudio ? <JobCreationStudio draftStatus={buffer.state} draft={draft} field={field} step={step}

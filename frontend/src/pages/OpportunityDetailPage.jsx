@@ -1,3 +1,4 @@
+import {Terms} from "../components/opportunities/Competition";
 import Hiring from "../components/opportunities/Hiring";
 import { jobLabels } from "../../../shared/job-pipeline.mjs";
 import { awardLabels } from "../components/opportunities/award-labels";
@@ -49,8 +50,10 @@ function Detail({ id, applicationRoute }) {
     catch (e) { if (!controller.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) setNotice(""); } }
     finally { if (!controller.signal.aborted) { lock.current = false; setBusy(false); } }
   }
+  const [accepted,accept]=useState("");
+  const termsKey=opportunity?.id+"-"+opportunity?.version;
   const payload = (action, version = app?.version || 0) => ({ action, shareProfile: consent,
-    ...(opportunity.type === "CHALLENGE" ? { publicParticipant } : {}),
+    ...(opportunity.type === "CHALLENGE" ? { publicParticipant,...(accepted===termsKey?{competitionConsent:opportunity.version}:{}) } : {}),
     ...(opportunity.type === "JOB" && opportunity.details?.eligibilityVersion ? { jobDeclarations: declarations } : {}),
     ...(opportunity.type === "SCHOLARSHIP" ? { scholarshipDeclarations: declarations } : {}),
     expectedVersion: version, expectedOpportunityVersion: opportunity.version, answers: Object.fromEntries(Object.entries(answers).filter(([, v]) => v !== undefined)) });
@@ -69,7 +72,7 @@ function Detail({ id, applicationRoute }) {
     scholarshipOpeningInstant(opportunity.details) : null;
   const open = opportunity?.status === "PUBLISHED" && new Date(opportunity.deadline) > new Date() &&
     (!opensAt || opensAt <= new Date());
-  const editable = open && (!app || app.status === "DRAFT");
+  const editable = open && !opportunity?.registrationIssue && (!app || app.status === "DRAFT");
   const blocked = busy || [401, 404, 409].includes(error?.status);
   const questions = app?.opportunitySnapshot?.questions || opportunity?.questions || [];
   const postRequirements = app?.opportunitySnapshot?.postRequirements || opportunity?.postRequirements || [];
@@ -91,7 +94,7 @@ function Detail({ id, applicationRoute }) {
       <header className={`bw-op-detail-header bw-op-${opportunity.type.toLowerCase()}`}
         style={coverBackground ? {
           backgroundImage: `linear-gradient(90deg, rgba(10,20,37,.94), rgba(10,20,37,.60)), url("${coverBackground}")`,
-          backgroundSize: "cover", backgroundPosition: "center",
+          backgroundSize: "cover", backgroundPosition: challenge?"50% "+(opportunity.details?.competition?.position??50)+"%":"center",
         } : undefined}>
         <p className="bw-op-eyebrow">{OPPORTUNITY_TYPES[opportunity.type].label} · {OPPORTUNITY_STATUSES[opportunity.status]}</p>
          <h1>{app?.opportunitySnapshot?.title || opportunity.title}</h1>
@@ -121,11 +124,21 @@ function Detail({ id, applicationRoute }) {
           : <p>{opportunity.prize || "Prizes will be announced by the organizer."}</p>}
         <p>Applications and participation take place on BrightWay. No offline or external submissions.</p>
       </section>}
+      {challenge && open && !applicationRoute && <JobBookmark job={opportunity} label="challenge"/>}
       {opportunity.type === "JOB" && open && !applicationRoute && <JobBookmark job={opportunity}/>}
       <div className="bw-op-detail-layout"><div>
         <section className="bw-op-surface"><h2>About this opportunity</h2><p className="bw-op-description">{app?.opportunitySnapshot?.description || opportunity.description}</p></section>
+        {challenge&&<div className="competition">{[opportunity.titleAssetId,opportunity.backgroundAssetId].filter(id=>id&&id!==opportunityBackground).map(id=><img key={id} src={api.challengeAssetUrl(id)} alt="Organizer artwork" style={{maxWidth:"100%"}}/>)}{opportunity.sponsorLogoIds?.map((id,i)=><img key={id} src={api.challengeAssetUrl(id)} width="80" alt={"Challenge sponsor "+(i+1)}/>)}</div>}
+        {challenge&&<Terms row={app?.opportunitySnapshot||opportunity}/>}
+        {challenge&&app?.submittedAt&&opportunity.competitionRevision>app.opportunitySnapshot?.version&&<section className="bw-op-surface">
+          <h3>Revised competition terms</h3><p>{opportunity.description}</p><Terms row={opportunity}/>
+          {app.consentRevision===opportunity.competitionRevision?<p>Revised terms accepted.</p>:["PUBLISHED","CLOSED"].includes(opportunity.status)&&["SUBMITTED","UNDER_REVIEW","SHORTLISTED"].includes(app.status)&&
+          <button className="bw-op-primary" disabled={blocked} onClick={()=>{if(window.confirm("Accept the revised competition terms?"))void action(signal=>api.acceptCompetition(app.id,{expectedVersion:app.version,revision:opportunity.competitionRevision},signal))}}>Accept revised terms</button>}
+        </section>}
         <OpportunityExtendedDetails opportunity={app?.opportunitySnapshot ? { ...opportunity, ...app.opportunitySnapshot } : opportunity} />
         <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{jobLabels[app.jobStage] || awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span>}</div>
+          {open&&opportunity.registrationIssue&&<p role="status">{opportunity.registrationIssue}</p>}
+          {editable&&opportunity.submissionPending&&<p role="status">Registration is open. Save your draft now and submit when the submission window opens.</p>}
           {!open && !app && <p>{opensAt && opensAt > new Date()
             ? "Applications open on " + opensAt.toLocaleDateString("en-GB") + "."
             : "This opportunity is no longer accepting applications."}</p>}
@@ -139,7 +152,7 @@ function Detail({ id, applicationRoute }) {
             <ChallengeApplicationPosts requirements={postRequirements} answers={answers} readOnly={!editable}
               disabled={blocked} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); if (job) setConsent(false); setDirty(true); }} />
             <ApplicationQuestions questions={questions} answers={answers} files={app?.files} applicationId={app?.id} disabled={blocked} readOnly={!editable} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); if (job) setConsent(false); setDirty(true); }} onFile={upload} />
-            {editable && <><div className="bw-op-consent"><label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !consent || eligibilityIncomplete} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
+            {editable && <><div className="bw-op-consent">{challenge&&opportunity.details?.competition&&<label><input type="checkbox" checked={accepted===termsKey} disabled={blocked} onChange={e=>accept(e.target.checked?termsKey:"")}/><span>I have read and accept this competition’s current rules and declarations (version {opportunity.version}).</span></label>}<label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. You can track the decision or withdraw here.</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !!opportunity.submissionPending || !consent || eligibilityIncomplete || Boolean(challenge&&opportunity.details?.competition&&accepted!==termsKey)} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
           </>}
         </section>
         {app && <ScholarshipAward key={app.id + app.version} app={app} blocked={blocked} respond={response => action(signal => api.respondToOffer(app.id, { expectedVersion: app.version, response }, signal))} />}

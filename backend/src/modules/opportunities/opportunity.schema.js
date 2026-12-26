@@ -1,3 +1,4 @@
+import {competitionDetails,distribution} from "./competition-schema.js";
 import { jobLabels, jobRoles } from "../../../../shared/job-pipeline.mjs";
 import { z } from "zod";
 import { OPPORTUNITY_TYPES, QUESTION_TYPES, JOB_TYPES, JOB_COMPENSATION_TYPES, JOB_SALARY_PERIODS } from "../../../../shared/opportunities.mjs";
@@ -21,19 +22,19 @@ const question = z.strictObject({
 // The legacy {type, description} shape remains accepted so existing drafts
 // and published Challenges can still be edited without losing their rewards.
 const typedPrize = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("CASH"), amount: z.number().positive().max(1000000000),
+  z.strictObject({ ...distribution, type: z.literal("CASH"), amount: z.number().positive().max(1000000000),
     currency: z.enum(Object.keys(CHALLENGE_PRIZE_CURRENCIES)) }),
-  z.strictObject({ type: z.literal("SCHOLARSHIP"), coverage: text(120).min(2),
+  z.strictObject({ ...distribution, type: z.literal("SCHOLARSHIP"), coverage: text(120).min(2),
     institution: text(120).default("") }),
-  z.strictObject({ type: z.literal("CERTIFICATE"), title: text(120).min(2),
+  z.strictObject({ ...distribution, type: z.literal("CERTIFICATE"), title: text(120).min(2),
     issuer: text(120).default("") }),
-  z.strictObject({ type: z.literal("MENTORSHIP"), focus: text(120).min(2),
+  z.strictObject({ ...distribution, type: z.literal("MENTORSHIP"), focus: text(120).min(2),
     sessions: z.number().int().min(1).max(1000) }),
-  z.strictObject({ type: z.literal("EQUIPMENT"), item: text(120).min(2),
+  z.strictObject({ ...distribution, type: z.literal("EQUIPMENT"), item: text(120).min(2),
     quantity: z.number().int().min(1).max(100000) }),
-  z.strictObject({ type: z.literal("INTERNSHIP"), role: text(120).min(2),
+  z.strictObject({ ...distribution, type: z.literal("INTERNSHIP"), role: text(120).min(2),
     duration: text(80).min(2) }),
-  z.strictObject({ type: z.literal("OTHER"), title: text(120).min(2),
+  z.strictObject({ ...distribution, type: z.enum(["OTHER","SPONSORSHIP","TRAINING"]), title: text(120).min(2),
     details: text(120).min(2) }),
 ]);
 const legacyPrize = z.strictObject({
@@ -134,7 +135,7 @@ const scholarshipDetailsExtended = z.strictObject({
   if (data.fundingType && !["FULLY_FUNDED", "PARTIALLY_FUNDED", "FIXED_AMOUNT", "TUITION_WAIVER", "STIPEND", "OTHER"].includes(data.fundingType))
     ctx.addIssue({ code: "custom", message: "Choose a valid scholarship funding type." });
 });
-const opportunityDetails = z.union([jobDetailsExtended, scholarshipDetailsExtended]).default({});
+const opportunityDetails = z.union([jobDetailsExtended, scholarshipDetailsExtended, competitionDetails]).default({});
 
 export const scholarshipEditorDraftInput = z.strictObject({
   draft: z.object({
@@ -209,6 +210,7 @@ export const alertInput = z.strictObject({expectedVersion: version, alerts: z.bo
 export const browseInput = z.strictObject({
   ...jobFilters,
   q: text(80).default(""), type: z.enum(Object.keys(OPPORTUNITY_TYPES)).optional(), cursor: identifier.optional(),
+  hostId: identifier.optional(),
   saved: z.enum(["true"]).optional(),
   following: z.enum(["true"]).optional(),
 }).refine(validPay,payMessage).refine(q => q.type === "JOB" || !Object.keys(jobFilters).some(k => k in q), "Select Jobs to use job filters.");
@@ -220,7 +222,7 @@ export const applicationInput = z.strictObject({
   action: z.enum(["SAVE", "SUBMIT"]),
   shareProfile: z.boolean().default(false),
   // Separate opt-in for displaying participation on public Challenge cards.
-  publicParticipant: z.boolean().default(false),
+  competitionConsent: version.optional(), publicParticipant: z.boolean().default(false),
   jobDeclarations: z.record(z.string().max(64), z.enum(["MEETS","DOES_NOT_MEET","UNSURE"])).refine(v => Object.keys(v).length <= 600).optional(),
   scholarshipDeclarations: z.record(z.string().max(64), z.enum(["MEETS", "DOES_NOT_MEET", "UNSURE"])).refine(v => Object.keys(v).length <= 80).optional(),
   answers: z.record(identifier, z.union([text(5000), z.boolean(), z.array(text(150).min(1)).max(12)])).refine(v => Object.keys(v).length <= 20 + MAX_CHALLENGE_POST_TYPES),
@@ -313,3 +315,5 @@ export const jobAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("NOTE"), expectedVersion: version, body: text(2000) }),
   z.strictObject({ action: z.literal("MOVE"), expectedVersion: version, stage: text(32), message: text(1000) }),
 ]);
+
+export const competitionAcceptance=z.strictObject({expectedVersion:version,revision:version});

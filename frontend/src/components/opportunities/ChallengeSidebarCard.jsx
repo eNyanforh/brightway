@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { phase } from "../../../../shared/competition.mjs";
 import { OPPORTUNITY_TYPES } from "../../../../shared/opportunities.mjs";
 import { CHALLENGE_COVER_IMAGES, DEFAULT_CHALLENGE_COVER, challengeCardPrize } from "../../../../shared/challenges.mjs";
 import { challengeDeadlineReminder, opportunityDaysRemaining } from "./challenge-deadline";
@@ -45,7 +46,7 @@ export default function ChallengeSidebarCard({ opportunity }) {
   return <article className={"bw-rail-challenge-card" + (isChallenge ? "" : " bw-rail-opportunity-card bw-rail-opportunity-" + opportunity.type.toLowerCase())}
     aria-label={type.label + ": " + opportunity.title}>
     <Link className="bw-rail-challenge-cover" to={detail} aria-label={"View " + type.label.toLowerCase() + ": " + opportunity.title}>
-      {cover ? <img className="bw-rail-challenge-photo" src={cover} alt="" loading="lazy" />
+      {cover ? <img className="bw-rail-challenge-photo" src={cover} style={{objectPosition:"50% "+(opportunity.details?.competition?.position??50)+"%"}} alt={opportunity.details?.competition?.alt||""} loading="lazy" />
         : <span className="bw-rail-opportunity-cover-fallback" aria-hidden="true">
             <NavigationIcon name={type.icon} size={40} /><span>{type.plural}</span>
           </span>}
@@ -70,6 +71,10 @@ export default function ChallengeSidebarCard({ opportunity }) {
         {Array.isArray(opportunity.details?.eligibleCountries) && opportunity.details.eligibleCountries.length > 0 &&
           <span>Eligible: {opportunity.details.eligibleCountries.join(", ")}</span>}
       </div>}
+      {isChallenge && opportunity.details?.competition && <p className="bw-rail-challenge-description">
+        {opportunity.details.competition.mode || "Individual"} · {phase(opportunity,currentTime)}
+        {opportunity.details.competition.access === "Invitation only" && " · Invitation only"}
+      </p>}
       {isChallenge && <ChallengeCoHosts collaborators={opportunity.collaborators} compact />}
       <div className="bw-rail-challenge-meta">
         {isChallenge ? <div className="bw-rail-challenge-prize" aria-label="Challenge prize">

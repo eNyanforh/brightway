@@ -1,3 +1,4 @@
+import {CompetitionPanel} from "./Competition";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { opportunitiesApi as api } from "../../api/opportunities";
@@ -82,7 +83,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
       const updated = await api.status(organization.id, opportunity.id,
         { expectedVersion: opportunity.version, status: next }, controller.signal);
       if (!controller.signal.aborted) {
-        setPage(old => ({ ...old, items: old.items.map(row => row.id === updated.id ? updated : row) }));
+        setPage(old => ({ ...old, items: old.items.map(row => row.id === updated.id ? { ...updated, competitionRole: row.competitionRole } : row) }));
         setError(null);
         setNotice(`“${opportunity.title}” ${next === "PUBLISHED" ? "published" : OPPORTUNITY_STATUSES[next].toLowerCase()}.`);
       }
@@ -96,14 +97,14 @@ export default function OrganizationOpportunities({ organization, disabled = fal
     }
   }
 
-  const items = page?.items || [];
+  const items = useMemo(() => page?.items || [], [page]);
   const counts = useMemo(() => ({
     ALL: items.length,
     PUBLISHED: items.filter(o => o.status === "PUBLISHED").length,
     DRAFT: items.filter(o => o.status === "DRAFT").length,
     PAUSED: items.filter(o => o.status === "PAUSED").length,
     CLOSED: items.filter(o => o.status === "CLOSED").length,
-  }), [page]); // Counts are for loaded records, not totals across all pages.
+  }), [items]); // Counts are for loaded records, not totals across all pages.
   const visible = useMemo(() => items.filter(o =>
     (statusFilter === "ALL" || o.status === statusFilter) &&
     (typeFilter === "ALL" || o.type === typeFilter) &&
@@ -113,7 +114,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
     if (sort === "DEADLINE") return (new Date(a.deadline).getTime() || 0) - (new Date(b.deadline).getTime() || 0);
     if (sort === "TITLE") return a.title.localeCompare(b.title);
     return (new Date(b.createdAt).getTime() || 0) - (new Date(a.createdAt).getTime() || 0);
-  }), [page, statusFilter, typeFilter, search, sort]);
+  }), [items, statusFilter, typeFilter, search, sort]);
   const blocked = disabled || busy || Boolean(error);
   const hasFilters = Boolean(search) || statusFilter !== "ALL" || typeFilter !== "ALL";
   function clearFilters() { setSearch(""); setStatusFilter("ALL"); setTypeFilter("ALL"); }
@@ -201,8 +202,9 @@ export default function OrganizationOpportunities({ organization, disabled = fal
       </div> : <div className="bw-op-managed-list">
         {visible.map(o => {
           const type = OPPORTUNITY_TYPES[o.type];
-          const next = PRIMARY_ACTIONS[o.status];
-          const secondary = transitions[o.status].filter(s => s !== next);
+          const coordinator = o.competitionRole === "COORDINATOR";
+          const next = coordinator && o.status !== "PUBLISHED" ? null : PRIMARY_ACTIONS[o.status];
+          const secondary = coordinator || o.approvalBy ? [] : transitions[o.status].filter(s => s !== next && !(o.type==="CHALLENGE" && s==="REMOVED" && ["PUBLISHED","PAUSED"].includes(o.status)));
           const live = o.status === "PUBLISHED";
           return <article key={o.id} className="bw-op-managed-card" aria-label={o.title}>
             <div className="bw-op-managed-head">
@@ -219,15 +221,16 @@ export default function OrganizationOpportunities({ organization, disabled = fal
               <span><NavigationIcon name="calendar" size={15} />Closes {dateLabel(o.deadline)}</span>
               <span><NavigationIcon name="opportunities" size={15} />{o.workMode === "REMOTE" ? "Online" : o.workMode === "HYBRID" ? "Hybrid" : "In person"}</span>
             </div>
+            {o.type==="CHALLENGE"&&<CompetitionPanel key={o.version} row={o} org={organization.id} refresh={()=>load()}/>}
             <div className="bw-op-managed-bottom">
               <div className="bw-op-managed-summary">
                 <span>{o.status === "DRAFT" ? "Not published" : o.status === "PUBLISHED" ? "Visible to eligible members" : o.status === "PAUSED" ? "Hidden from discovery" : "No longer accepting applications"}</span>
               </div>
               <div className="bw-op-managed-actions">
-                {["DRAFT", "PAUSED"].includes(o.status) && <button type="button" className="bw-op-managed-edit"
+                {!coordinator && !o.approvalBy && ["DRAFT", "PAUSED"].includes(o.status) && <button type="button" className="bw-op-managed-edit"
                   disabled={blocked} onClick={() => setEditor(o)}><NavigationIcon name="edit" size={16} />Edit</button>}
                 {live && <Link className="bw-op-managed-view" to={`/opportunities/${o.id}`}>View listing<NavigationIcon name="chevron-right" size={15} /></Link>}
-                {next && <button type="button" className={next === "PUBLISHED" ? "bw-op-primary bw-op-managed-publish" : "bw-op-secondary bw-op-managed-pause"}
+                {next && !(o.details?.competition?.approval&&next==="PUBLISHED"&&!o.canApproveCompetition) && <button type="button" className={next === "PUBLISHED" ? "bw-op-primary bw-op-managed-publish" : "bw-op-secondary bw-op-managed-pause"}
                   disabled={blocked} onClick={() => void changeStatus(o, next)}>
                   <NavigationIcon name={next === "PUBLISHED" ? "play" : "pause"} size={16} />{actionLabel(next, o.status)}
                 </button>}
@@ -236,7 +239,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
                   <div className="bw-op-managed-more-menu">
                     {secondary.map(action => <button key={action} type="button" disabled={blocked}
                       onClick={event => { event.currentTarget.closest("details").open = false; void changeStatus(o, action); }}>
-                      {actionLabel(action, o.status)}
+                      {o.type==="CHALLENGE"&&action==="REMOVED"?"Archive":o.type==="CHALLENGE"&&action==="CLOSED"?"Close submissions":actionLabel(action, o.status)}
                     </button>)}
                   </div>
                 </details>}

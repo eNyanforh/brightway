@@ -1,3 +1,4 @@
+import OpportunityBrowser from "../src/components/opportunities/OpportunityBrowser";
 import OpportunitiesPage from "../src/pages/OpportunitiesPage";
 import OrganizationOpportunities from "../src/components/opportunities/OrganizationOpportunities";
 import { ThemeProvider } from "styled-components";
@@ -18,14 +19,14 @@ createRoot(document.getElementById("root")).render(window.fixture.signIn ? (
   <ThemeProvider theme={theme}><GlobalStyles /><MemoryRouter initialEntries={["/login"]}>
     <AuthProvider><Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/explore" element={<OrganizationApplications organization={org} role={role} />} />
+      <Route path="/explore" element={role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : <OrganizationApplications organization={org} role={role} />} />
     </Routes></AuthProvider>
   </MemoryRouter></ThemeProvider>
 ) :
   <ThemeProvider theme={theme}><GlobalStyles /><AuthContext.Provider value={{ account }}>
     <MemoryRouter initialEntries={["/" + application]}><Routes>
       <Route path="/applications/:id" element={<OpportunityDetailPage application />} />
-      <Route path="/:id" element={role === "INBOX" ? <NotificationsPage /> : role === "JOB_DETAIL" ? <OpportunityDetailPage /> : role === "DISCOVER" ? <OpportunitiesPage /> : role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : role ? <OrganizationApplications organization={org} role={role} /> : <OpportunityDetailPage application />} />
+      <Route path="/:id" element={role === "COMPACT" ? <OpportunityBrowser compact/> : role === "INBOX" ? <NotificationsPage /> : role === "JOB_DETAIL" ? <OpportunityDetailPage /> : role === "DISCOVER" ? <OpportunitiesPage /> : role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : role ? <OrganizationApplications organization={org} role={role} /> : <OpportunityDetailPage application />} />
     </Routes></MemoryRouter>
   </AuthContext.Provider></ThemeProvider>
 );

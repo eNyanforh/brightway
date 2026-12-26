@@ -3,7 +3,7 @@ import { opportunitiesApi as api } from "../../api/opportunities";
 import "./job-discovery.css";
 
 const labels = { MEETS:"Meets", DOES_NOT_MEET:"Does not meet", UNSURE:"Unsure · needs verification" };
-export function JobBookmark({job}) {
+export function JobBookmark({job, label = "job"}) {
   const [saved,setSaved] = useState(job.saved), [pending,setPending] = useState(false), [error,setError] = useState("");
   async function toggle() {
     setPending(true);
@@ -12,7 +12,7 @@ export function JobBookmark({job}) {
     catch(e) { setError(e.message); }
     finally { setPending(false); }
   }
-  return <><button className="bw-op-secondary" type="button" disabled={pending} onClick={toggle}>{saved ? "Remove saved job" : "Save job"}</button>
+  return <><button className="bw-op-secondary" type="button" disabled={pending} onClick={toggle}>{saved ? "Remove saved " + label : "Save " + label}</button>
     {error && <p role="alert">{error}</p>}</>;
 }
 export default function JobEligibility({criteria,declarations,editable,disabled,onChange,questions=[],answers={},files=[],issue,changed}) {
