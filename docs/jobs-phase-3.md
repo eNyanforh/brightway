@@ -94,3 +94,9 @@ Use HIRING_WIDTH=1280 for desktop. This run uses real React, Express and Postgre
 Offer generation uses Helvetica with embedded subsets of OFL Noto Sans and Noto Sans SC from npm for supported fallback glyphs. Unsupported code points block submission for approval. Test any additional writing systems and complex shaping before rollout. Templates support text letterhead. A calendar agenda and ICS downloads are available.
 
 See [the audit](jobs-audit-194.md) for measurements and release limits. Keep an API process running for scheduled processing. Alert on sweep errors, overdue JobCase.due timestamps and a growing backlog. Recheck suspended organizations before resuming delivery. Do not replay staff commands manually to recover reminders.
+
+## Continuous browser validation
+
+The Jobs browser acceptance workflow runs two separate pull-request jobs for relevant code changes. Each uses a fresh PostgreSQL 16 service and the locked Playwright Chromium version. Run the opt-in command above at both widths to reproduce locally. The ordinary database checks retain the concurrent service path.
+
+The comparison scenario scores two candidates at 93 and 83. It checks identity and ordering in both the manager response and the rendered workspace. Scoring does not select or hire a candidate. The report scenario selects the synthetic vacancy, reads the downloaded CSV, matches every label and value against the authorized summary, and independently verifies core counts and rates against the expected decisions. This comparison does not validate every reporting formula. Synthetic sessions and attachment storage remain in use.

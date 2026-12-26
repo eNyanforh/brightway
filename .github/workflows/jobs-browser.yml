@@ -1,0 +1,66 @@
+name: Jobs browser acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/jobs-browser.yml"
+      - "backend/**"
+      - "frontend/**"
+      - "shared/**"
+      - "package*.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: jobs-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hiring:
+    name: Hiring journey / ${{ matrix.width }}px
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 1280]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: brightway
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: brightway_jobs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brightway -d brightway_jobs_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_jobs_test
+      DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_jobs_test
+      TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_jobs_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install playwright install chromium
+      - name: Prepare isolated database
+        working-directory: backend
+        run: |
+          npx --no-install prisma generate
+          npx --no-install prisma migrate deploy
+      - name: Exercise recruitment through Chromium, Express and PostgreSQL
+        working-directory: backend
+        env:
+          JOBS_LIVE: "1"
+          HIRING_LIVE: "1"
+          HIRING_WIDTH: ${{ matrix.width }}
+        run: node --test test/opportunities.database.test.js
