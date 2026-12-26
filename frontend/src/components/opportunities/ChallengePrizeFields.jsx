@@ -98,7 +98,7 @@ export default function ChallengePrizeFields({ prize, index, onChange }) {
         </label>
       </div>}
 
-      {prize.type === "OTHER" && <div className="bw-op-field-row">
+      {["OTHER","TRAINING","SPONSORSHIP"].includes(prize.type) && <div className="bw-op-field-row">
         <label>Prize Name
           <input required minLength={2} maxLength={120} value={prize.title}
             placeholder="Recognition award" onChange={e => field("title", e.target.value)} />

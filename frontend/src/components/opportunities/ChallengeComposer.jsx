@@ -1,3 +1,4 @@
+import {CompetitionFields,Terms,Distribution} from "./Competition";
 import { useState } from "react";
 import NavigationIcon from "../layout/NavigationIcon";
 import OpportunityDateTimePicker from "./OpportunityDateTimePicker";
@@ -33,8 +34,8 @@ export default function ChallengeComposer({
       <div className="bw-op-creation-preview-card">
       <div className="bw-op-challenge-cover-stage" aria-label="Challenge cover preview">
         {hasCover
-          ? <img alt="Challenge cover photo preview"
-              src={api.challengeAssetUrl(draft.coverAssetId)} />
+          ? <img alt={draft.details?.competition?.alt || "Challenge cover photo preview"}
+              style={{objectPosition:"50% "+(draft.details?.competition?.position??50)+"%"}} src={api.challengeAssetUrl(draft.coverAssetId)} />
           : <div className="bw-op-challenge-cover-placeholder">
               <NavigationIcon name="image" size={36} />
               <strong>Your Challenge cover</strong>
@@ -52,6 +53,7 @@ export default function ChallengeComposer({
         </div>
       </div>
       </div>
+      <Terms row={draft}/>
       <div className="bw-op-challenge-cover-tools">
         <label className="bw-op-wizard-upload">
           {uploading === "COVER" ? "Uploading…" : hasCover ? "Change cover" : "Upload cover"}
@@ -80,9 +82,15 @@ export default function ChallengeComposer({
           placeholder="Explain the goal, rules, judging criteria, and what participants must submit."
           onChange={value => field("description", value)} />
       </section>
+      <details className="competition"><summary>Branding and sponsors</summary>
+      {Object.entries({BACKGROUND:["Background artwork","backgroundAssetId"],TITLE_IMAGE:["Title artwork","titleAssetId"],SPONSOR_LOGO:["Sponsor logo","sponsorLogoIds"]}).map(([kind,[label,key]])=>
+       <div key={kind}><label>{label}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={locked||!!uploading||(kind==="SPONSOR_LOGO"&&draft[key].length>=5)} onChange={e=>{const file=e.target.files[0];e.target.value="";if(file)upload(kind,file)}}/></label>
+       {[].concat(draft[key]||[]).map((id,i)=><div key={id}><img src={api.challengeAssetUrl(id)} alt={label+" "+(i+1)} width="88"/><button type="button" onClick={()=>field(key,kind==="SPONSOR_LOGO"?draft[key].filter(x=>x!==id):null)}>Remove {label} {i+1}</button></div>)}</div>)}
+       </details>
+      <CompetitionFields draft={draft} field={field} lockedForm={lockedForm}/>
       <section className="bw-op-challenge-section" aria-labelledby="bw-op-challenge-deadline-heading">
         <h4 id="bw-op-challenge-deadline-heading">Deadline</h4>
-        <OpportunityDateTimePicker value={draft.deadline}
+        <OpportunityDateTimePicker label={draft.details?.competition?.zone&&draft.details.competition.zone!==Intl.DateTimeFormat().resolvedOptions().timeZone?"Deadline ("+draft.details.competition.zone+")":undefined} value={draft.deadline}
           onChange={value => field("deadline", value)} />
       </section>
       <section className="bw-op-challenge-section" aria-labelledby="bw-op-challenge-categories-heading">
@@ -107,6 +115,7 @@ export default function ChallengeComposer({
             <button type="button" className="bw-op-text-button"
               onClick={() => field("prizes", draft.prizes.filter((_, i) => i !== index))}>
               Remove prize</button></div>
+          <Distribution prize={prize} onChange={value=>field("prizes",draft.prizes.map((item,i)=>i===index?value:item))}/>
           <ChallengePrizeFields prize={prize} index={index}
             onChange={value => field("prizes", draft.prizes.map((row, i) => i === index ? value : row))} />
         </div>)}

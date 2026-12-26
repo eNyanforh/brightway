@@ -72,3 +72,9 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | Interviews, scoring, offers, waitlist, awards and reports | See [award integration coverage](scholarship-awards.md) and [screening](scholarship-selection-phase-1.md). Run service and live tests separately. Reconcile staging delivery and access before release. |
 
 See [audit and performance measurements](jobs-audit-194.md) and [local migration, backup and restore](jobs-phase-3.md). Still required before production sign-off are hosted authentication, provider recovery, outage and restart under load, international shaping beyond available fonts, representative data and network performance, real devices, keyboard and screen reader review. Synthetic results alone do not establish readiness. Preserve expired and accepted decisions during recovery. Review retention and independent approval policy with the owner.
+
+## Challenges Phase 1 · owner-authorized branch
+
+Base 07d457c includes #196. The jobs-verification-recovery continuation above is historical. All six #196 PR jobs and three main jobs passed. No change to scheduled automation scope. Challenges work remains manual and requires a separate audit and explicit merge approval.
+
+Branch challenges-phase1 implements structured competition settings, participation and deadlines, staff assignments, revision consent, reporting of registration counts, private autosave and in-app notifications. See [implementation, validation and limitations](challenges-phase-1.md). Local isolated PostgreSQL migrated from 87 to 88 and preserved a marker. Browser and service evidence is split by acceptance step in the report. Check the PR head and Actions before resuming. Resolve any regressions, then validate the hosted shell and storage in an isolated environment. Keep the PR unmerged. Phase 2 team rosters and private multiround submissions remain out of scope.

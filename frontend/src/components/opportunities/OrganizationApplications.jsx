@@ -43,7 +43,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
   const closed = ["CANCELLED", "REMOVED"].includes(app?.opportunity?.status);
   const allowedTransitions = closed || (scholarship && app.interview && !app.interviewAssessment) ? [] : scholarship ? (transitions[app.status] || []).filter(status =>
     status === "UNDER_REVIEW" ? app.status === "SHORTLISTED" :
-      scholarship.summary.complete && (status === "NOT_SELECTED" || scholarship.summary.recommended)) : (transitions[app?.status] || []);
+      scholarship.summary.complete && (status === "NOT_SELECTED" || scholarship.summary.recommended)) : (transitions[app?.status] || []).filter(status=>app?.canFinalizeChallenge!==false||!["SELECTED","NOT_SELECTED"].includes(status));
   return <>
     {error && <div className="bw-op-feedback" role="alert"><p>{error.message}</p><button type="button" disabled={busy} onClick={() => { setApp(null); setFeedback(""); void load(); }}>Reload application queue</button></div>}
     {!page && !error && <p role="status">Loading applications…</p>}

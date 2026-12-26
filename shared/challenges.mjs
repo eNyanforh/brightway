@@ -23,7 +23,7 @@ export const CHALLENGE_PRIZE_TYPES = Object.freeze({
   MENTORSHIP: "Mentorship",
   EQUIPMENT: "Equipment or tools",
   INTERNSHIP: "Internship",
-  OTHER: "Other",
+  SPONSORSHIP:"Educational sponsorship", TRAINING:"Training opportunity", OTHER: "Other",
 });
 export const CHALLENGE_MEDIA_KINDS = Object.freeze({
   SPONSOR_LOGO: "Sponsor logo",
@@ -54,6 +54,7 @@ export const newChallengePrize = type => {
     case "MENTORSHIP": return { type, focus: "", sessions: "" };
     case "EQUIPMENT": return { type, item: "", quantity: 1 };
     case "INTERNSHIP": return { type, role: "", duration: "" };
+    case "TRAINING": case "SPONSORSHIP": return {type,title:"",details:""};
     default: return { type: "OTHER", title: "", details: "" };
   }
 };
@@ -72,7 +73,7 @@ export function challengePrizeValue(prize) {
     case "MENTORSHIP": return [prize.focus, prize.sessions && `${prize.sessions} sessions`].filter(Boolean).join(" · ");
     case "EQUIPMENT": return [prize.item, prize.quantity > 1 && `× ${prize.quantity}`].filter(Boolean).join(" ");
     case "INTERNSHIP": return [prize.role, prize.duration].filter(Boolean).join(" · ");
-    case "OTHER": return [prize.title, prize.details].filter(Boolean).join(" · ");
+    case "TRAINING": case "SPONSORSHIP": case "OTHER": return [prize.title, prize.details].filter(Boolean).join(" · ");
     default: return "";
   }
 }

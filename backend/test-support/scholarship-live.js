@@ -83,7 +83,7 @@ export async function visit({ db, now, service, user, org, role, application, si
         assert.ok(!pending.some(c => c.name === "brightway_session"));
         await page.locator("#login-mfa-code").fill(totp(secret, Math.floor(+now() / 30000)));
         await page.getByRole("button", { name: "Verify and log in" }).click();
-        await page.locator(".bw-op-application-row").first().waitFor();
+        await page.locator(role==="PUBLISH"?".bw-op-managed-card":".bw-op-application-row").first().waitFor();
         const cookies = await page.context().cookies();
         assert.ok(!cookies.some(c => c.name === "brightway_mfa"));
         const authenticated = cookies.find(c => c.name === "brightway_session" && c.httpOnly);
@@ -93,7 +93,7 @@ export async function visit({ db, now, service, user, org, role, application, si
         assert.ok(session.mfaVerifiedAt);
         console.log("Verified administrator sign-in with MFA");
       }
-      if (role && !["PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
+      if (role && !["COMPACT","PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();
       await work(page);
       assert.deepEqual(errors, []);

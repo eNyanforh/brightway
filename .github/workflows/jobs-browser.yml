@@ -61,6 +61,7 @@ jobs:
         working-directory: backend
         env:
           JOBS_LIVE: "1"
+          COMPETITION_LIVE: "1"
           HIRING_LIVE: "1"
           HIRING_WIDTH: ${{ matrix.width }}
         run: node --test test/opportunities.database.test.js

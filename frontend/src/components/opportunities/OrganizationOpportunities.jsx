@@ -1,3 +1,4 @@
+import {CompetitionPanel} from "./Competition";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { opportunitiesApi as api } from "../../api/opportunities";
@@ -202,7 +203,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
         {visible.map(o => {
           const type = OPPORTUNITY_TYPES[o.type];
           const next = PRIMARY_ACTIONS[o.status];
-          const secondary = transitions[o.status].filter(s => s !== next);
+          const secondary = transitions[o.status].filter(s => s !== next && !(o.type==="CHALLENGE" && s==="REMOVED" && ["PUBLISHED","PAUSED"].includes(o.status)));
           const live = o.status === "PUBLISHED";
           return <article key={o.id} className="bw-op-managed-card" aria-label={o.title}>
             <div className="bw-op-managed-head">
@@ -219,6 +220,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
               <span><NavigationIcon name="calendar" size={15} />Closes {dateLabel(o.deadline)}</span>
               <span><NavigationIcon name="opportunities" size={15} />{o.workMode === "REMOTE" ? "Online" : o.workMode === "HYBRID" ? "Hybrid" : "In person"}</span>
             </div>
+            {o.type==="CHALLENGE"&&<CompetitionPanel key={o.version} row={o} org={organization.id} refresh={()=>load()}/>}
             <div className="bw-op-managed-bottom">
               <div className="bw-op-managed-summary">
                 <span>{o.status === "DRAFT" ? "Not published" : o.status === "PUBLISHED" ? "Visible to eligible members" : o.status === "PAUSED" ? "Hidden from discovery" : "No longer accepting applications"}</span>
@@ -227,7 +229,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
                 {["DRAFT", "PAUSED"].includes(o.status) && <button type="button" className="bw-op-managed-edit"
                   disabled={blocked} onClick={() => setEditor(o)}><NavigationIcon name="edit" size={16} />Edit</button>}
                 {live && <Link className="bw-op-managed-view" to={`/opportunities/${o.id}`}>View listing<NavigationIcon name="chevron-right" size={15} /></Link>}
-                {next && <button type="button" className={next === "PUBLISHED" ? "bw-op-primary bw-op-managed-publish" : "bw-op-secondary bw-op-managed-pause"}
+                {next && !(o.details?.competition?.approval&&next==="PUBLISHED"&&!o.approvalBy) && <button type="button" className={next === "PUBLISHED" ? "bw-op-primary bw-op-managed-publish" : "bw-op-secondary bw-op-managed-pause"}
                   disabled={blocked} onClick={() => void changeStatus(o, next)}>
                   <NavigationIcon name={next === "PUBLISHED" ? "play" : "pause"} size={16} />{actionLabel(next, o.status)}
                 </button>}
@@ -236,7 +238,7 @@ export default function OrganizationOpportunities({ organization, disabled = fal
                   <div className="bw-op-managed-more-menu">
                     {secondary.map(action => <button key={action} type="button" disabled={blocked}
                       onClick={event => { event.currentTarget.closest("details").open = false; void changeStatus(o, action); }}>
-                      {actionLabel(action, o.status)}
+                      {o.type==="CHALLENGE"&&action==="REMOVED"?"Archive":o.type==="CHALLENGE"&&action==="CLOSED"?"Close submissions":actionLabel(action, o.status)}
                     </button>)}
                   </div>
                 </details>}
