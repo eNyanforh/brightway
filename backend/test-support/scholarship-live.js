@@ -26,6 +26,12 @@ process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
 // Reuse the integration suite's isolated identities and document store. No intercepted HTTP responses.
 export async function visit({ db, now, service, user, org, role, application, signIn = false }, work) {
+  if (role === "SHELL") {
+    assert.equal(process.env.NODE_ENV, "test");
+    assert.ok(process.env.TEST_DATABASE_URL);
+    assert.equal(process.env.DATABASE_URL, process.env.TEST_DATABASE_URL);
+  }
+  const previousClient = process.env.CLIENT_URL;
   const app = express();
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -47,12 +53,24 @@ export async function visit({ db, now, service, user, org, role, application, si
       const config = { sessions, clientUrl, nodeEnv: "test" };
       app.use("/api/v1/auth", express.json(), createSessionRoutes(config), createMfaRoutes({ ...config, mfa }));
     }
+    if(role === "SHELL") {
+      process.env.CLIENT_URL=clientUrl;
+      app.use("/api/v1/auth",express.json(),createSessionRoutes({sessions, clientUrl,nodeEnv:"test"}));
+    }
     app.use("/api/v1", express.json(), createOpportunityRoutes({ sessions, opportunities: service, clientUrl, nodeEnv: "test" }));
     const notifications = createNotificationsService({ prisma: db, now });
     app.use("/api/v1", createNotificationsRoutes({ notifications, sessions, clientUrl, nodeEnv: "test" }));
     const avatar = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#305470" } }).webp().toBuffer();
     const profiles = createOrganizationProfileService({ prisma: db, now, storage: { get: async () => avatar } });
     app.use("/api/v1", createOrganizationProfileRoutes({ sessions, profiles, clientUrl, nodeEnv: "test" }));
+    if (role === "SHELL") {
+      // The synthetic profile photo uses the same in-memory storage as organization avatars.
+      const { createPhotoService } = await import("../src/modules/photos/photo.service.js");
+      const { createPhotoRoutes } = await import("../src/modules/photos/photo.routes.js");
+      const photos = createPhotoService({ prisma: db, now, storage: { check() {}, get: async () => avatar } });
+      app.use("/api/v1", createPhotoRoutes({ photos, sessions, clientUrl, nodeEnv: "test" }));
+      app.use("/api/v1", express.json(), (await import("../src/routes/index.js")).default);
+    }
     app.use((error, req, res, next) => {
       res.status(error.status || 500).json({ success: false, message: error.message });
     });
@@ -62,6 +80,7 @@ export async function visit({ db, now, service, user, org, role, application, si
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>
       <meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>
       <script>window.fixture=${JSON.stringify(fixture)}</script><script type="module" src="/test-support/scholarship-live.jsx"></script>`)));
+    if(role==="SHELL") app.get("/explore", async (req,res)=>res.send(await vite.transformIndexHtml("/explore", '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/main.jsx"></script>')));
     app.use(vite.middlewares);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
     const page = await browser.newPage({ viewport: { width: role === "PRIMARY_ADMIN" ? 1280 : 390, height: 850 } });
@@ -71,7 +90,7 @@ export async function visit({ db, now, service, user, org, role, application, si
     if (!signIn) await page.context().addCookies([{ url: clientUrl, name: "brightway_session", value: token, httpOnly: true }]);
     page.on("response", res => { if (res.status() >= 400 && !(signIn && res.status() === 401 && res.url() === clientUrl + "/api/v1/auth/me")) errors.push([res.status(), res.url()]); });
     await page.clock.setFixedTime(now());
-    await page.goto(clientUrl);
+    await page.goto(role==="SHELL"?clientUrl+"/explore":clientUrl);
     try {
       if (signIn) {
         await page.locator("#login-identifier").fill(user.email);
@@ -93,7 +112,7 @@ export async function visit({ db, now, service, user, org, role, application, si
         assert.ok(session.mfaVerifiedAt);
         console.log("Verified administrator sign-in with MFA");
       }
-      if (role && !["COMPACT","PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
+      if (role && !["SHELL","COMPACT","PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();
       await work(page);
       assert.deepEqual(errors, []);
@@ -104,6 +123,11 @@ export async function visit({ db, now, service, user, org, role, application, si
     }
   } finally {
     await browser?.close();
+    if (role === "SHELL") {
+      await (await import("../src/config/database.js")).prisma.$disconnect();
+      if (previousClient === undefined) delete process.env.CLIENT_URL;
+      else process.env.CLIENT_URL = previousClient;
+    }
     await vite?.close();
     server.close();
     server.closeAllConnections();

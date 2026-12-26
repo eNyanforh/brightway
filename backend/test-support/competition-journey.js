@@ -1,5 +1,21 @@
 import assert from "node:assert/strict";
 import { processCompetitions } from "../src/modules/opportunities/competition.js";
+async function checkAccessibility(page, locator) {
+  const { default: axe } = await import("axe-core");
+  if (!(await page.evaluate(() => Boolean(window.axe))))
+    await page.addScriptTag({ content: axe.source });
+  const violations = await locator.evaluate(async (el) => {
+    const report = await window.axe.run(el, {
+      runOnly: {
+        type: "tag",
+        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+      },
+    });
+    return report.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]);
+  });
+  assert.deepEqual(violations, []);
+}
+
 export async function competitionJourney({
   db,
   org,
@@ -267,6 +283,7 @@ export async function competitionJourney({
         await card.getByText("Manage competition").click();
         await card.getByText("Configuration and history").click();
         await card.getByText("Updated conditions", { exact: true }).waitFor();
+        await checkAccessibility(page, card.locator(".competition").first());
         await card
           .getByRole("button", { name: "Load older revisions" })
           .click();
@@ -296,6 +313,10 @@ export async function competitionJourney({
         await editor.getByText("Add round").click();
         await editor.getByLabel("Round name").fill("Prototype");
         await editor.getByLabel("Round deadline").fill("2030-02-02T12:00");
+        await checkAccessibility(
+          page,
+          editor.locator("section.competition").first(),
+        );
         await editor.getByText("Add round").click();
         await editor.getByLabel("Round name").last().fill("Final");
         await editor
@@ -476,6 +497,35 @@ export async function competitionJourney({
       }),
       1,
     );
+    if (process.env.COMPETITION_SHELL === "1")
+      await visit(
+        {
+          db,
+          now,
+          service,
+          user: applicant,
+          org,
+          role: "SHELL",
+          application: published,
+        },
+        async (page) => {
+          await page.setViewportSize({ width: 1280, height: 900 });
+          const rail = page.locator(".bw-explore-open-opportunities");
+          await rail
+            .getByText("Competition recovery", { exact: true })
+            .first()
+            .waitFor({ timeout: 25000 });
+          await rail.getByText(/Browse all opportunities/).click();
+          await page.waitForURL("**/opportunities");
+          await page
+            .getByText("Competition recovery", { exact: true })
+            .first()
+            .click();
+          await page.waitForURL("**/opportunities/" + published.id);
+          await page.getByText("Open to all disciplines").waitFor();
+          console.log("REAL SHELL NAVIGATION OK");
+        },
+      );
     for (const role of ["COMPACT", "DISCOVER", "JOB_DETAIL"])
       await visit(
         {
@@ -496,8 +546,16 @@ export async function competitionJourney({
             .getByText("Competition recovery", { exact: true })
             .first()
             .waitFor();
-          if (role === "JOB_DETAIL")
+          if (role === "JOB_DETAIL") {
             await page.getByText("Open to all disciplines").waitFor();
+            await checkAccessibility(
+              page,
+              page
+                .getByRole("heading", { name: "Competition guide" })
+                .first()
+                .locator(".."),
+            );
+          }
         },
       );
     await visit(
