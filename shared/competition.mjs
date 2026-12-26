@@ -25,7 +25,7 @@ export const groups = {
     website: "Official website",
     resources: "Resources",
     venue: "Venue or online location",
-    alt: "Cover image description",
+    alt: "Alternative text for cover image",
   },
   "Registration and submissions": {
     registration: "Registration requirements",
