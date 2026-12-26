@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { terms, actions } from "../../../../shared/hiring.mjs";
 import { jobLabels } from "../../../../shared/job-pipeline.mjs";
@@ -347,6 +347,8 @@ export default function Hiring({ org, id, onChange }) {
     [chosen, pick] = useState(""),
     [action, choose] = useState("");
   const [tab, show] = useState("All");
+  // Keep the same command identity if a committed response is lost.
+  const retry = useRef(null);
   const [result, setResult] = useState({});
   const list = rows || [];
   const row = org ? list.find((r) => r.id === chosen) : rows?.[0];
@@ -363,13 +365,11 @@ export default function Hiring({ org, id, onChange }) {
     say("");
     try {
       if (params) {
-        await api.hiringAction(org, row.id, {
-          expectedVersion: row.version,
-          action,
-          key: crypto.randomUUID(),
-          params,
-          message,
-        });
+        const command = { expectedVersion: row.version, action, params, message };
+        const signature = JSON.stringify([org, row.id, command]);
+        if (retry.current?.signature !== signature) retry.current = { signature, key: crypto.randomUUID() };
+        await api.hiringAction(org, row.id, { ...command, key: retry.current.key });
+        retry.current = null;
         say("Action recorded.");
         choose("");
         onChange?.();

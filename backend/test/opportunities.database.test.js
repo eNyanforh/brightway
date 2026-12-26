@@ -184,7 +184,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       ...(version === 0 ? { capacity: 1 } : {}), assignments: role ? [{ membershipId: memberId, role }] : [] });
     const liveJobs = process.env.JOBS_LIVE === "1";
     const visitJob = liveJobs && (await import("../test-support/scholarship-live.js")).visit;
-    if (liveJobs) await visitJob({ db, now, service, org, user: owner, role: "PRIMARY_ADMIN", application: app }, async page => {
+    if (liveJobs) await visitJob({ db, now, service, org, user: owner, role: "PRIMARY_ADMIN", signIn: true, application: app }, async page => {
       page.on("dialog", d => d.accept());
       await page.getByText(/Back to applications/).click();
       await page.getByText("Job recruitment", { exact: true }).click();
@@ -817,6 +817,8 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       await db.opportunity.deleteMany({ where: { organizationId: { in: organizations } } }); await db.opportunityUploadBudget.deleteMany({ where: { accountId: { in: ids } } });
       await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } }); await db.networkFollow.deleteMany({ where: { followerId: { in: ids } } });
       await clearOrganizationProfiles(db, organizations); await db.organizationMembership.deleteMany({ where: { organizationId: { in: organizations } } }); await db.organization.deleteMany({ where: { id: { in: organizations } } }); await db.organizationRequest.deleteMany({ where: { id: { in: requests } } });
+      await db.mfaLoginChallenge.deleteMany({ where: { accountId: { in: ids } } });
+      await db.mfaAudit.deleteMany({ where: { accountId: { in: ids } } });
       await db.profile.deleteMany({ where: { personId: { in: accounts.map(a => a.personId) } } }); await db.photoAsset.deleteMany({ where: { id: { in: photos } } }); await db.session.deleteMany({ where: { accountId: { in: ids } } }); await db.mfaFactor.deleteMany({ where: { accountId: { in: ids } } }); await db.manualIdentityRequest.deleteMany({ where: { accountId: { in: ids } } }); await db.account.deleteMany({ where: { id: { in: ids } } }); await db.person.deleteMany({ where: { id: { in: accounts.map(a => a.personId) } } });
     } finally { await db.$disconnect(); }
   }

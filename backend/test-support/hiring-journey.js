@@ -26,6 +26,7 @@ export async function journey({
     "SCREENING_REVIEWER",
     "RECRUITER",
     "HIRING_MANAGER",
+    "INTERVIEWER",
   ]) {
     const user = await person("staff", true);
     const membership = await db.organizationMembership.create({
@@ -38,7 +39,7 @@ export async function journey({
     });
     staff.push({ ...user, assignment: { membershipId: membership.id, role } });
   }
-  const [panel, approver, second, screening, otherScreening, recruiter, manager] = staff;
+  const [panel, approver, second, screening, otherScreening, recruiter, manager, outgoing] = staff;
   const body = listing("JOB", []);
   body.details.vacancies = 2;
   body.title = "Field supervision specialist";
@@ -168,6 +169,17 @@ export async function journey({
           for (const [k, v] of Object.entries(params.fields))
             await form.getByLabel(terms[k], { exact: true }).fill(k === "expires" ? v.slice(0, 16) : v);
         }
+        if (item === a && action === "ACCEPT") {
+          // Commit the real request, then drop its response before Chromium receives it.
+          await page.route("**/hiring", async route => {
+            const committed = await route.fetch();
+            assert.ok(committed.ok());
+            await route.abort("connectionreset");
+          }, { times: 1 });
+          await form.getByText("Confirm action").click();
+          await view.getByRole("alert").filter({ hasText: "Unable to reach" }).waitFor();
+          assert.equal(await db.hiringRecord.count({where:{applicationId:a.id,action:"ACCEPT"}}),1);
+        }
         const response = page.waitForResponse(
           (r) => r.request().method() === "POST" && r.url().endsWith("/hiring"),
         );
@@ -232,8 +244,32 @@ export async function journey({
       { label: "Communication", weight: 40 },
     ],
   };
-  await race(a, "SCHEDULE", round);
-  await assert.rejects(invoke(b, "SCHEDULE", round), { status: 409 });
+  const initial = { ...round, panel: [outgoing.id] };
+  await race(a, "SCHEDULE", initial);
+  if (visit) {
+    await visit({ db, now, service, org, user: a.user, application: a, role: "INBOX" }, async page => {
+      const link = page.getByRole("link", {name: /Interview invitation/});
+      assert.equal(await link.getAttribute("href"), "/applications/" + a.id);
+      const unread = page.locator("li").filter({has:link}).getByText("Mark read");
+      await unread.click();
+      await unread.waitFor({state:"detached"});
+      await link.click();
+      await page.getByText("Interviews and employment offers", {exact:true}).click();
+      await page.getByText("Bring CV", {exact:true}).waitFor();
+    });
+    assert.ok((await db.platformNotification.findFirstOrThrow({
+      where: {recipientId:a.user.id,kind:"JOB_HIRING",title:{startsWith:"Interview invitation"}}
+    })).readAt);
+  }
+  await assert.rejects(invoke(b, "SCHEDULE", initial), { status: 409 });
+  const invitation = (await service.hiringList(outgoing.actor, org.id)).find(row => row.id === a.id).rounds[0];
+  assert.ok(await service.hiringCalendar(outgoing.actor, org.id, a.id, invitation.id));
+  await service.saveJobTeam(owner.actor, org.id, job.id, {
+    expectedVersion: 1,
+    assignments: staff.filter(user => user !== outgoing).map(user => user.assignment),
+  });
+  assert.equal((await service.hiringList(outgoing.actor, org.id)).length, 0);
+  await assert.rejects(service.hiringCalendar(outgoing.actor, org.id, a.id, invitation.id), { status: 403 });
   if (visit)
     await visit({ db, now, service, org, user: a.user, application: a }, async (page) => {
       await page.getByText("Interviews and employment offers", { exact: true }).click();
@@ -248,7 +284,7 @@ export async function journey({
   await act(a, "SCHEDULE", { ...round, panel: [panel.id, second.id], local: "2030-01-18T11:00" });
   await act(a, "CONFIRM", {}, a.user);
   advance("2030-01-18T10:40:00Z");
-  await processHiring(db, now());
+  await Promise.all([processHiring(db, now()), processHiring(db, now())]);
   await processHiring(db, now());
   advance("2030-01-18T12:00:00Z");
   await act(a, "COMPLETE");
@@ -341,6 +377,13 @@ export async function journey({
   await issue(a);
   assert.equal((await service.hiringList(owner.actor, org.id))[0].templates[0].fields.salary, undefined);
   await issue(b);
+  if (!browser) {
+    // Closing intake must not cancel outstanding offers or interview decisions.
+    await act(d, "SCHEDULE", { ...round, local: "2030-01-18T16:00" });
+    await service.setStatus(owner.actor, org.id, job.id, { expectedVersion: job.version, status: "CLOSED" });
+    assert.ok(!(await service.browse(a.user.actor, { type: "JOB" })).items.some(row => row.id === job.id));
+    await act(d, "CANCEL");
+  }
   await assert.rejects(invoke(c, "PROMOTE"), { status: 409 });
   if (visit)
     await visit({ db, now, service, org, user: a.user, application: a }, async (page) => {
@@ -388,6 +431,18 @@ export async function journey({
       }
     });
   assert.equal(report.summary.Applications, apps.length);
+  assert.equal(report.summary["Screening completed"], apps.length);
+  assert.equal(report.summary["Shortlist rate"], browser ? "80%" : "100%");
+  assert.equal(report.summary["Average days to shortlist"], 0);
+  const submitted = await db.opportunityApplication.findUniqueOrThrow({
+    where: { id: a.id }, select: { submittedAt: true },
+  });
+  const day = (offset) => new Date(+submitted.submittedAt + offset * 86400000).toISOString().slice(0, 10);
+  const read = (dates) => service.hiringList(owner.actor, org.id, null, { job: job.id, ...dates });
+  assert.deepEqual((await read({ start: day(0), end: day(0) })).summary, report.summary);
+  for (const dates of [{ end: day(-1) }, { start: day(1) }])
+    assert.equal((await read(dates)).summary.Applications, 0);
+  await assert.rejects(read({ start: day(1), end: day(-1) }), { status: 400 });
   assert.equal(report.summary["Confirmed hires"], 2);
   assert.equal(report.summary.Expired, 1);
   assert.equal(report.summary.Attended, 2);
@@ -416,7 +471,8 @@ export async function journey({
         .waitFor();
       assert.equal(await page.getByText("Private assessment").count(), 0);
     });
-  await act(a, "CLOSE");
+  if (browser) await act(a, "CLOSE");
+  else await assert.rejects(invoke(a, "CLOSE"), { status: 403 });
   const logs = await db.organizationStaffAudit.findMany({
     where: { entityId: { in: apps.map((x) => x.id) }, action: { startsWith: "HIRING_" } },
   });

@@ -50,7 +50,7 @@ npx prisma validate
 npx prisma migrate status
 ```
 
-Review pending changes. Stop for failed or diverged migration histories. On main apply 20261225100000_jobs_pipeline, 20261225150000_job_discovery and 20261225180000_job_catalog in order if pending. Prisma deploy applies all pending migrations in order. After confirming the dump and expected migration list run from backend:
+Review pending changes. Stop for failed or diverged migration histories. On main apply 20261225100000_jobs_pipeline, 20261225150000_job_discovery, 20261225180000_job_catalog and 20261225210000_hiring in order if pending. Prisma deploy applies all pending migrations in order. After confirming the dump and expected migration list run from backend:
 
 ```bash
 npx prisma migrate deploy
@@ -58,7 +58,7 @@ npx prisma generate
 npx prisma migrate status
 ```
 
-Main at cdf5243 has 86 migrations. To validate the draft, use a separate restored database, switch to jobs-phase3 and repeat validation and deployment there. Migration 20261225210000_hiring is number 87. It changes the job stage checks and capacity trigger and adds three tables. Test the validation lock on representative data and apply before updated API startup. Stop old writers during cutover.
+Main at 35a813b includes migration 87 (20261225210000_hiring). It changes the job stage checks and capacity trigger and adds three tables. Test the validation lock on representative data and apply before updated API startup. Stop old writers during cutover.
 
 To restore into a new local database after stopping writers, use the same shell with DUMP defined. Choose a fresh destination and stop if creation fails.
 
@@ -89,7 +89,7 @@ For the browser variant run this command separately from backend with an isolate
 JOBS_LIVE=1 HIRING_LIVE=1 HIRING_WIDTH=390 node --test test/opportunities.database.test.js
 ```
 
-Use HIRING_WIDTH=1280 for desktop. This run uses real React, Express and PostgreSQL with injected authenticated sessions and test file storage. Five drafts are initialized through the service. Browser actions then save, reload, submit, screen, shortlist four applicants and reject one. Hiring controls cover rescheduling, two independent assessments, correction, return for revision, approval, issuance, responses, promotion and closure. The service variant retains simultaneous request checks. Run both. HIRING_CAPTURES can point to a local directory for screenshots of synthetic data only.
+Use HIRING_WIDTH=1280 for desktop. This run uses real React, Express and PostgreSQL with interactive administrator sign-in, other seeded sessions and test file storage. Five drafts are initialized through the service. Browser actions then save, reload, submit, screen, shortlist four applicants and reject one. Hiring controls cover rescheduling, two independent assessments, correction, return for revision, approval, issuance, responses, promotion and closure. The service variant retains simultaneous request checks. Run both. HIRING_CAPTURES can point to a local directory for screenshots of synthetic data only.
 
 Offer generation uses Helvetica with embedded subsets of OFL Noto Sans and Noto Sans SC from npm for supported fallback glyphs. Unsupported code points block submission for approval. Test any additional writing systems and complex shaping before rollout. Templates support text letterhead. A calendar agenda and ICS downloads are available.
 
@@ -100,3 +100,7 @@ See [the audit](jobs-audit-194.md) for measurements and release limits. Keep an 
 The Jobs browser acceptance workflow runs two separate pull-request jobs for relevant code changes. Each uses a fresh PostgreSQL 16 service and the locked Playwright Chromium version. Run the opt-in command above at both widths to reproduce locally. The ordinary database checks retain the concurrent service path.
 
 The comparison scenario scores two candidates at 93 and 83. It checks identity and ordering in both the manager response and the rendered workspace. Scoring does not select or hire a candidate. The report scenario selects the synthetic vacancy, reads the downloaded CSV, matches every label and value against the authorized summary, and independently verifies core counts and rates against the expected decisions. This comparison does not validate every reporting formula. Synthetic sessions and attachment storage remain in use.
+
+See [current acceptance evidence](opportunities-status.md). An unchanged retry of the latest hiring command in a mounted workspace reuses the command key until success. Reloading fetches persisted state. Review the current record before repeating a decision after navigation. The desktop CI job checks a logical backup in its disposable database container by restoring into a fresh database and comparing a probe and completed migration checksums. This cannot verify external documents or recovery time on a production-sized database.
+
+The report uses inclusive UTC submission dates. Screening completed counts distinct applications that entered screening and later reached either shortlist or rejection. Early rejections without screening do not count. The shortlist rate uses all applications in the cohort. Average time to shortlist uses the first shortlist event and excludes invalid historical negative intervals. Stage changes use the same service clock as submission.

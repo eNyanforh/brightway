@@ -396,7 +396,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   function ensureReviewOpen(app) {
     if (app.opportunity.type !== "SCHOLARSHIP" || !reviewOpen(app)) throw fail(409, "This scholarship application is not open for assessment.");
   }
-  const jobs = recruitment({ organizationWork, reviewerMembership, eligibleReviewer, review: REVIEW,
+  const jobs = recruitment({ now, organizationWork, reviewerMembership, eligibleReviewer, review: REVIEW,
     lockOpportunity, audit, reviewedApplication, reviewProjection, page });
   return {
     ...jobs.methods,
