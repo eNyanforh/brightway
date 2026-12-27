@@ -260,3 +260,7 @@ Under implementation. Migration 001500 adds membership-bound section duties and 
 ### Private media gate
 
 CAMPUS_SCAN_ATTACHMENTS enables local ClamAV checks for documents and images. CAMPUS_PRIVATE_MEDIA additionally requires scanning and FFmpeg normalization of short MP3 and MP4 uploads. Both remain off by default. Local FFmpeg normalization and ffprobe inspection succeeded for a one-second blue video and silent audio. Three simulated scanner policy tests passed. ClamAV binaries, signature updates, isolated deployment and private R2 verification remain blocked here. No public bucket or third-party upload fallback.
+
+### Course lifecycle and weekly scheduling
+
+Migration 001600 adds draft snapshots and revision checks. POST degree/editCourse, duplicateCourse and reschedule are academic manager operations. Copies preserve course requirements without copying enrollment, private content or instructor assignments. Existing publication history remains intact. Changes to recurring schedules check teacher, room and student conflicts and notify active students. One-off exceptions and automated reminder delivery remain outstanding.

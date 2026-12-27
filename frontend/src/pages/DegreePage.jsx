@@ -35,6 +35,9 @@ const forms = {
   window:["Add calendar event","termId category name start end"],
   year: ["Create academic year", "name start end"],
   term: ["Create academic period", "yearId name kind start end opens closes"],
+  editCourse:["Edit draft","name description objectives credits hours elective"],
+  duplicateCourse:["Duplicate as draft","code"],
+  reschedule:["Change weekly timetable","username room weekday startMinute endMinute"],
   course: ["Create course", "curriculumId code name description objectives credits hours elective published"],
   requirement: ["Add course requirement","courseId requiredId concurrent"],
   priorCredit: ["Record verified prior credit","studentId courseId evidence"],
@@ -54,9 +57,10 @@ const forms = {
   discussion: ["Start a discussion", "body"],
   announcement: ["Post announcement", "body"],
 };
-function Editor({ name, data, save, busy }) {
+function Editor({ name, data, save, busy, record }) {
   const [title, fields] = forms[name];
-  const defaults = name === "settings" ? data.settings || { timezone: "Africa/Monrovia", width: 6, includeYear: true, maxCredits: 18 } : {};
+  const defaults = record ? (name === "reschedule" ? {...record,username:record.teacher.username,
+    startMinute:time(record.startMinute),endMinute:time(record.endMinute)} : name === "duplicateCourse" ? {} : record) : name === "settings" ? data.settings || { timezone: "Africa/Monrovia", width: 6, includeYear: true, maxCredits: 18 } : {};
   const submit = event => {
     event.preventDefault();
     const input = Object.fromEntries(new FormData(event.currentTarget));
@@ -71,6 +75,13 @@ function Editor({ name, data, save, busy }) {
         input[field] = 60 * h + m;
       }
     }
+    if (name === "reschedule") {
+      if (!window.confirm("Update this section and notify active students?")) return;
+      input.offeringId=record.id;
+      input.revision=record.revision;
+    }
+    if (name === "editCourse" || name === "duplicateCourse") input.courseId=record.id;
+    if (name === "editCourse") input.revision=record.revision;
     if (name === "priorCredit" && !window.confirm("Confirm that the external record was verified. This award cannot be edited here.")) return;
     if (name === "status") input.expected = data.student.find(row => row.id === input.studentId).status;
     if (data.offering) input.offeringId = data.offering.id;
@@ -93,7 +104,7 @@ function Editor({ name, data, save, busy }) {
       const source = field.slice(0, -2);
       const list = field === "requiredId" ? data.course : field === "moduleId" ? data.modules : field === "offeringId" ? data.offerings :
         field === "studentId" && data.roster ? data.roster.map(r => r.student) : data[source];
-      const caption = ({ requiredId:"Required course", concurrent:"Allow concurrent registration", evidence:"Verified external record reference", sourceId:"Published Learning program", admissionId:"Accepted applicant", number: "Student number", username: ["appoint","duty"].includes(name) ? "Staff username" : name === "offering" ? "Lecturer username" : "Student username",
+      const caption = ({ requiredId:"Required course", concurrent:"Allow concurrent registration", evidence:"Verified external record reference", sourceId:"Published Learning program", admissionId:"Accepted applicant", number: "Student number", username: ["appoint","duty"].includes(name) ? "Staff username" : ["offering","reschedule"].includes(name) ? "Lecturer username" : "Student username",
         width: "Number of digits", includeYear: "Include year in student number", timezone: "Time zone (IANA)",
         startMinute: "Start time", endMinute: "End time", body: "Text", position: "Sequence number", hours: "Contact hours" })[field] || label(field);
       const props = { name: field, required: !optional, defaultValue: defaults[field] ?? "" };
@@ -101,7 +112,7 @@ function Editor({ name, data, save, busy }) {
         {flags.includes(field) ? <input name={field} type="checkbox" defaultChecked={defaults[field]} /> :
           field.endsWith("Id") ? <select {...props}><option value="">Select…</option>{list.filter(r => !r.archived).map(r =>
             <option key={r.id} value={r.id}>{source === "curriculum" ? (data.program.find(p => p.id === r.programId)?.code || "") + " · " : ""}{describe(r)} {r.status}</option>)}</select> :
-          field === "weekday" ? <select {...props}>{day.map((d,i) => d && <option value={i} key={d}>{d}</option>)}</select> :
+          field === "weekday" ? <select {...props} defaultValue={defaults.weekday ?? 1}>{day.map((d,i) => d && <option value={i} key={d}>{d}</option>)}</select> :
           options[field] ? <select name={field} defaultValue={defaults[field]}>{options[field].map(o => <option key={o} value={o}>{o.replaceAll("_", " ")}</option>)}</select> :
           ["gradingBands","body","description","requirements","graduation","objectives"].includes(field) ? <textarea {...props} maxLength={8000} /> :
           <input {...props} type={field.endsWith("At") ? "datetime-local" : field === "url" ? "url" : numeric.includes(field) ? "number" : dates.includes(field) || field === "heldOn" ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
@@ -436,9 +447,18 @@ function Dashboard({ data, id, busy, save }) {
           {row.progress.marked > 0 && <p>Attendance · {row.progress.present} of {row.progress.marked} sessions</p>}
         </>}
         {(row.assigned || row.enrolled) && <Link to={`/campus/${id}/degree/${row.id}`}>Open classroom</Link>}
+        {data.manager && <Editor name="reschedule" record={row} {...{data,busy,save}} />}
         {data.manager && <button disabled={busy} onClick={() => { if (window.confirm("Archive this section and close classroom access?")) save("archive", { type:"offering", id:row.id }); }}>Archive section</button>}
       </article>)}
     </section>
+    {data.manager && <details><summary>Course catalog management</summary>
+      {data.course.filter(filter).filter(r=>!r.archived).map(row => <article key={row.id}>
+        <strong>{describe(row)} · {row.published ? "Published" : "Draft"} · Revision {row.revision}</strong>
+        {!row.published && <Editor name="editCourse" record={row} {...{data,busy,save}} />}
+        <Editor name="duplicateCourse" record={row} {...{data,busy,save}} />
+        <button disabled={busy} onClick={()=>{if(window.confirm("Archive this course and close all its classrooms?")) save("archive",{type:"course",id:row.id});}}>Archive course</button>
+      </article>)}
+    </details>}
     {data.registrar && <section><h2>Academic records</h2>{["faculty","department","program","curriculum","year","term","course","student"].map(k =>
       <details key={k}><summary>{label(k)} records</summary>{data[k].filter(filter).map(row => <p key={row.id}>{describe(row)} {row.status} {row.archived && "Archived"}</p>)}</details>)}</section>}
   </>;

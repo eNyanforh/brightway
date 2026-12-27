@@ -3215,6 +3215,8 @@ model DegreeTerm {
 }
 
 model DegreeCourse {
+  revision Int @default(1)
+  versions DegreeRevision[]
   requirements DegreeRequirement[] @relation("Requires")
   requiredBy DegreeRequirement[] @relation("RequiredBy")
   priorCredits DegreePriorCredit[]
@@ -3264,6 +3266,7 @@ model DegreeStudent {
 }
 
 model DegreeOffering {
+  revision Int @default(1)
   duties DegreeDuty[]
   sittings DegreeSitting[]
   meetings DegreeMeeting[]
@@ -3539,4 +3542,15 @@ model DegreeSitting {
   cancelled Boolean @default(false)
   offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
   @@index([campusId,start,end],map:"degree_sittings")
+}
+
+model DegreeRevision {
+  id String @id @default(uuid())
+  campusId String
+  courseId String
+  revision Int
+  snapshot Json
+  createdAt DateTime @default(now())
+  course DegreeCourse @relation(fields:[campusId,courseId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  @@unique([campusId,courseId,revision])
 }
