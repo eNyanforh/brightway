@@ -2,7 +2,43 @@
 
 Developer B · 2026-12-27 · target 2027-01-31 · release blocked
 
-## Current decision · 27 December 2026
+## Release decision after #216
+
+**Blocked for production.** Phase 2 and Phase 3 are under implementation. Phase 4 has not started for degrees. Keep production disabled. No PR was merged. The target remains January 31, 2027. This section supersedes the earlier status snapshots below.
+
+Main was 89d6b58 at reconciliation. [Shared schema coordination on #213](https://github.com/eNyanforh/brightway/pull/213#issuecomment-8126147254) is pending Developer A's response. Do not treat the message as sign-off. No Opportunities implementation was changed. Review the following dependent PRs in order after #216. All 28 workflows triggered on the listed revisions passed. The first #217 run rejected an invalid ALTER TABLE statement before application. The corrected migration passed on a fresh isolated database.
+
+| Change and revision | Scope | Status | Runs |
+|---|---|---|---|
+| [#217](https://github.com/eNyanforh/brightway/pull/217) · 3aa158f | Learning program mapping and inactive admission placement | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52145081686) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52145081749) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52145081689) |
+| [#218](https://github.com/eNyanforh/brightway/pull/218) · dc82a96 | Private replies, locking, reporting, pinning and editing | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52145107729) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52145107751) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52145107721) |
+| [#219](https://github.com/eNyanforh/brightway/pull/219) · b00597f | Prior credit, prerequisites, corequisites and course publication | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52145292684) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52145292641) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52145292658) |
+| [#220](https://github.com/eNyanforh/brightway/pull/220) · 1a5707f | Module release, sequencing and content editing | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52145464067) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52145464018) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52145464106) |
+| [#221](https://github.com/eNyanforh/brightway/pull/221) · f75d2b0 | Role-specific dashboard summaries | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52145613532) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52145613585) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52145613519) |
+| [#222](https://github.com/eNyanforh/brightway/pull/222) · c12e077 | Academic windows, closure and verified contact details | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52145800014) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52145800101) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52145800070) |
+| [#223](https://github.com/eNyanforh/brightway/pull/223) · 435e5fd | Scoped, version-bound leadership appointments | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52146018028) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52146018009) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52146017967) |
+| [#224](https://github.com/eNyanforh/brightway/pull/224) · f792400 | Transactional private classroom notifications | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52146168462) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52146168455) |
+| [#225](https://github.com/eNyanforh/brightway/pull/225) · a44befd | Populated migration rehearsal | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52146337479) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52146337465) |
+| [#226](https://github.com/eNyanforh/brightway/pull/226) · cb11d59 | Approved external readings and recorded video references | Tested | [combined](https://github.com/eNyanforh/brightway/actions/runs/52146523174) · [browser](https://github.com/eNyanforh/brightway/actions/runs/52146523227) · [PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52146523244) |
+
+### Evidence on cb11d59
+
+- Backend tests passed 482, failed 0 and skipped 55. PostgreSQL separately passed 97 tests before and 97 after restore with no skips. Migration replay, clean deployment and the populated upgrade from 97 to 104 migrations passed. The upgrade retained the synthetic student's number, program, level and role restrictions. The archive comparison includes records and resource metadata, not object storage bytes.
+- Frontend passed 504 tests, build and 14 synthetic browser cases. Lint produced seven warnings and no errors. Five policy tests passed locally.
+- Two combined browser runs passed using actual Campus services, Prisma and PostgreSQL, a stubbed account shell, synthetic users and memory file storage. The classroom axe scan covered the learner view. Dashboard through announcement observations were 860 and 844 ms. These are not production load tests. Some setup and teaching steps used HTTP or service calls outside the UI.
+- Changes since #216 cover 29 files including seven new migration directories, Prisma relationships, Campus workflows, the degree service and validation modules, grade-school and TVET admission filters, DegreePage, database tests, policy tests, browser fixtures and technical documentation. See [architecture and API contracts](campus-higher-education.md).
+
+### Remaining acceptance work
+
+| Area | Status | Next acceptance check |
+|---|---|---|
+| Institution and people | Under implementation | Complete leadership/profile configuration, grading rules, returning student registration, semester changes, assistant and examination officer permission boundaries. Review guardian and minor protections with real institutional policies. |
+| Courses and teaching | Under implementation | Finish catalog lifecycle and version history, richer lesson authoring, accessible pagination, bulk attendance and session changes, moderation escalation, student timetable exceptions and reminder delivery. Verify inactive, suspended and reassigned roles across every engine. |
+| Files and live classes | Blocked | Validate a private storage deployment, recovery of objects, approved scanning and transcoding for Office, audio and video. Confirm provider meeting admission controls. Public reference links cannot replace protected recordings. Native conferencing remains outside the launch path. |
+| Regression | Under implementation | Test the reviewed combined tree with Developer A's changes, complete signup-to-results journeys, manual accessibility, low-bandwidth, performance and privacy review. |
+| Degree assessments and records | Not started | After the Phase 2 and 3 gates, implement assignments and immutable submission history, examinations, scoring, publication and transcripts. Do not infer grades from learner activity or prior-credit records. |
+
+## Historical decision · 27 December 2026
 
 **Blocked for production.** The following snapshot supersedes earlier scope and test summaries retained below. Latest main checked at 89d6b58. Integrated review candidates include #212 unchanged. Use the sequence in [the architecture decision](campus-higher-education.md). No merge, production database operation or live activation took place.
 
