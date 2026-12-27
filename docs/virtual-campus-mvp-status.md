@@ -282,3 +282,7 @@ Both registration and approval recheck one-off moves against existing sections, 
 ### Subsequent bookings
 
 Under implementation. Recheck future moved sessions when adding or revising a weekly timetable, creating an examination sitting or scheduling a live meeting. Reject overlapping resources within the institution. Two PostgreSQL assertions cover a later offering and a later meeting. No migration or API change.
+
+### Seven-day agenda
+
+Under implementation. GET degree includes an agenda for assigned and enrolled sections on the current page, including local dates, rooms, moves and in-progress status at request time. A holiday cannot silently displace an existing moved session. The dashboard refreshes on request. Background reminder delivery and daylight-saving transition review remain open. Twelve local tests passed.

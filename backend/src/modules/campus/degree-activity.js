@@ -1,3 +1,4 @@
+import { academicClock, classAgenda } from "./degree-policy.js";
 // Derive scope from the already authorized dashboard. Registrar access alone
 // never grants access to class discussion bodies or instructor summaries.
 export async function degreeActivity(ctx, data, instant, released) {
@@ -13,6 +14,16 @@ export async function degreeActivity(ctx, data, instant, released) {
   const authorized = data.offerings.filter(row => row.assigned || row.enrolled);
   if (!authorized.length) return;
   const scope = {...key,offeringId:{in:authorized.map(row => row.id)}};
+  const zone = ctx.settings.timezone;
+  const today = academicClock(instant,zone).date;
+  const until = new Date(Date.parse(today)+7*86400000);
+  const horizon = new Date(until.getTime()+86400000);
+  const changes = await db.degreeException.findMany({where:{...scope,OR:[
+    {originalDate:{gte:today,lt:until.toISOString().slice(0,10)}},{start:{lt:horizon},end:{gt:instant}}
+  ]}});
+  const holidays = await db.degreeWindow.findMany({where:{...key,cancelled:false,category:"HOLIDAY",
+    start:{lt:horizon},end:{gt:instant}},select:{start:true,end:true}});
+  data.agenda = classAgenda(authorized,changes,holidays,instant,zone);
   data.announcements = await db.degreePost.findMany({where:{...scope,kind:"ANNOUNCEMENT",hidden:false},
     select:{id:true,offeringId:true,body:true,createdAt:true},orderBy:{createdAt:"desc"},take:5});
   data.sessions = await db.degreeMeeting.findMany({where:{...scope,cancelled:false,endsAt:{gt:instant}},
