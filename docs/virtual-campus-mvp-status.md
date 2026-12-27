@@ -168,3 +168,7 @@ Under implementation after #211, degree/request, degree/retract and degree/decid
 ### Attendance review
 
 [#214](https://github.com/eNyanforh/brightway/pull/214) follows #211. Attendance review follows registration. Migration 000600 adds revision and finalizedAt to existing marks. Under implementation, POST degree/finalize and degree/correct use the existing authenticated classroom and require an assigned instructor. Students see finalized marks only. Corrections after finalization require additional registrar authority. Export covers up to 500 marks, with no export when results are truncated. The combined test compares populated synthetic tables in a second PostgreSQL database. It does not back up R2 objects or prove restoration of production data. Session-level scheduling and bulk marking remain outstanding.
+
+### Phase 2 placement
+
+Under implementation on top of #216. Migration 000700 links published Learning programs and accepted applications to internal programs and students. POST degree/place accepts only admissionId and curriculumId. Registration remains inactive and consumes no seat. See architecture document for control boundaries. Campus Actions target main and task branches on one checkout. Developer A coordination posted on #213 before integration.

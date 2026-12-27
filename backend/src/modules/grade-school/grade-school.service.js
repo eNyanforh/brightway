@@ -106,7 +106,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async acceptedAdmissions(actor, campusId, input = {}) {
       const q = s.parse(s.query, input);
       return work(actor, campusId, false, true, async db => {
-        const where = { status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId }, schoolRegistration: null,
+        const where = { status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId }, schoolRegistration: null, degreeStudent: null,
           ...(q.q ? { applicant: { OR: [{ username: { contains: q.q, mode: "insensitive" } }, { person: { firstName: { contains: q.q, mode: "insensitive" } } }, { person: { lastName: { contains: q.q, mode: "insensitive" } } }] } } : {}) };
         if (q.cursor && !await db.admissionApplication.findFirst({ where: { ...where, id: q.cursor } })) throw s.fail(404, "Admission page is unavailable.");
         const rows = await db.admissionApplication.findMany({ where, select: { id: true, applicant: { select: identity }, cycle: { select: { title: true } } }, orderBy: { id: "asc" }, take: 51,
@@ -177,7 +177,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         if (student && ["SUSPENDED", "FORMER"].includes(student.status)) throw s.fail(409, "Restore the student membership before registering another period.");
         if (data.source === "RETURNING" && (!student || !await db.gradeSchoolRegistration.findFirst({ where: { studentId: student.id, periodId: { not: data.periodId }, activatedAt: { not: null } } }))) throw s.fail(400, "Returning registration requires a previous activated school registration.");
         if (data.admissionId) {
-          const admission = await db.admissionApplication.findFirst({ where: { id: data.admissionId, applicantId: account.id, status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId } } });
+          const admission = await db.admissionApplication.findFirst({ where: { id: data.admissionId, degreeStudent: null, applicantId: account.id, status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId } } });
           if (!admission) throw s.fail(400, "Select an accepted admission for this student and school.");
         }
         const electives = await db.gradeSchoolOffering.findMany({ where: { campusId, id: { in: data.electiveIds }, periodId: data.periodId, sectionId: data.sectionId, mode: "ELECTIVE" } });
