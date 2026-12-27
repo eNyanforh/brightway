@@ -18,6 +18,11 @@ export const degreeInputs = Object.freeze({
     }),
     prefix: code, includeYear: z.boolean(), width: z.int().min(3).max(12), maxCredits: count,
   }),
+  duty: form({username,offeringId:id,duty:z.enum(["ASSISTANT","EXAM_OFFICER"])}),
+  revokeDuty: form({id}),
+  propose: form({offeringId:id,title:label,position:count}),
+  sitting: form({offeringId:id,name:label,room:label,startsAt:date,endsAt:date}).refine(v=>v.startsAt<v.endsAt),
+  cancelSitting: form({id,offeringId:id}),
   appoint: form({ username, role:z.enum(["DEAN","HEAD","DIRECTOR"]), facultyId:id.optional(), departmentId:id.optional() })
     .refine(v => (v.role==="DEAN") === !!v.facultyId && (v.role==="HEAD") === !!v.departmentId),
   revokeAppointment: form({ id }),

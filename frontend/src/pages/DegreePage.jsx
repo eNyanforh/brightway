@@ -14,6 +14,7 @@ const flags = ["concurrent", "includeYear", "elective", "published"];
 const numeric = ["width", "maxCredits", "credits", "revision", "hours", "capacity", "weekday", "position", "minutes"];
 const dates = ["start", "end", "opens", "closes"];
 const options = {
+  duty:["ASSISTANT","EXAM_OFFICER"],
   role:["DIRECTOR","DEAN","HEAD"],
   category:["ADD_DROP","TEACHING","EXAM","HOLIDAY","RESULTS"],
   subtype: ["UNIVERSITY", "COLLEGE", "COMMUNITY_COLLEGE", "PROFESSIONAL"],
@@ -23,6 +24,9 @@ const options = {
 };
 const forms = {
   settings: ["Institution settings", "subtype timezone prefix width includeYear maxCredits"],
+  duty:["Assign section duty","username offeringId duty"],
+  propose:["Propose draft module","offeringId title position"],
+  sitting:["Schedule examination","offeringId name room startsAt endsAt"],
   appoint:["Appoint academic leader","username role facultyId departmentId"],
   faculty: ["Create faculty", "code name"],
   department: ["Create department", "facultyId code name"],
@@ -78,6 +82,7 @@ function Editor({ name, data, save, busy }) {
   return <details><summary>{title}</summary><form onSubmit={submit}>
     {["year","term","window"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
     {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
+    {name === "sitting" && <p>Enter device-local times within a configured exam window.</p>}
     {name === "appoint" && <p>For a dean select only a faculty. For a department head select only a department. For an academic director leave both blank. Appointments give read-only program summaries.</p>}
     {name === "grading" && <p>Before registering students, enter one band per line from highest to lowest. Use a label, minimum percent and points, for example A 90 4. End at zero percent. Registration freezes this scale.</p>}
     {name === "place" && <p>Choose a curriculum mapped to the accepted program. Placement requires separate activation.</p>}
@@ -88,7 +93,7 @@ function Editor({ name, data, save, busy }) {
       const source = field.slice(0, -2);
       const list = field === "requiredId" ? data.course : field === "moduleId" ? data.modules : field === "offeringId" ? data.offerings :
         field === "studentId" && data.roster ? data.roster.map(r => r.student) : data[source];
-      const caption = ({ requiredId:"Required course", concurrent:"Allow concurrent registration", evidence:"Verified external record reference", sourceId:"Published Learning program", admissionId:"Accepted applicant", number: "Student number", username: name === "appoint" ? "Staff username" : name === "offering" ? "Lecturer username" : "Student username",
+      const caption = ({ requiredId:"Required course", concurrent:"Allow concurrent registration", evidence:"Verified external record reference", sourceId:"Published Learning program", admissionId:"Accepted applicant", number: "Student number", username: ["appoint","duty"].includes(name) ? "Staff username" : name === "offering" ? "Lecturer username" : "Student username",
         width: "Number of digits", includeYear: "Include year in student number", timezone: "Time zone (IANA)",
         startMinute: "Start time", endMinute: "End time", body: "Text", position: "Sequence number", hours: "Contact hours" })[field] || label(field);
       const props = { name: field, required: !optional, defaultValue: defaults[field] ?? "" };
@@ -339,6 +344,23 @@ function Dashboard({ data, id, busy, save }) {
         if(window.confirm("Close " + t.name + " permanently? This ends registration and classroom access.")) save("closeTerm",{id:t.id});
       }}>Close period · {t.name}</button>)}
     </details>
+    {data.primary && <section><h2>Section duties</h2>
+      <Editor name="duty" {...{data,busy,save}} />
+      {data.delegations.map(d => <article key={d.id}>
+        <strong>{describe(d.offering)} · {d.role} · @{d.membership.account.username}</strong>
+        <button disabled={busy} onClick={()=>{if(window.confirm("Revoke this section duty?")) save("revokeDuty",{id:d.id});}}>Revoke duty</button>
+      </article>)}
+    </section>}
+    {["ASSISTANT","EXAM_OFFICER"].map(role=>{
+      const offerings = data.duties.filter(d=>d.role===role).map(d=>d.offering);
+      return offerings.length ? <Editor key={role} name={role==="ASSISTANT"?"propose":"sitting"} data={{...data,offerings}} {...{busy,save}} /> : null;
+    })}
+    {data.sittings.length > 0 && <section><h2>Examination schedule</h2>
+      {data.sittings.map(s=><article key={s.id}><strong>{describe(s.offering)} · {s.name}</strong>
+        <p>{s.room} · {new Date(s.start).toLocaleString()} – {new Date(s.end).toLocaleString()}</p>
+        {data.duties.some(d=>d.role==="EXAM_OFFICER" && d.offeringId===s.offeringId) &&
+          <button disabled={busy} onClick={()=>{if(window.confirm("Cancel examination?")) save("cancelSitting",{id:s.id,offeringId:s.offeringId});}}>Cancel examination</button>}
+      </article>)}</section>}
     {data.primary && <section><h2>Academic leadership</h2>
       <Editor name="appoint" {...{data,busy,save}} />
       {data.appointments.map(r => <article key={r.id}>

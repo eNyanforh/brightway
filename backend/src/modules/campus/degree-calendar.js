@@ -12,7 +12,10 @@ export async function changeCalendar({db,key,get},kind,data,instant) {
     return db.degreeTerm.update({where:{...key,id:data.id},data:{closed:true}});
   }
   if (kind === "cancelWindow") {
-    await get("window",data.id,{cancelled:false,term:{closed:false},end:{gt:instant}});
+    const window = await get("window",data.id,{cancelled:false,term:{closed:false},end:{gt:instant}});
+    if (window.category === "EXAM" && await db.degreeSitting.findFirst({where:{...key,cancelled:false,
+      offering:{termId:window.termId},start:{lt:window.end},end:{gt:window.start}}}))
+      throw conflict("Cancel scheduled examinations before removing the window.");
     return db.degreeWindow.update({where:{...key,id:data.id},data:{cancelled:true}});
   }
   const {termId,category,start,end} = data;

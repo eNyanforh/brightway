@@ -252,3 +252,7 @@ Under implementation. Migration 001400 adds term grading bands and DegreeRegistr
 ### Bulk classroom attendance
 
 POST degree/rollCall accepts one reviewed selection for every active enrollment on a class date, up to 500 learners. The assigned lecturer may save drafts or finalize and notify. Reject stale rosters and duplicate marks. No new migration. Under implementation with database and browser coverage.
+
+### Delegated duties
+
+Under implementation. Migration 001500 adds membership-bound section duties and examination sittings. Primary administrator manages duty and revokeDuty. propose is restricted to assistant drafts. sitting and cancelSitting require examination authority for that offering and use configured exam windows. Assessment authoring and marks are separate.

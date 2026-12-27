@@ -1300,6 +1300,7 @@ model OrganizationOperatingLocation {
   @@index([organizationId])
 }
 model OrganizationMembership {
+  degreeDuties DegreeDuty[]
   degreeAppointments DegreeAppointment[]
   campusGrants CampusPermissionGrant[]
   jobAssignments JobAssignment[]
@@ -3263,6 +3264,8 @@ model DegreeStudent {
 }
 
 model DegreeOffering {
+  duties DegreeDuty[]
+  sittings DegreeSitting[]
   meetings DegreeMeeting[]
   id String @id @default(uuid())
   campusId String
@@ -3511,4 +3514,29 @@ model DegreeRegistration {
   createdAt DateTime @default(now())
   @@unique([campusId,studentId,termId])
   @@index([campusId,termId],map:"degree_registration_term")
+}
+
+model DegreeDuty {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  membershipId String
+  memberVersion Int
+  role String
+  revoked Boolean @default(false)
+  membership OrganizationMembership @relation(fields:[campusId,membershipId],references:[organizationId,id],onDelete:Restrict,onUpdate:Restrict)
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+}
+
+model DegreeSitting {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  name String
+  start DateTime
+  end DateTime
+  room String
+  cancelled Boolean @default(false)
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([campusId,start,end],map:"degree_sittings")
 }
