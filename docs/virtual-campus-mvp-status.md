@@ -176,3 +176,7 @@ Under implementation on top of #216. Migration 000700 links published Learning p
 ### Phase 3 classroom moderation
 
 Under implementation. Migration 000800 introduces private one-level discussion replies, locking, categorized reports, instructor review and announcement revision and pinning. The room payload limits results to 50 topics, 20 replies per topic and 100 unreviewed reports. Notifications, escalation outside the classroom and complete revision history remain outstanding.
+
+### Course controls
+
+Under implementation after #218. Migration 000900 adds prior credit and course dependency records. Academic managers can publish draft courses, set prerequisite or corequisite rules before sections exist and record externally verified credit for another student. Requests, direct registration and approval revalidate eligibility. Prior credit is separate from grades. Automated recognition of completed internal courses depends on published results. Four local policy tests passed including cycle detection.

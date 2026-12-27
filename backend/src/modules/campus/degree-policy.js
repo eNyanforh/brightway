@@ -14,3 +14,20 @@ const transitions = {
   GRADUATED: ["ARCHIVED"], WITHDRAWN: ["ARCHIVED"], TRANSFERRED: ["ARCHIVED"],
 };
 export const canTransition = (from, to) => Object.hasOwn(transitions, from) && transitions[from].includes(to);
+
+export function createsCycle(edges, courseId, requiredId) {
+  const graph = new Map();
+  for (const edge of edges) {
+    if (!graph.has(edge.courseId)) graph.set(edge.courseId, []);
+    graph.get(edge.courseId).push(edge.requiredId);
+  }
+  const pending = [requiredId], seen = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (id === courseId) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const child of graph.get(id) || []) pending.push(child);
+  }
+  return false;
+}

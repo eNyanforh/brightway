@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { campusError as fail, campusId, campusParse, assessEligibility, enginesEligible } from "./campus.schema.js";
 import { campusMemberPermissions } from "./campus-permissions.js";
 import { assertMfaSession } from "../auth/mfa.service.js";
-import { studentNumber, overlaps, canTransition } from "./degree-policy.js";
+import { createsCycle, studentNumber, overlaps, canTransition } from "./degree-policy.js";
 import { materials, privateMaterials } from "./degree-materials.js";
 import { degreeInputs } from "./degree.schema.js";
 
@@ -79,6 +79,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     } };
     data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], take: 200 });
     if (me) {
+      data.credits = await db.degreePriorCredit.findMany({ where:{ ...key, studentId:me.id },
+        select:{ credits:true, createdAt:true, course:{select:{code:true,name:true}} }, orderBy:{createdAt:"desc"} });
       const own = await db.degreeEnrollment.findMany({ where: { ...key, studentId: me.id, status: { in: ["ACTIVE","PENDING"] } },
         select: { offeringId: true, status: true, requestId: true } });
       const mine = new Map(own.map(r => [r.offeringId,r]));
@@ -107,6 +109,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       for (const name of ["faculty","department","program","curriculum","year","term","course","student"]) {
         data[name] = await db[model(name)].findMany({ where: key, ...(name === "student" && studentView), orderBy: { createdAt: "desc" }, take: 200 });
       }
+      data.requirements = await db.degreeRequirement.findMany({where:key, take:500, select:{
+        id:true, concurrent:true, course:{select:{code:true}}, required:{select:{code:true}} }});
       data.counts = {};
       for (const name of ["program","course","student","offering"]) {
         data.counts[name] = await db[model(name)].count({ where: { ...key, ...(name === "student" ? { status: "ACTIVE" } : { archived: false }) } });
@@ -206,7 +210,13 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const previous = await db.degreeEnrollment.findFirst({ where: { ...key, ...data } });
       const offering = await get("offering", data.offeringId, active, offeringView);
       if (now() < offering.term.opens || now() >= offering.term.closes) throw fail(409, "Registration is closed.");
+      const credits = new Set((await db.degreePriorCredit.findMany({
+        where:{ ...key, studentId:student.id }, select:{courseId:true} })).map(row => row.courseId));
       if (kind === "withdraw") {
+        if (!credits.has(offering.courseId) && await db.degreeEnrollment.findFirst({
+          where:{ ...key, studentId:student.id, status:"ACTIVE", offering:{ ...active, termId:offering.termId,
+            course:{ ...active.course, requirements:{ some:{ concurrent:true, requiredId:offering.courseId } } } } } }))
+          throw fail(409,"Withdraw the dependent course first.");
         if (previous?.status !== "ACTIVE") throw stale();
         return patch("enrollment", previous.id, { status: "WITHDRAWN" });
       }
@@ -218,6 +228,14 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       if (previous?.status === "PENDING" && kind !== "decide") throw stale();
       const registrations = await db.degreeEnrollment.findMany({ where: { ...key, studentId: student.id, status: "ACTIVE",
         offering: { termId: offering.termId, archived: false } }, include: { offering: offeringView } });
+      const requirements = await db.degreeRequirement.findMany({ where:{ ...key, courseId:offering.courseId },
+        include:{required:{select:{code:true}}} });
+      for (const edge of requirements) {
+        if (credits.has(edge.requiredId)) continue;
+        if (edge.concurrent && registrations.some(r => r.offering.courseId === edge.requiredId &&
+            r.offering.course.published && !r.offering.course.archived)) continue;
+        throw fail(409, (edge.concurrent ? "Register first or show credit for " : "Verified credit required for ") + edge.required.code);
+      }
       if (registrations.some(r => r.offering.courseId === offering.courseId || overlaps(r.offering, offering))) throw fail(409, "Course already selected or timetable conflict.");
       if (registrations.reduce((n, r) => n + r.offering.course.credits, offering.course.credits) > settings.maxCredits) throw fail(409, "Credit limit exceeded.");
       const size = await db.degreeEnrollment.count({ where: { ...key, offeringId: offering.id, status: "ACTIVE" } });
@@ -308,7 +326,26 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
 
     if (!manager) throw denied();
+    if (["requirement","priorCredit","releaseCourse"].includes(kind)) {
+      const course = await get("course",data.courseId,{archived:false,curriculum:{program:{archived:false}}});
+      if (kind === "releaseCourse") return patch("course",course.id,{published:true});
+      if (kind === "priorCredit") {
+        const student = await get("student",data.studentId,{status:"ACTIVE",curriculumId:course.curriculumId});
+        if (student.accountId === accountId) throw denied();
+        if (await db.degreeEnrollment.findFirst({where:{ ...key, studentId:student.id,status:"ACTIVE",
+          offering:{courseId:course.id,archived:false,term:{closed:false}} }})) throw stale();
+        return create(kind,{ ...data,credits:course.credits });
+      }
+      await get("course",data.requiredId,{archived:false,curriculumId:course.curriculumId});
+      if (await db.degreeOffering.findFirst({where:{ ...key,courseId:course.id }}))
+        throw fail(409,"Define requirements before creating sections.");
+      const edges = await db.degreeRequirement.findMany({where:key, select:{courseId:true,requiredId:true}});
+      if (createsCycle(edges,course.id,data.requiredId)) throw fail(409,"Circular course requirement.");
+      return create(kind,data);
+    }
     if (kind === "archive") {
+      if (data.type === "course" && await db.degreeRequirement.findFirst({where:{...key,requiredId:data.id,course:{archived:false}}}))
+        throw fail(409,"An active course requires this course.");
       await get(data.type, data.id, { archived: false });
       return patch(data.type, data.id, { archived: true });
     }

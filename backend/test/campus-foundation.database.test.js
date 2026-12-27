@@ -305,6 +305,10 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const { id: termId } = await issue("term", term);
       await assert.rejects(issue("term", { ...term, name: "Overlap" }), { status: 409 });
       const { id: courseId } = await issue("course", { curriculumId, name: "Programming", code: "CS1", credits: 3, hours: 45, elective: false, published: true, description: "Systems", objectives: "Build" });
+      const intro = await issue("course", { curriculumId, name:"Intro", code:"CS0", credits:2, hours:20, elective:false, published:false, description:"Primer", objectives:"Read" });
+      await issue("releaseCourse",{courseId:intro.id});
+      await issue("requirement",{courseId,requiredId:intro.id,concurrent:false});
+      await assert.rejects(issue("requirement",{courseId:intro.id,requiredId:courseId,concurrent:true}),{status:409});
       const offer = { termId, courseId, section: "A", capacity: 1, username: await username(owner), room: "101", weekday: 2, mode: "PHYSICAL", startMinute: 480, endMinute: 540 };
       const { id: offeringId } = await issue("offering", offer);
       await assert.rejects(issue("offering", { ...offer, section: "B" }), { status: 409 });
@@ -321,6 +325,14 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(campus.degreeDashboard(candidate.actor,school.id),{status:403});
       assert.equal((await db.degreeStudent.findUniqueOrThrow({where:{admissionId:admission.id}})).status,"REGISTERED");
       const studentId = students[0].id;
+      const award = {studentId,courseId:intro.id,evidence:"Record-A"};
+      await assert.rejects(issue("request",{offeringId},one.actor),{status:409});
+      await assert.rejects(issue("priorCredit",award,one.actor),{status:403});
+      await issue("priorCredit",award);
+      await issue("priorCredit",{...award,studentId:students[1].id,evidence:"Record-B"});
+      const history = (await campus.degreeDashboard(one.actor,school.id)).credits;
+      assert.equal(history[0].credits,2);
+      assert.equal("evidence" in history[0],false);
       await issue("request", { offeringId }, one.actor);
       const queue = async () => (await campus.degreeDashboard(owner.actor, school.id)).requests;
       const [{ requestId }] = await queue();
@@ -432,7 +444,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
     await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
     await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
-    for (const entity of ["Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+    for (const entity of ["Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }
     await db.admissionApplication.deleteMany({where:{cycle:{organizationId:{in:organizations}}}});
