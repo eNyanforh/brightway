@@ -192,3 +192,7 @@ Under implementation after #220. GET degree derives current academic period, pen
 ### Calendar and institutional details
 
 Under implementation after #221. Migration 001100 adds calendar windows. POST degree/window, degree/cancelWindow and degree/closeTerm are manager-only. Add/drop extensions apply to course registration and withdrawal. Holidays block new scheduled external meetings and conflict with existing meetings. Contact and verified address fields use Organization. Weekly recurrence exceptions, cover art and notification delivery remain outstanding.
+
+### Leadership scope
+
+Under implementation after #222. Migration 001200 links a versioned organization membership to an institutional, faculty or department appointment. Only the primary administrator can appoint or revoke via degree/appoint and degree/revokeAppointment. Appointments confer no independent authority to read student files or modify teaching records. A membership version change requires reappointment. Examination officers and assistants remain unavailable until their specific duties have reviewed grants.

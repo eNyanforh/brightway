@@ -1300,6 +1300,7 @@ model OrganizationOperatingLocation {
   @@index([organizationId])
 }
 model OrganizationMembership {
+  degreeAppointments DegreeAppointment[]
   campusGrants CampusPermissionGrant[]
   jobAssignments JobAssignment[]
   id String @id @default(uuid())
@@ -3102,6 +3103,7 @@ model DegreeSettings {
 }
 
 model DegreeFaculty {
+  degreeAppointments DegreeAppointment[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3116,6 +3118,7 @@ model DegreeFaculty {
 }
 
 model DegreeDepartment {
+  degreeAppointments DegreeAppointment[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3472,4 +3475,20 @@ model DegreeWindow {
   end DateTime
   cancelled Boolean @default(false)
   @@index([campusId,termId,category,start,end],map:"degree_dates")
+}
+
+model DegreeAppointment {
+  id String @id @default(uuid())
+  campusId String
+  membershipId String
+  membership OrganizationMembership @relation(fields:[campusId,membershipId],references:[organizationId,id],onDelete:Restrict,onUpdate:Restrict)
+  memberVersion Int
+  role String
+  facultyId String?
+  faculty DegreeFaculty? @relation(fields:[campusId,facultyId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  departmentId String?
+  department DegreeDepartment? @relation(fields:[campusId,departmentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  revoked Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@index([campusId,membershipId,revoked],map:"degree_appointments")
 }

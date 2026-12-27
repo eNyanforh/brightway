@@ -17,6 +17,9 @@ export const degreeInputs = Object.freeze({
     }),
     prefix: code, includeYear: z.boolean(), width: z.int().min(3).max(12), maxCredits: count,
   }),
+  appoint: form({ username, role:z.enum(["DEAN","HEAD","DIRECTOR"]), facultyId:id.optional(), departmentId:id.optional() })
+    .refine(v => (v.role==="DEAN") === !!v.facultyId && (v.role==="HEAD") === !!v.departmentId),
+  revokeAppointment: form({ id }),
   faculty: form(unit),
   department: form({ ...unit, facultyId: id.optional() }),
   program: form({ ...unit, sourceId: id.optional(), departmentId: id.optional(), qualification: label, description: body,

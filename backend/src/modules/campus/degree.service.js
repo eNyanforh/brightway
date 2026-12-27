@@ -1,3 +1,4 @@
+import { appointments, changeAppointment, leadership } from "./degree-appointments.js";
 import { addDrop, changeCalendar, checkClassDate } from "./degree-calendar.js";
 import { degreeActivity } from "./degree-activity.js";
 import { randomUUID } from "node:crypto";
@@ -51,10 +52,13 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         const member = await db.organizationMembership.findFirst({ where: { accountId: uid, organizationId: id, enabled: true } });
         return campusMemberPermissions(db, org.campus, member, engine);
       };
-      const grants = await rights(accountId);
+      const membership = await db.organizationMembership.findFirst({where:{organizationId:id,accountId,enabled:true}});
+      const primary = membership?.role === "PRIMARY_ADMIN";
+      const posts = await appointments(db,key,membership);
+      const grants = await campusMemberPermissions(db,org.campus,membership,engine);
       const manager = grants.includes(MANAGE), registrar = manager || grants.includes(REGISTER), teacher = grants.includes(TEACH);
       const me = await db.degreeStudent.findFirst({ where: { ...key, accountId, status: "ACTIVE" }, include: { curriculum: { include: { program: true } } } });
-      if (!registrar && !teacher && !me) throw denied();
+      if (!registrar && !teacher && !me && !posts.length) throw denied();
       const settings = await db.degreeSettings.findUnique({ where: key });
       async function get(type, rowId, where = {}, view = {}) {
         const row = await db[model(type)].findFirst({ where: { ...where, ...key, id: rowId }, ...view });
@@ -81,13 +85,13 @@ export function degreeService({ transaction, now, materialStorage = privateMater
           degreeProgressRows:{none:{studentId:me.id}}
         },select:{id:true} })) throw denied();
       }
-      return fn({ accessibleLesson, db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
+      return fn({ primary, posts, accessibleLesson, db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
     });
   }
 
   async function dashboard(ctx) {
     const { db, key, org, manager, registrar, teacher, me, settings, visible, accountId } = ctx;
-    const data = { manager, registrar, teacher, me, institution: org.name, settings: settings && {
+    const data = { primary:ctx.primary, manager, registrar, teacher, me, institution: org.name, settings: settings && {
       timezone: settings.timezone, subtype: settings.subtype, maxCredits: settings.maxCredits, ...(manager && settings),
     } };
     const location = org.locations.find(row => row.primary && row.verifiedAt);
@@ -137,6 +141,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       data.counts.pending = await db.campusStudentInvitation.count({ where: { ...key, engine, state: "PENDING", expiresAt: { gt: now() } } });
     }
     data.offerings = data.offerings.map(row => ({ ...row, assigned: teacher && row.teacherId === accountId }));
+    await leadership(ctx,data);
     await degreeActivity(ctx,data,now(),released());
     return data;
   }
@@ -190,6 +195,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       if (!manager) throw denied();
       return db.degreeSettings.upsert({ where: key, create: { ...key, ...data, sequence: 1 }, update: data });
     }
+    if (kind === "appoint" || kind === "revokeAppointment") return changeAppointment(ctx,kind,data);
     if (!settings) throw fail(409, "Configure the institution before continuing.");
     const self = kind === "request" || kind === "retract";
     if (self || ["place","student","status","enroll","withdraw","decide"].includes(kind)) {
