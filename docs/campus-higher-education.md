@@ -81,3 +81,20 @@ Reuse PlatformNotification with the existing CAMPUS kind and generic Learning de
 ### External teaching materials
 
 DegreeLesson receives two nullable fields for the label and address of an external educational resource. Only assigned instructors may attach or clear one. Allow canonical HTTPS YouTube and Vimeo recording links, OpenStax textbook details and Khan Academy study pages. Explicitly exclude credentials, playlist and tracking options, alternate ports and arbitrary redirection links. Never fetch previews server-side or load third-party players automatically. Disclose the provider before leaving BrightWay. These are links to externally approved content, not private storage. Never use these links for student data or recordings requiring institutional access control.
+
+### Review follow-up after #216
+
+Continue in numeric order through #226. These PRs use a single checkout of the candidate under test. The three Campus workflows accept main and feature/campus- or fix/campus- branches, without a second checkout. The deployment decision remains separate. The contact panel reads existing organization data. The grade-school and TVET admissions services filter records used by degree placement. No changes to the Opportunities implementation.
+
+| Operation under degree | Authority | Restriction |
+|---|---|---|
+| place | Academic manager or registrar | Matched unused accepted application and curriculum, then separate activation |
+| appoint, revokeAppointment | Primary administrator | Current enabled organization staff. Membership revision change invalidates leadership access |
+| requirement, priorCredit, releaseCourse | Academic manager | Same institution and curriculum, no self-awards, immutable evidence reference |
+| window, cancelWindow, closeTerm | Academic manager | No conflicting windows. Closed periods disable room access |
+| reply, report | Enrolled learner or assigned instructor | Parent must be visible, replies require an unlocked topic |
+| review, pin, lock, revise | Assigned instructor | Same section. Only the author revises an announcement |
+| editModule, editLesson, reference | Assigned instructor | Scoped content, restricted provider paths |
+| GET workspace and rooms | Effective role and enrollment | Separate response fields for staff, leadership and own progress |
+
+The seven migrations from 000700 through 001300 are additive. No Campus access follows from an application decision, title, external reference or notification. Production access, production credentials and production storage configuration are outside these review branches.
