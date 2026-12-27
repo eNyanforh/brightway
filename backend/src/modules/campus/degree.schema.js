@@ -1,3 +1,4 @@
+import { approvedReference } from "./degree-policy.js";
 import { z } from "zod";
 
 const label = z.string().trim().min(1).max(150);
@@ -51,6 +52,8 @@ export const degreeInputs = Object.freeze({
   meeting: form({ offeringId: id, url: z.string().max(300).regex(/^https:\/\/(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|(?:[a-z0-9-]+\.)?zoom\.us\/j\/\d{9,11})$/), startsAt: date, endsAt: date }).refine(v => v.startsAt < v.endsAt),
   cancel: form({ offeringId: id, id }),
   editModule: form({ offeringId:id, id, title:label, position:count, releaseAt:date.nullable(), sequential:z.boolean(), archived:z.boolean() }),
+  reference: form({ offeringId:id, id, resourceTitle:label.nullable(), resourceUrl:z.string().refine(approvedReference).nullable() })
+    .refine(v => (v.resourceTitle===null) === (v.resourceUrl===null)),
   editLesson: form({ offeringId:id, id, title:label, position:count, body, minutes:count }),
   module: form({ offeringId: id, title: label, position: count, published: z.boolean() }),
   lesson: form({ offeringId: id, moduleId: id, title: label, body, minutes: count, position: count, published: z.boolean() }),

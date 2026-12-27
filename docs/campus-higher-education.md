@@ -77,3 +77,7 @@ Primary administrators can appoint an enabled BrightWay staff membership as a de
 ### Notification contract
 
 Reuse PlatformNotification with the existing CAMPUS kind and generic Learning destination. Do not include names, room identifiers, course titles, attendance marks, links, discussion content or grades in the notification title or destination. A notification does not confer access. Create rows inside the academic transaction, deduplicate events and suppress self-notifications. Only active enrolled learners or a currently authorized topic author may receive a classroom notice. This change needs no central notification service change.
+
+### External teaching materials
+
+DegreeLesson receives two nullable fields for the label and address of an external educational resource. Only assigned instructors may attach or clear one. Allow canonical HTTPS YouTube and Vimeo recording links, OpenStax textbook details and Khan Academy study pages. Explicitly exclude credentials, playlist and tracking options, alternate ports and arbitrary redirection links. Never fetch previews server-side or load third-party players automatically. Disclose the provider before leaving BrightWay. These are links to externally approved content, not private storage. Never use these links for student data or recordings requiring institutional access control.

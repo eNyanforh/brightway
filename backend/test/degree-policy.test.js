@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
+import { approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
 
 test("institutional numbering uses local year without truncating the sequence", () => {
   const settings = { prefix: "BWU", timezone: "Africa/Monrovia", width: 6, includeYear: true, sequence: 1 };
@@ -25,4 +25,14 @@ test("prerequisite and corequisite graph rejects self and indirect cycles", () =
   assert.equal(createsCycle(edges,"A","A"),true);
   assert.equal(createsCycle(edges,"A","C"),true);
   assert.equal(createsCycle(edges,"D","C"),false);
+});
+test("external lesson resources accept only approved provider content pages", () => {
+  for (const url of ["https://www.youtube.com/watch?v=abcdefghijk","https://vimeo.com/12345678",
+    "https://openstax.org/details/books/calculus-volume-1","https://www.khanacademy.org/math/algebra"])
+    assert.equal(approvedReference(url),true);
+  for (const url of ["http://vimeo.com/12345678","https://vimeo.com@bad.invalid/12345678",
+    "https://vimeo.com/12345678?tracking=1","https://www.youtube.com/redirect",
+    "https://www.youtube.com/watch?v=abcdefghijk&list=sample","https://www.khanacademy.org/math/../redirect",
+    "https://vimeo.com:8080/12345678","javascript:void(0)",null])
+    assert.equal(approvedReference(url),false);
 });

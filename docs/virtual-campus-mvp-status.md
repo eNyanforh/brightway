@@ -204,3 +204,7 @@ Under implementation after #223. Uses existing generic CAMPUS notifications for 
 ### Populated migration acceptance
 
 The PostgreSQL workflow now stages only migrations through 000600 from the current checkout in a disposable copy. It creates a verified synthetic organization, account, active campus, academic program, curriculum and enrolled student profile. It then applies the full migration tree and reads the same student through the scoped dashboard. No previous migrations are edited. Production backup verification remains separate.
+
+### Approved external references
+
+Under implementation after #225. Migration 001300 adds nullable lesson metadata. POST degree/reference requires assigned teaching authority and an approved provider path. No third-party embeds. Private Office, audio and video uploads remain blocked on provider validation, scanning, storage verification and privacy review. Five local policy tests passed.
