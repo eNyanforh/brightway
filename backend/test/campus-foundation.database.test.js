@@ -403,7 +403,14 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(result.modules[0].degreeLessonRows[0]._count.degreeProgressRows, 1);
       const link = { offeringId, url: "https://meet.google.com/abc-defg-hij", startsAt: "2030-02-01T11:55:00Z", endsAt: "2030-02-01T12:40:00Z" };
       await assert.rejects(issue("meeting", { ...link, url: "https://example.invalid" }), { status: 400 });
+      const holiday = {termId,name:"Break",category:"HOLIDAY",start:"2030-02-01T00:00:00Z",end:"2030-02-02T00:00:00Z"};
+      await assert.rejects(issue("window",holiday,one.actor),{status:403});
+      const event = await issue("window",holiday);
+      await assert.rejects(issue("window",{...holiday,category:"EXAM"}),{status:409});
+      await assert.rejects(issue("meeting",link),{status:409});
+      await issue("cancelWindow",{id:event.id});
       const meeting = await issue("meeting", link);
+      await assert.rejects(issue("window",holiday),{status:409});
       assert.equal((await room(one.actor)).meetings[0].url, link.url);
       await issue("cancel", { offeringId, id: meeting.id });
       assert.equal((await room(one.actor)).meetings[0].url, undefined);
@@ -463,7 +470,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
     await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
     await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
-    for (const entity of ["Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+    for (const entity of ["Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }
     await db.admissionApplication.deleteMany({where:{cycle:{organizationId:{in:organizations}}}});

@@ -3187,6 +3187,7 @@ model DegreeYear {
 }
 
 model DegreeTerm {
+  windows DegreeWindow[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3458,4 +3459,17 @@ model DegreePriorCredit {
   course DegreeCourse @relation(fields:[campusId,courseId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
   student DegreeStudent @relation(fields:[campusId,studentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
   @@unique([campusId,studentId,courseId])
+}
+
+model DegreeWindow {
+  id String @id @default(uuid())
+  campusId String
+  termId String
+  term DegreeTerm @relation(fields:[campusId,termId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  name String
+  category String
+  start DateTime
+  end DateTime
+  cancelled Boolean @default(false)
+  @@index([campusId,termId,category,start,end],map:"degree_dates")
 }
