@@ -106,3 +106,7 @@ Keep DegreeStudent as the stable institutional identity. Add one DegreeRegistrat
 ### Delegated section duties
 
 Bind a duty to one existing organization staff membership revision and one section. Only the primary administrator may delegate or revoke it. Teaching assistants may propose unpublished modules for the assigned lecturer to review. Examination officers may schedule section exam sittings within an institutional exam window. Neither duty confers roster, grade, application or private file access. Recheck active membership, section, term and duty on every action. Keep the central permission catalog unchanged.
+
+### Private media processing
+
+The R2 classroom bucket remains isolated. Enable short MP4 and MP3 attachments only when a host supplies ClamAV and FFmpeg with current signatures and restricted execution. Invoke fixed binaries without a shell using standard input only. Reject missing tools, timeouts, scanner failures, type mismatches and oversized output. Scan the original and normalized files. Do not send private files to external scanning providers. Retain the existing 5 MiB limit and attachment-only access. No production enablement until operations verifies isolation, resource limits, signature refresh, R2 backup and deletion. Office uploads remain unavailable pending a validated document sanitization path.
