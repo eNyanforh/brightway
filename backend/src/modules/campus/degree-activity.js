@@ -28,9 +28,12 @@ export async function degreeActivity(ctx, data, instant, released) {
     if (!sectionsByTerm.has(row.termId)) sectionsByTerm.set(row.termId, []);
     sectionsByTerm.get(row.termId).push(row);
   }
+  // Include earlier local-day windows that overlap a still-running class.
+  // As with horizon, pad the UTC date by one day for all campus offsets.
+  const lowerBound = new Date(Date.parse(today) - 86400000);
   const holidays = await db.degreeWindow.findMany({
     where: {...key, termId:{in:[...sectionsByTerm.keys()]}, cancelled:false,
-      category:"HOLIDAY", start:{lt:horizon}, end:{gt:instant}},
+      category:"HOLIDAY", start:{lt:horizon}, end:{gt:lowerBound}},
     select: {termId:true, start:true, end:true}
   });
   data.agenda = [];

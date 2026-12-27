@@ -9,7 +9,7 @@ const section = (id, termId, startMinute) => ({
   id, termId, term, weekday:5, startMinute, endMinute:startMinute+60, room:id, assigned:true
 });
 
-async function dashboard(offerings, windows=[], changes=[], me=null) {
+async function dashboard(offerings, windows=[], changes=[], me=null, instant=now) {
   const empty = async () => [];
   const db = {
     degreeTerm:{findFirst:async()=>null},
@@ -23,12 +23,13 @@ async function dashboard(offerings, windows=[], changes=[], me=null) {
   };
   const data = {offerings};
   const key = {campusId:"campus"};
-  await degreeActivity({db,key,me,members:key,settings:{timezone:"Africa/Monrovia"}},data,now,{published:true});
+  await degreeActivity({db,key,me,members:key,settings:{timezone:"Africa/Monrovia"}},data,instant,{published:true});
   return data;
 }
 
 const holiday = {campusId:"campus",category:"HOLIDAY",termId:"first",start:at(9),end:at(11),cancelled:false};
 
+// Synthetic overlapping terms exercise isolation defensively. Normal creation rejects overlaps.
 test("a holiday in one term does not hide another term's class or moved session", async () => {
   const rows = [section("closed","first",540),section("open","second",540),section("moved","second",780)];
   const changes = [{offeringId:"moved",originalDate:"2030-02-01",start:at(10),end:at(11),room:"Lab"}];
@@ -50,4 +51,20 @@ test("agenda merges terms chronologically and omits cancelled or unauthorized se
     {offeringId:"other",originalDate:"2030-02-01",start:at(10),end:at(11),room:"Hidden"}
   ]);
   assert.deepEqual(data.agenda.map(r=>r.offeringId),["early","later"]);
+});
+
+test("an interrupted class stays off the agenda after a partial holiday ends", async () => {
+  const rows = [section("interrupted","first",540),section("later","first",600)];
+  const partial = {...holiday, end:new Date("2030-02-01T09:30:00Z")};
+  for (const minute of ["15","30","45"]) {
+    const instant = new Date(`2030-02-01T09:${minute}:00Z`);
+    const data = await dashboard(rows,[partial],[],null,instant);
+    assert.deepEqual(data.agenda.map(r=>r.offeringId),["later"]);
+  }
+});
+
+test("a class beginning exactly at holiday end remains available", async () => {
+  const row = section("after","first",660);
+  const data = await dashboard([row],[holiday],[],null,at(11));
+  assert.equal(data.agenda[0].ongoing,true);
 });
