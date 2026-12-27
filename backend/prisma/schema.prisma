@@ -3282,6 +3282,8 @@ model DegreeEnrollment {
   studentId String
   student DegreeStudent @relation(fields:[campusId,studentId], references:[campusId,id], onDelete:Restrict)
   status String
+  requestId String? @unique
+  @@index([campusId,status,createdAt], map: "degree_pending_queue")
   createdAt DateTime @default(now())
   @@unique([campusId,id])
   @@unique([campusId,offeringId,studentId])

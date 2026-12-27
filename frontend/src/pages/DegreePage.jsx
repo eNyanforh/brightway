@@ -123,7 +123,7 @@ function Classroom({ data, save, busy }) {
   const toggle = (type, row) => <button disabled={busy} onClick={() => save("publish", { offeringId: offering.id, type, id: row.id, published: !row.published })}>{row.published ? "Unpublish" : "Publish"} {type}</button>;
   return <>
     <p>{offering.course.objectives}</p>
-    {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress value={done.length} max={lessons.length} /> {done.length} of {lessons.length} lessons
+    {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress aria-label="Lessons completed" value={done.length} max={lessons.length} /> {done.length} of {lessons.length} lessons
       {done.length < lessons.length && <p><a href={"#lesson-" + lessons.find(l => !l._count.degreeProgressRows).id}>Continue learning</a></p>}</section>}
     {instructor && <section><h2>Teaching tools</h2>{["module","lesson","announcement","attendance","meeting"].map(name =>
       <Editor key={name} {...{name,data,save,busy}} />)}</section>}
@@ -167,12 +167,31 @@ function Dashboard({ data, id, busy, save }) {
           <Editor key={name} {...{name,data,busy,save}} />)}</div>}
     </section>}
     <label>Search this page<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
+    {data.me && <section><h2>Course registration</h2>
+      <p>Requests require registrar approval. A pending request does not reserve a seat.</p>
+      {!data.available.length && <p>No open sections for your curriculum.</p>}
+      {data.available.filter(filter).map(row => <article key={row.id}>
+        <strong>{describe(row)} · {row.course.name}</strong>
+        <p>{row.course.credits} credits · {day[row.weekday]} {time(row.startMinute)}–{time(row.endMinute)}</p>
+        {row.requestId ? <><p>Awaiting approval</p><button disabled={busy} onClick={() => save("retract",{requestId:row.requestId})}>Cancel request</button></> :
+          <button disabled={busy} onClick={() => save("request",{offeringId:row.id})}>Request registration</button>}
+      </article>)}
+    </section>}
+    {data.registrar && <section><h2>Registration requests</h2>
+      {!data.requests.length && <p>No requests awaiting review.</p>}
+      {data.requests.map(({requestId,student,offering}) => <article key={requestId}>
+        <strong>{student.number} · {student.status} · {describe(offering)}</strong>
+        {[true,false].map(approve => <button key={String(approve)} disabled={busy || (approve && student.status !== "ACTIVE")}
+          onClick={() => { if (window.confirm((approve ? "Approve " : "Decline ") + student.number + " for " + describe(offering) + "?")) save("decide",{requestId,approve}); }}>
+          {approve ? "Approve request" : "Decline request"}</button>)}
+      </article>)}
+    </section>}
     <section><h2>Weekly timetable</h2><p>{data.settings?.timezone}</p>
       {!data.offerings.filter(filter).length && <p>No matching classes.</p>}
       {data.offerings.filter(filter).map(row => <article key={row.id}>
         <strong>{describe(row)} · {row.course.name}</strong>
         <p>{day[row.weekday]} {time(row.startMinute)}–{time(row.endMinute)} · {row.room} · @{row.teacher.username}</p>
-        {(row.assigned || data.me) && <Link to={`/campus/${id}/degree/${row.id}`}>Open classroom</Link>}
+        {(row.assigned || row.enrolled) && <Link to={`/campus/${id}/degree/${row.id}`}>Open classroom</Link>}
         {data.manager && <button disabled={busy} onClick={() => { if (window.confirm("Archive this section and close classroom access?")) save("archive", { type:"offering", id:row.id }); }}>Archive section</button>}
       </article>)}
     </section>
