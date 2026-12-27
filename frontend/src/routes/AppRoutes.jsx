@@ -17,6 +17,7 @@ const OrganizationSetupGate = lazy(() => import("../components/organizations/Org
 const OrganizationWorkspacePage = lazy(() => import("../pages/OrganizationWorkspacePage"));
 function WorkspaceRoute({ section }) { return <Suspense fallback={<p role="status">Loading organization workspace…</p>}><OrganizationSetupGate><OrganizationWorkspacePage section={section} /></OrganizationSetupGate></Suspense>; }
 function LegacyCampusRedirect() { const { id } = useParams(); return <Navigate to={`${import.meta.env.PROD ? "/organization-workspace" : "/campus"}/${encodeURIComponent(id)}`} replace />; }
+const DegreePage = lazy(() => import("../pages/DegreePage"));
 const CampusManagementPage = lazy(() => import("../pages/CampusManagementPage"));
 const CampusActivationPage = lazy(() => import("../pages/CampusActivationPage"));
 const WorkPage = lazy(() => import("../pages/WorkPage"));
@@ -114,6 +115,7 @@ export default function AppRoutes() {
       <Route element={<AuthGate />}>
         {!import.meta.env.PROD && <>
         <Route path="/campus/:id/administration" element={<Suspense fallback={<p role="status">Loading Campus…</p>}><CampusActivationPage /></Suspense>} />
+        <Route path="/campus/:id/degree/:room?" element={<Suspense fallback={<p role="status">Loading higher education…</p>}><DegreePage /></Suspense>} />
         <Route path="/campus/:id/setup" element={<Suspense fallback={<p role="status">Loading Campus…</p>}><CampusActivationPage setup /></Suspense>} />
         <Route path="/campus/:id" element={<Suspense fallback={<p role="status">Loading Campus…</p>}><CampusManagementPage /></Suspense>} />
         <Route path="/campus/:id/:section" element={<Suspense fallback={<p role="status">Loading Campus…</p>}><CampusManagementPage /></Suspense>} />

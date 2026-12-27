@@ -149,6 +149,62 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     expect((await school(roster, undefined, "GET")).students).toHaveLength(1);
     await db.organizationMembership.update({ where: { id: member.id }, data: { enabled: false } });
     await school(roster, undefined, "GET", true);
+    await signIn(owner);
+    const degree = (kind, data) => api("/degree/" + kind, data);
+    const currentCampus = await db.virtualCampus.findUniqueOrThrow({ where: { organizationId: id } });
+    await api("/engines", { engine: "HIGHER_EDUCATION", expectedVersion: currentCampus.version });
+    await page.goto(`/campus/${id}/degree`);
+    await page.getByText("Institution settings", { exact: true }).first().click();
+    await page.getByLabel("Prefix", { exact: true }).fill("BWU");
+    await page.getByRole("button", { name: "Institution settings" }).click();
+    await expect(page.getByText("Create faculty", { exact: true }).first()).toBeVisible();
+    const faculty = await degree("faculty", { code: "SCI", name: "Science" });
+    const department = await degree("department", { code: "CS", name: "Computing", facultyId: faculty.id });
+    const program = await degree("program", { departmentId: department.id, name:"Computing", code:"BSC", qualification:"Bachelor", credits:120,
+      duration:"4 years", requirements:"High school", graduation:"Complete credits", description:"Computer science" });
+    const curriculum = await degree("curriculum", { programId: program.id, revision:1, level:"First" });
+    const iso = days => new Date(Date.now() + days * 86400000).toISOString();
+    const cycle = await degree("year", { name:"First year", start:iso(-30), end:iso(300) });
+    const term = await degree("term", { name:"First semester", yearId:cycle.id, kind:"SEMESTER", start:iso(-10), end:iso(125), opens:iso(-15), closes:iso(30) });
+    const course = await degree("course", { curriculumId:curriculum.id, code:"CS101", name:"Data structures", credits:3, hours:45,
+      description:"Introduction", objectives:"Understand lists", elective:false, published:true });
+    const lecturer = await account("lecturer");
+    const invite = await staff.invite(owner.id, owner.sessionId, id, {
+      username: lecturer.username, expectedStaffVersion:(await db.organization.findUnique({ where: { id } })).staffVersion,
+      permissions: [], idempotencyKey:randomUUID(),
+    });
+    await staff.respond(lecturer.id, lecturer.sessionId, invite.id, { expectedVersion:invite.version, decision:"ACCEPT" });
+    const appointment = await db.organizationMembership.findFirstOrThrow({ where: { accountId: lecturer.id, organizationId:id } });
+    await api("/permissions/" + appointment.id, { expectedVersion: (await db.virtualCampus.findUnique({where:{organizationId:id}})).version,
+      expectedGrantVersion:0, scope:"HIGHER_EDUCATION", permission:"organization.campus.teach", enabled:true }, "PUT");
+    const room = await degree("offering", { courseId:course.id, termId:term.id, section:"A", username:lecturer.username, mode:"ONLINE",
+      capacity:20, room:"Online", weekday:1, startMinute:480, endMinute:540 });
+    const student = await degree("student", { username:learner.username, curriculumId:curriculum.id });
+    expect(student.number).toMatch(/^BWU-[0-9]{4}-000001$/);
+    await degree("status",{ studentId:student.id, expected:"REGISTERED", status:"ACTIVE" });
+    await degree("enroll",{ studentId:student.id, offeringId:room.id });
+    await signIn(lecturer);
+    await page.goto(`/campus/${id}/degree`);
+    await page.getByText("Open classroom", {exact:true}).click();
+    await expect(page.getByText("Teaching tools")).toBeVisible();
+    const mod = await degree("module",{ offeringId:room.id, title:"Sequences", position:1, published:true });
+    await degree("lesson",{ offeringId:room.id, moduleId:mod.id, title:"Lists", body:"A list stores a sequence.", position:1, minutes:15, published:true });
+    await degree("post",{ offeringId:room.id, kind:"ANNOUNCEMENT", body:"Welcome to the class" });
+    await degree("attendance",{ offeringId:room.id, studentId:student.id, heldOn:iso(-1).slice(0,10), mark:"PRESENT" });
+    await signIn(learner);
+    await page.goto(`/campus/${id}/degree`);
+    await expect(page.getByText(student.number, { exact:false })).toBeVisible();
+    await page.getByText("Open classroom", {exact:true}).click();
+    await expect(page.getByText("Welcome to the class")).toBeVisible();
+    await expect(page.getByText("Teaching tools")).toHaveCount(0);
+    await page.getByRole("button",{name:"Mark complete"}).click();
+    await expect(page.getByText("Completed",{exact:true})).toBeVisible();
+    await expect(page.getByText(/100% attended/)).toBeVisible();
+    await page.getByText("Start a discussion",{exact:true}).first().click();
+    await page.getByLabel("Text",{exact:true}).fill("How do lists grow?");
+    await page.getByRole("button",{name:"Start a discussion"}).click();
+    await expect(page.getByText("How do lists grow?")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
     if (server) server.close();
     await db.$disconnect();

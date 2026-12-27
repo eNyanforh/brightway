@@ -2,6 +2,7 @@
 export const CAMPUS_AREAS = Object.freeze([
   { key: 'overview', label: 'Dashboard', group: 'Campus' },
   { key: 'grade-school', label: 'Grade School', group: 'Academics' },
+  { key: 'degree', label: 'Higher education', group: 'Academics' },
   { key: 'tvet', label: 'TVET', group: 'Academics' },
   { key: 'enrollment', label: 'Admissions & enrollment', group: 'Operations' },
   { key: 'staff', label: 'Staff & administration', group: 'Operations' },
@@ -15,6 +16,7 @@ export function campusAreas({ permissions = [], enginePermissions = {}, organiza
   const manager = Object.values(enginePermissions).some(p => p.includes('organization.campus.academics.manage'));
   const allowed = {
     overview: permissions.length > 0 || Object.values(enginePermissions).some(p => p.length) || organizationPermissions.some(p => ['organization.members.manage', 'organization.admissions.review'].includes(p)),
+    degree: academic('HIGHER_EDUCATION') || (enginePermissions.HIGHER_EDUCATION || []).includes('organization.campus.register'),
     'grade-school': academic('GRADE_SCHOOL'), tvet: academic('TVET'),
     enrollment: manager || organizationPermissions.includes('organization.admissions.review'),
     staff: has('manage') || organizationPermissions.includes('organization.members.manage'),

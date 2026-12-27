@@ -1,0 +1,181 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useAuth } from "../auth/useAuth";
+import { campusApi } from "../api/campus";
+import "./degree.css";
+
+const day = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const time = n => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+const describe = r => r.number ? r.number + " · @" + r.account.username :
+  r.course ? r.course.code + " · " + r.section + " · " + r.term.name :
+  r.level ? r.level + " · revision " + r.revision : [r.code, r.name || r.title].filter(Boolean).join(" · ");
+const label = name => name.replace(/Id$/, "").replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase());
+const flags = ["includeYear", "elective", "published"];
+const numeric = ["width", "maxCredits", "credits", "revision", "hours", "capacity", "weekday", "position", "minutes"];
+const dates = ["start", "end", "opens", "closes"];
+const options = {
+  subtype: ["UNIVERSITY", "COLLEGE", "COMMUNITY_COLLEGE", "PROFESSIONAL"],
+  kind: ["SEMESTER", "TRIMESTER", "TERM"], mode: ["PHYSICAL", "ONLINE", "HYBRID"],
+  mark: ["PRESENT", "ABSENT", "LATE", "EXCUSED"],
+  status: ["ACTIVE", "DEFERRED", "SUSPENDED", "WITHDRAWN", "TRANSFERRED", "GRADUATED", "ARCHIVED"],
+};
+const forms = {
+  settings: ["Institution settings", "subtype timezone prefix width includeYear maxCredits"],
+  faculty: ["Create faculty", "code name"],
+  department: ["Create department", "facultyId code name"],
+  program: ["Create program", "departmentId code name qualification duration credits description requirements graduation"],
+  curriculum: ["Add curriculum level", "programId revision level"],
+  year: ["Create academic year", "name start end"],
+  term: ["Create academic period", "yearId name kind start end opens closes"],
+  course: ["Create course", "curriculumId code name description objectives credits hours elective published"],
+  offering: ["Open class section", "courseId termId section username mode capacity room weekday startMinute endMinute"],
+  student: ["Register student", "username curriculumId number"],
+  enroll: ["Enroll in section", "studentId offeringId"],
+  withdraw: ["Withdraw from section", "studentId offeringId"],
+  status: ["Change student status", "studentId status"],
+  module: ["Create module", "title position published"],
+  lesson: ["Add lesson", "moduleId title position minutes body published"],
+  attendance: ["Record attendance", "studentId heldOn mark"],
+  discussion: ["Start a discussion", "body"],
+  announcement: ["Post announcement", "body"],
+};
+function Editor({ name, data, save, busy }) {
+  const [title, fields] = forms[name];
+  const defaults = name === "settings" ? data.settings || { timezone: "Africa/Monrovia", width: 6, includeYear: true, maxCredits: 18 } : {};
+  const submit = event => {
+    event.preventDefault();
+    const input = Object.fromEntries(new FormData(event.currentTarget));
+    for (const field of fields.split(" ")) {
+      if (flags.includes(field)) input[field] = input[field] === "on";
+      else if (!input[field]) delete input[field];
+      else if (numeric.includes(field)) input[field] = Number(input[field]);
+      else if (dates.includes(field)) input[field] = new Date(input[field] + "T00:00:00Z").toISOString();
+      else if (field.endsWith("Minute")) {
+        const [h, m] = input[field].split(":").map(Number);
+        input[field] = 60 * h + m;
+      }
+    }
+    if (name === "status") input.expected = data.student.find(row => row.id === input.studentId).status;
+    if (data.offering) input.offeringId = data.offering.id;
+    if (["announcement","discussion"].includes(name)) {
+      input.kind = name.toUpperCase();
+      save("post", input);
+    } else save(name, input);
+  };
+  return <details><summary>{title}</summary><form onSubmit={submit}>
+    {["year","term"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
+    {name === "attendance" && <p>Check the mark before saving. A saved mark cannot be overwritten.</p>}
+    {fields.split(" ").map(field => {
+      if (field === "number" && !data.manager) return null;
+      const optional = ["facultyId","departmentId","number"].includes(field);
+      const source = field.slice(0, -2);
+      const list = field === "moduleId" ? data.modules : field === "offeringId" ? data.offerings :
+        field === "studentId" && data.roster ? data.roster.map(r => r.student) : data[source];
+      const caption = ({ number: "Student number", username: name === "offering" ? "Lecturer username" : "Student username",
+        width: "Number of digits", includeYear: "Include year in student number", timezone: "Time zone (IANA)",
+        startMinute: "Start time", endMinute: "End time", body: "Text", position: "Sequence number", hours: "Contact hours" })[field] || label(field);
+      const props = { name: field, required: !optional, defaultValue: defaults[field] ?? "" };
+      return <label key={field}>{caption}{optional && " (optional)"}
+        {flags.includes(field) ? <input name={field} type="checkbox" defaultChecked={defaults[field]} /> :
+          field.endsWith("Id") ? <select {...props}><option value="">Select…</option>{list.filter(r => !r.archived).map(r =>
+            <option key={r.id} value={r.id}>{source === "curriculum" ? (data.program.find(p => p.id === r.programId)?.code || "") + " · " : ""}{describe(r)} {r.status}</option>)}</select> :
+          field === "weekday" ? <select {...props}>{day.map((d,i) => d && <option value={i} key={d}>{d}</option>)}</select> :
+          options[field] ? <select name={field} defaultValue={defaults[field]}>{options[field].map(o => <option key={o} value={o}>{o.replaceAll("_", " ")}</option>)}</select> :
+          ["body","description","requirements","graduation","objectives"].includes(field) ? <textarea {...props} maxLength={8000} /> :
+          <input {...props} type={numeric.includes(field) ? "number" : dates.includes(field) || field === "heldOn" ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
+      </label>;
+    })}
+    <button disabled={busy}>{title}</button>
+  </form></details>;
+}
+function Classroom({ data, save, busy }) {
+  const { modules, instructor, offering, attendance } = data;
+  const lessons = modules.flatMap(m => m.degreeLessonRows);
+  const done = lessons.filter(l => l._count.degreeProgressRows > 0);
+  const presence = attendance.filter(r => r.mark !== "EXCUSED");
+  const toggle = (type, row) => <button disabled={busy} onClick={() => save("publish", { offeringId: offering.id, type, id: row.id, published: !row.published })}>{row.published ? "Unpublish" : "Publish"} {type}</button>;
+  return <>
+    <p>{offering.course.objectives}</p>
+    {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress value={done.length} max={lessons.length} /> {done.length} of {lessons.length} lessons
+      {done.length < lessons.length && <p><a href={"#lesson-" + lessons.find(l => !l._count.degreeProgressRows).id}>Continue learning</a></p>}</section>}
+    {instructor && <section><h2>Teaching tools</h2>{["module","lesson","announcement","attendance"].map(name =>
+      <Editor key={name} {...{name,data,save,busy}} />)}</section>}
+    <section><h2>Course content</h2>{!modules.length && <p>No modules available yet.</p>}
+      {modules.map(m => <article key={m.id}><h3>{m.title}</h3>{instructor && toggle("module",m)}
+        {m.degreeLessonRows.map(l => <div key={l.id} id={"lesson-" + l.id}>
+          <h4>{l.title} · {l.minutes} min</h4><p>{l.body}</p>
+          {instructor ? <>{toggle("lesson",l)} <span>{l._count.degreeProgressRows} completions</span></> :
+            l._count.degreeProgressRows ? <strong>Completed</strong> :
+              <button disabled={busy} onClick={() => save("complete",{ offeringId: offering.id, lessonId:l.id })}>Mark complete</button>}
+        </div>)}</article>)}
+    </section>
+    <section><h2>Class conversations</h2><Editor name="discussion" {...{data,save,busy}} />
+      {data.posts.map(post => <article key={post.id}><strong>{post.kind} · @{post.author.username}</strong><p>{post.body}</p>
+        {instructor && <button disabled={busy} onClick={() => save("hide",{offeringId:offering.id,id:post.id})}>Hide post</button>}</article>)}</section>
+    <section><h2>Attendance</h2>{!attendance.length && <p>No attendance recorded yet.</p>}
+      {!instructor && presence.length > 0 && <p>{Math.round(100 * presence.filter(r => r.mark !== "ABSENT").length / presence.length)}% attended, excluding excused sessions</p>}
+      {attendance.map(a => <p key={a.id}>{a.heldOn} · {instructor && data.roster.find(r => r.student.id === a.studentId)?.student.number} {a.mark}</p>)}</section>
+  </>;
+}
+function Dashboard({ data, id, busy, save }) {
+  const [query,setQuery] = useState("");
+  const filter = row => describe(row).toLowerCase().includes(query.toLowerCase());
+  return <>
+    {data.me && <p>{data.me.number} · {data.me.curriculum.program.name} · {data.me.curriculum.level}</p>}
+    {data.counts && <div className="bw-degree-stats">{Object.entries(data.counts).map(([k,v]) =>
+      <article key={k}><strong>{v}</strong>{k === "pending" ? "Pending invitations" : k === "student" ? "Active students" : label(k) + "s"}</article>)}</div>}
+    {data.registrar && <section><h2>Academic administration</h2>
+      {data.manager && <Editor name="settings" {...{data,busy,save}} />}
+      {!data.settings ? <p>Set the institution type, time zone and student numbering rules first.</p> :
+        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","course","offering"] : []),"student","status","enroll","withdraw"].map(name =>
+          <Editor key={name} {...{name,data,busy,save}} />)}</div>}
+    </section>}
+    <label>Search this page<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
+    <section><h2>Weekly timetable</h2><p>{data.settings?.timezone}</p>
+      {!data.offerings.filter(filter).length && <p>No matching classes.</p>}
+      {data.offerings.filter(filter).map(row => <article key={row.id}>
+        <strong>{describe(row)} · {row.course.name}</strong>
+        <p>{day[row.weekday]} {time(row.startMinute)}–{time(row.endMinute)} · {row.room} · @{row.teacher.username}</p>
+        {(row.assigned || data.me) && <Link to={`/campus/${id}/degree/${row.id}`}>Open classroom</Link>}
+        {data.manager && <button disabled={busy} onClick={() => { if (window.confirm("Archive this section and close classroom access?")) save("archive", { type:"offering", id:row.id }); }}>Archive section</button>}
+      </article>)}
+    </section>
+    {data.registrar && <section><h2>Academic records</h2>{["faculty","department","program","curriculum","year","term","course","student"].map(k =>
+      <details key={k}><summary>{label(k)} records</summary>{data[k].filter(filter).map(row => <p key={row.id}>{describe(row)} {row.status} {row.archived && "Archived"}</p>)}</details>)}</section>}
+  </>;
+}
+export default function DegreePage() {
+  const { id, room } = useParams();
+  const { account } = useAuth();
+  return <Workspace key={account.id + id + room} id={id} room={room} />;
+}
+function Workspace({ id, room }) {
+  const [data,setData] = useState(null), [busy,setBusy] = useState(false), [error,setError] = useState("");
+  const [revision,setRevision] = useState(0), [message,setMessage] = useState("");
+  function reload() { setData(null); setError(""); setRevision(v => v + 1); }
+  useEffect(() => {
+    const c = new AbortController();
+    campusApi.degree(id,room,c.signal).then(v => { if (!c.signal.aborted) setData(v); }).catch(e => { if (!c.signal.aborted) setError(e.message); });
+    window.addEventListener("focus",reload);
+    return () => { c.abort(); window.removeEventListener("focus",reload); };
+  },[id,room,revision]);
+  async function save(kind, body) {
+    if (busy) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await campusApi.degreeChange(id,kind,body);
+      setMessage(result.number ? "Saved · " + result.number : "Saved");
+      reload();
+    } catch (e) {
+      if ([401,403,404].includes(e.status)) setData(null);
+      setError(e.message);
+    } finally { setBusy(false); }
+  }
+  return <main className="bw-degree">
+    <nav><Link to="/learning">BRIGHTWAY · Learning</Link><Link to={room ? `/campus/${id}/degree` : "/work"}>{room ? "My timetable" : "Switch workspace"}</Link></nav>
+    <header><span>HIGHER EDUCATION</span><h1>{data?.offering?.course.name || data?.institution || "Academic workspace"}</h1></header>
+    {error && <p role="alert">{error} <button onClick={reload}>Reload</button></p>}
+    <p role="status">{busy ? "Saving…" : !data && !error ? "Loading…" : message}</p>
+    {data && (room ? <Classroom {...{data,busy,save}} /> : <Dashboard {...{data,id,busy,save}} />)}
+  </main>;
+}
