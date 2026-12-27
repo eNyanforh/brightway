@@ -7,3 +7,5 @@ From the root after npm ci and Playwright Chromium installation, run
 Review keyboard focus, overflow, denied sections, role changes and identity switches. Manual screen-reader and real institution checks remain required.
 
 Invitation UI depends on #204. For the stacked workspace branch, include the targeted student invitation unit suite, lint and build before browser checks. Keep controls inside preview. The Learning page uses the campus query parameter from a notification and authenticates the recipient via the API. Acceptance never activates a registration.
+
+The combined workflow is specific to the stacked frontend review. It pairs the UI with a fixed #204 backend revision inside a disposable checkout. It copies tests/campus/campus-live.mjs into the Playwright test directory only in CI. Seeded accounts use actual sessions. Unrelated shell traffic and account presentation are simulated. The Campus API uses Express and a disposable PostgreSQL service. Remove the pinned checkout after the branches land and use the integrated source.

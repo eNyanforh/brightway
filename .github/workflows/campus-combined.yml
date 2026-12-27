@@ -1,0 +1,60 @@
+name: Campus combined acceptance
+on:
+  pull_request:
+    branches: ['feature/campus-workspace-recovery']
+permissions:
+  contents: read
+jobs:
+  campus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Placeholder application destinations are never contacted by these jobs.
+      # Keeping them distinct lets the existing test-destination guard run.
+      DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_campus_browser_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: brightway
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: brightway_campus_browser_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brightway -d brightway_campus_browser_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: e2bbe96f0980b5cd2eb4bb6cb6949f0774f01939
+          path: paired
+      - name: Assemble disposable checkout of both proposed revisions
+        run: |
+          git archive HEAD frontend | tar -x -C paired
+          cp tests/campus/campus-live.mjs paired/frontend/e2e/campus-live.spec.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        working-directory: paired
+        run: npm ci
+      - name: Validate schema and generate client
+        working-directory: paired/backend
+        run: |
+          npx --no-install prisma validate
+          npx --no-install prisma generate
+          DATABASE_URL="$TEST_DATABASE_URL" DIRECT_URL="$TEST_DATABASE_URL" npx --no-install prisma migrate deploy
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: paired
+      - run: npm run test:browser --workspace frontend -- campus-live.spec.mjs
+        working-directory: paired
