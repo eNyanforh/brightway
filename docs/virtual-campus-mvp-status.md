@@ -196,3 +196,7 @@ Under implementation after #221. Migration 001100 adds calendar windows. POST de
 ### Leadership scope
 
 Under implementation after #222. Migration 001200 links a versioned organization membership to an institutional, faculty or department appointment. Only the primary administrator can appoint or revoke via degree/appoint and degree/revokeAppointment. Appointments confer no independent authority to read student files or modify teaching records. A membership version change requires reappointment. Examination officers and assistants remain unavailable until their specific duties have reviewed grants.
+
+### Platform notifications
+
+Under implementation after #223. Uses existing generic CAMPUS notifications for new announcements, replies, live meeting creation and cancellation, course decisions and attendance release or amendment. No shared schema or delivery service changes. No embedded class content or private destination. Scheduled reminder jobs and real device delivery are unverified.

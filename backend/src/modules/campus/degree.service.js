@@ -1,3 +1,4 @@
+import { notifyClass } from "./degree-notices.js";
 import { appointments, changeAppointment, leadership } from "./degree-appointments.js";
 import { addDrop, changeCalendar, checkClassDate } from "./degree-calendar.js";
 import { degreeActivity } from "./degree-activity.js";
@@ -427,6 +428,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const data = campusParse(degreeInputs[kind], input);
       return run(actor, id, true, async ctx => {
         const row = await change(ctx, kind, data);
+        await notifyClass(ctx,kind,data,row);
         await ctx.db.virtualCampusAudit.create({ data: { campusId: id, actorId: actor.accountId, action: "DEGREE_" + kind.toUpperCase(),
           data: { recordId: row.id, ...(row.status && { status: row.status }), ...(row.number && { number: row.number }) } } });
         return { id: row.id, ...(row.number && { number: row.number }) };
