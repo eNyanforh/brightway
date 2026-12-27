@@ -19,6 +19,9 @@ async function request(pathname, method = "GET", body, signal) {
 }
 const invitations = id => path(id) + "/student-invitations";
 export const campusApi = {
+  degrees: signal => request("/my-campus/degrees", "GET", undefined, signal),
+  degree: (id, room, signal) => request(path(id) + "/degree" + (room ? "/rooms/" + encodeURIComponent(room) : ""), "GET", undefined, signal),
+  degreeChange: (id, kind, data) => request(path(id) + "/degree/" + kind, "POST", data),
   invitations: (id, engine, signal) => request(invitations(id) + (engine ? "?engine=" + encodeURIComponent(engine) : "/mine"), "GET", undefined, signal),
   inviteStudent: (id, engine, username) => request(invitations(id), "POST", { engine, username }),
   respondStudent: (id, row, decision) => request(invitations(id) + "/" + encodeURIComponent(row) + "/respond", "POST", { decision }),

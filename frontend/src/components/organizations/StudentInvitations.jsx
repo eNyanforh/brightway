@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { campusApi } from "../../api/campus";
 
-const names = { GRADE_SCHOOL: "Grade School", TVET: "TVET" };
+const names = { GRADE_SCHOOL: "Grade School", TVET: "TVET", HIGHER_EDUCATION: "Higher education" };
 
 export default function StudentInvitations({ id, engine }) {
   const [rows, setRows] = useState(null);
