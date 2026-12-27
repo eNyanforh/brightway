@@ -487,6 +487,8 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("moveClass",replacement);
       await assert.rejects(issue("moveClass",{...replacement,originalDate:"2030-02-20"}),{status:409});
       assert.equal((await campus.degreeDashboard(one.actor,school.id)).exceptions.length,2);
+      assert.deepEqual((await campus.degreeDashboard(one.actor,school.id)).agenda,[]);
+      await assert.rejects(issue("window",{termId,name:"Holiday",category:"HOLIDAY",start:replacement.startsAt,end:replacement.endsAt}),{status:409});
       await assert.rejects(issue("offering",{...offer,section:"B",weekday:5,startMinute:720,endMinute:780}),
         {status:409,message:"Conflicting rescheduled class."});
       await assert.rejects(issue("meeting",{...link,startsAt:replacement.startsAt,endsAt:replacement.endsAt}),

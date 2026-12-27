@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { movedClassConflict, academicClock, validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
+import { classAgenda, movedClassConflict, academicClock, validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
 
 test("institutional numbering uses local year without truncating the sequence", () => {
   const settings = { prefix: "BWU", timezone: "Africa/Monrovia", width: 6, includeYear: true, sequence: 1 };
@@ -57,4 +57,16 @@ test("late registrations respect moves on either section and exact-date cancella
   assert.ok(!movedClassConflict(a,[b],[move,cancel],[],"UTC"));
   assert.ok(movedClassConflict(a,[b],[move,cancel],[{...move,offeringId:"b"}],"UTC"));
   assert.ok(!movedClassConflict(a,[b],[move,cancel],[{offeringId:"b",start:move.end,end:new Date("2030-02-15T14:00Z")}],"UTC"));
+});
+
+test("weekly reminders omit holidays, cancelled days and unassigned sections", () => {
+  const now = new Date("2030-02-01T12:00Z");
+  const row = {id:"a",term:{start:new Date("2030-01-01"),end:new Date("2030-07-01")},
+    weekday:5,startMinute:700,endMinute:780,room:"101"};
+  const change = {offeringId:"a",originalDate:"2030-02-01",start:new Date("2030-02-04T11:00Z"),end:new Date("2030-02-04T12:00Z"),room:"Lab"};
+  assert.ok(classAgenda([row],[],[],now,"UTC")[0].ongoing);
+  assert.deepEqual(classAgenda([row],[change],[],now,"UTC").map(r=>r.date),["2030-02-04"]);
+  assert.deepEqual(classAgenda([row],[change],[change],now,"UTC"),[]);
+  assert.deepEqual(classAgenda([], [change],[],now,"UTC"),[]);
+  assert.deepEqual(classAgenda([row],[{...change,start:null,end:null}],[],now,"UTC"),[]);
 });

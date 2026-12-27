@@ -84,3 +84,35 @@ export function movedClassConflict(incoming,current,changes,events,timezone) {
       [...moves,...events].some(e => opposite(move.offeringId,e.offeringId) && move.start < e.end && e.start < move.end);
   });
 }
+
+// A local wall-clock timeline keeps recurring times fixed across offset changes.
+export function classAgenda(rows,changes,holidays,now,zone) {
+  const local = date => {
+    const {date:day,minute} = academicClock(date,zone);
+    return Date.parse(day)/60000 + minute;
+  };
+  const today = academicClock(now,zone);
+  const first = Date.parse(today.date)/60000;
+  const current = first + today.minute;
+  const blocks = holidays.map(h=>[local(h.start),local(h.end)]);
+  const result = [];
+  const replaced = new Set(changes.map(c=>c.offeringId+"/"+c.originalDate));
+  function add(offeringId,start,end,room,moved) {
+    if (end<=current || start<first || start>=first+7*1440 ||
+        blocks.some(([a,b])=>start<b && end>a)) return;
+    result.push({offeringId,date:new Date(start*60000).toISOString().slice(0,10),
+      minute:start%1440,room,moved,ongoing:start<=current,today:start<first+1440});
+  }
+  const allowed = new Set(rows.map(r=>r.id));
+  for (const c of changes) {
+    if (allowed.has(c.offeringId) && c.start && c.end) add(c.offeringId,local(c.start),local(c.end),c.room,true);
+  }
+  for (const row of rows) {
+    const day = first + ((row.weekday-today.weekday+7)%7)*1440;
+    const date = new Date(day*60000).toISOString().slice(0,10);
+    if (replaced.has(row.id+"/"+date)) continue;
+    const start = day+row.startMinute, end = day+row.endMinute;
+    if (start>=local(row.term.start) && end<=local(row.term.end)) add(row.id,start,end,row.room,false);
+  }
+  return result.sort((a,b)=>a.date.localeCompare(b.date)||a.minute-b.minute);
+}

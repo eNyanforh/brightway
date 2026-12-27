@@ -27,6 +27,9 @@ export async function changeCalendar({db,key,get},kind,data,instant) {
   if (category === "HOLIDAY" && await db.degreeMeeting.findFirst({where:{
     ...key,cancelled:false,offering:{termId,archived:false},startsAt:{lt:end},endsAt:{gt:start}
   }})) throw conflict("Reschedule existing meetings before adding this holiday.");
+  if (category === "HOLIDAY" && await db.degreeException.findFirst({where:{
+    ...key,offering:{termId,archived:false},start:{lt:end},end:{gt:start}
+  }})) throw conflict("Reschedule moved classes before adding this holiday.");
   return db.degreeWindow.create({data:{...key,...data}});
 }
 

@@ -402,6 +402,15 @@ function Dashboard({ data, id, busy, save, changePage }) {
     </section>}
     {data.current && <p>Current period · {data.current.year.name} · {data.current.name}</p>}
     {data.teaching && <p>Teaching on this page · {data.teaching.sections} sections · {data.teaching.students} distinct students</p>}
+    {data.agenda && <section><h2>Classes in the next seven days</h2>
+      <p>Sections on this page · {data.settings.timezone} · Refresh for current times</p>
+      {!data.agenda.length && <p>No classes scheduled this week for these sections.</p>}
+      {data.agenda.map(item => <article key={item.offeringId + item.date + item.minute}>
+        <strong>{item.ongoing ? "In progress" : item.today ? "Today" : item.date} · {time(item.minute)}</strong>
+        <p><Link to={`/campus/${id}/degree/${item.offeringId}`}>{section(item.offeringId)}</Link> · {item.room}
+          {item.moved && " · Rescheduled"}</p>
+      </article>)}
+    </section>}
     {data.sessions?.length > 0 && <section><h2>Live class schedule</h2>
       {data.sessions.map(session => <article key={session.id}>
         <Link to={`/campus/${id}/degree/${session.offeringId}`}>{section(session.offeringId)}</Link>
