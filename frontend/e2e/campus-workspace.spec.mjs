@@ -87,3 +87,14 @@ test('browser history switches institutions without retaining the previous campu
   await expect(page.getByText('Second Campus', { exact: true })).toHaveCount(0);
   expect(state.unexpected).toEqual([]); expect(state.errors).toEqual([]);
 });
+
+test('keyboard users can bypass navigation and reach the dashboard', async ({ page }) => {
+  await fixture(page);
+  await page.goto(`/campus/${first}`);
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  const skip = page.getByRole('link', { name: 'Skip to Campus content' });
+  await page.keyboard.press('Tab');
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+});
