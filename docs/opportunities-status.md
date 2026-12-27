@@ -4,7 +4,13 @@
 
 [PR 200](https://github.com/eNyanforh/brightway/pull/200) follows [#199](https://github.com/eNyanforh/brightway/pull/199), verified main 8cff9aa. See [release evidence, all 28 Scholarship steps, performance, storage configuration and PowerShell recovery](jobs-scholarship-release.md). This checkpoint supersedes earlier Jobs continuation notes. The PR records exact candidate checks and merge status. Production remains on hold. No recurring work is required.
 
-On resume verify main and #200 first. If green, use isolated provider credentials for private storage and hosted recovery. If unavailable, continue the hosted permission and accessibility matrix where possible. Keep Scholarship offer expiry blocked pending an approved deadline and release policy.
+[PR 200](https://github.com/eNyanforh/brightway/pull/200) merged as 6bde6f6. The tree matched tested 425f0d2. [Regression](https://github.com/eNyanforh/brightway/actions/runs/52097257097) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52097257090) passed on main. Chromium at 430px with loopback S3 and PostgreSQL passed CV replacement, in-flight revocation and Scholarship evidence recovery. Actual Cloudflare R2 remains unverified.
+
+Staff return follow-up on opportunities-staff-return fixes login falling back to Explore for review, vacancy, hiring and hiringJob links. Only the exact applications route and one supported UUID parameter survive login. Access still requires current server authorization. Local checks passed 21 focused tests and a 360px Chromium reviewer journey from expired cookie through password and TOTP to the assigned assessment. A separate supplemental applicant check confirmed HTTP 401, login and recovery of the interview after MFA. These checks do not cover every hosted destination.
+
+[PR 212](https://github.com/eNyanforh/brightway/pull/212) also preserves an open Jobs report when a new date filter arrives. Only the export control resets so the prior request cannot be reused. The regression opens the report before applying dates and verifies the resulting count and CSV. An earlier organization setup test tried to edit before focus was established. It now verifies dialog focus, and a separate test checks that the private review stays behind required setup. All 33 focused login, redirect and setup tests passed locally.
+
+On resume verify PR 212 and its main push. If green, use isolated provider credentials for private storage and hosted recovery. If unavailable, continue the hosted permission and accessibility matrix where possible. Keep Scholarship offer expiry blocked pending an approved deadline and release policy.
 
 ## Verified baseline
 

@@ -54,7 +54,7 @@ export default function LoginPage({ management = false }) {
 
       const requested = location.state?.from?.pathname;
 
-      const destination = management ? "/superadmin" : authDestination(requested);
+      const destination = management ? "/superadmin" : authDestination(requested, location.state?.from?.search);
 
       navigate(destination, { replace: true });
     } catch (failure) {

@@ -124,3 +124,16 @@ Release remains blocked. Still required are degree, department and credit modeli
 ## Integrated candidate
 
 Main 6bde6f6 unchanged at reconciliation. No review threads, comments or reviews returned for #201–206. All available workflows passed on their current heads, #206 is documentation only. The approved Campus-local classification replaces the previous open taxonomy decision. See campus-higher-education.md. Combined regression pending. No production approval.
+
+### December 27 candidate sequence
+
+Review cumulatively in this order. No merge or production enablement authorized. The integrated tree supersedes the split PRs for validation. Preserve the originals for comparison. Reconcile shared Prisma and routing changes with #190 before integration. Run Campus CI from one checkout. On the materials branch expand the focused unit commands to both workspace suites.
+
+| Candidate | Status | Evidence |
+|---|---|---|
+| [#207](https://github.com/eNyanforh/brightway/pull/207) | Tested | Seven successful workflows including [BrightWay checks](https://github.com/eNyanforh/brightway/actions/runs/52106190620), Jobs and Management. Combines #202, #204, #206 with #203 and #205. #201 is redundant. |
+| [#208](https://github.com/eNyanforh/brightway/pull/208) | Tested | [Degree schema and engine](https://github.com/eNyanforh/brightway/actions/runs/52106421009). Enum migration precedes structure. |
+| [#209](https://github.com/eNyanforh/brightway/pull/209) | Tested | [97 database tests before and after isolated restore](https://github.com/eNyanforh/brightway/actions/runs/52106869772). Scoped management, registration, teaching, roster, posts, attendance and completion. |
+| [#210](https://github.com/eNyanforh/brightway/pull/210) | Tested | [Combined browser and API](https://github.com/eNyanforh/brightway/actions/runs/52107241684) and [synthetic browser](https://github.com/eNyanforh/brightway/actions/runs/52107241683). Auth shell stubbed. Real Campus API and PostgreSQL. Degree setup and teaching mix service, HTTP and browser steps. |
+
+Private resources and scheduled external meetings under implementation. See campus-higher-education.md for constraints. Phase 2 and 3 remain under implementation. Outstanding items include delegated department roles, guardian review, complete profiles, admissions conversion, registration requests, prerequisites, calendar exceptions, full moderation, attendance corrections and finalization, notifications, broader media support and accessibility and performance validation. Phase 4 blocked on foundations. Release blocked on integrated regression, rollout review, privacy controls and live storage validation.

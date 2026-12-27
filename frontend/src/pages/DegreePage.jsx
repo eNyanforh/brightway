@@ -33,6 +33,7 @@ const forms = {
   enroll: ["Enroll in section", "studentId offeringId"],
   withdraw: ["Withdraw from section", "studentId offeringId"],
   status: ["Change student status", "studentId status"],
+  meeting: ["Schedule live class", "url startsAt endsAt"],
   module: ["Create module", "title position published"],
   lesson: ["Add lesson", "moduleId title position minutes body published"],
   attendance: ["Record attendance", "studentId heldOn mark"],
@@ -49,6 +50,7 @@ function Editor({ name, data, save, busy }) {
       if (flags.includes(field)) input[field] = input[field] === "on";
       else if (!input[field]) delete input[field];
       else if (numeric.includes(field)) input[field] = Number(input[field]);
+      else if (field.endsWith("At")) input[field] = new Date(input[field]).toISOString();
       else if (dates.includes(field)) input[field] = new Date(input[field] + "T00:00:00Z").toISOString();
       else if (field.endsWith("Minute")) {
         const [h, m] = input[field].split(":").map(Number);
@@ -64,6 +66,7 @@ function Editor({ name, data, save, busy }) {
   };
   return <details><summary>{title}</summary><form onSubmit={submit}>
     {["year","term"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
+    {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
     {name === "attendance" && <p>Check the mark before saving. A saved mark cannot be overwritten.</p>}
     {fields.split(" ").map(field => {
       if (field === "number" && !data.manager) return null;
@@ -82,11 +85,35 @@ function Editor({ name, data, save, busy }) {
           field === "weekday" ? <select {...props}>{day.map((d,i) => d && <option value={i} key={d}>{d}</option>)}</select> :
           options[field] ? <select name={field} defaultValue={defaults[field]}>{options[field].map(o => <option key={o} value={o}>{o.replaceAll("_", " ")}</option>)}</select> :
           ["body","description","requirements","graduation","objectives"].includes(field) ? <textarea {...props} maxLength={8000} /> :
-          <input {...props} type={numeric.includes(field) ? "number" : dates.includes(field) || field === "heldOn" ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
+          <input {...props} type={field.endsWith("At") ? "datetime-local" : field === "url" ? "url" : numeric.includes(field) ? "number" : dates.includes(field) || field === "heldOn" ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
       </label>;
     })}
     <button disabled={busy}>{title}</button>
   </form></details>;
+}
+function LessonFiles({ lesson, instructor, offering }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = file => campusApi.material(offering.campusId, offering.id, lesson.id, file);
+  async function change(file, remove) {
+    if (busy || (!file && !remove)) return;
+    if (remove && !window.confirm("Remove this resource for the whole class?")) return;
+    setBusy(true);
+    try {
+      const response = await fetch(url(remove), { method: remove ? "DELETE" : "POST", credentials:"include",
+        ...(file && { body:file, headers:{ "Content-Type":file.type } }) });
+      if (!response.ok) throw Error("Resource update failed. Check access, file type and size.");
+      window.location.reload();
+    } catch (e) { setError(e.message); setBusy(false); }
+  }
+  return <>
+    {lesson.resources.map((resource,i) => <div key={resource.id}>
+      <a href={url(resource.id)}>Download {lesson.title} · {i+1} ({resource.contentType}, {Math.ceil(resource.size/1024)} KiB)</a>
+      {instructor && <button disabled={busy} onClick={() => change(null,resource.id)}>Remove resource</button>}
+    </div>)}
+    {instructor && <label>Add PDF or image (5 MiB maximum)<input disabled={busy} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => change(e.target.files[0])} /></label>}
+    {error && <p role="alert">{error}</p>}
+  </>;
 }
 function Classroom({ data, save, busy }) {
   const { modules, instructor, offering, attendance } = data;
@@ -98,12 +125,21 @@ function Classroom({ data, save, busy }) {
     <p>{offering.course.objectives}</p>
     {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress value={done.length} max={lessons.length} /> {done.length} of {lessons.length} lessons
       {done.length < lessons.length && <p><a href={"#lesson-" + lessons.find(l => !l._count.degreeProgressRows).id}>Continue learning</a></p>}</section>}
-    {instructor && <section><h2>Teaching tools</h2>{["module","lesson","announcement","attendance"].map(name =>
+    {instructor && <section><h2>Teaching tools</h2>{["module","lesson","announcement","attendance","meeting"].map(name =>
       <Editor key={name} {...{name,data,save,busy}} />)}</section>}
+    {data.meetings.length > 0 && <section><h2>Live classes</h2>
+      {data.meetings.map(session => <article key={session.id}>
+        <p>{new Date(session.startsAt).toLocaleString()} – {new Date(session.endsAt).toLocaleString()}</p>
+        {session.cancelled ? "Cancelled" : session.url ? <a href={session.url} target="_blank" rel="noreferrer">Join class</a> : "Refresh during the scheduled session to join."}
+        {instructor && !session.cancelled && <button disabled={busy} onClick={() => save("cancel", { offeringId:offering.id,id:session.id })}>Cancel session</button>}
+      </article>)}
+      <button onClick={() => window.location.reload()}>Refresh sessions</button>
+    </section>}
     <section><h2>Course content</h2>{!modules.length && <p>No modules available yet.</p>}
       {modules.map(m => <article key={m.id}><h3>{m.title}</h3>{instructor && toggle("module",m)}
         {m.degreeLessonRows.map(l => <div key={l.id} id={"lesson-" + l.id}>
           <h4>{l.title} · {l.minutes} min</h4><p>{l.body}</p>
+          {data.uploads && <LessonFiles instructor={instructor} lesson={l} offering={offering} />}
           {instructor ? <>{toggle("lesson",l)} <span>{l._count.degreeProgressRows} completions</span></> :
             l._count.degreeProgressRows ? <strong>Completed</strong> :
               <button disabled={busy} onClick={() => save("complete",{ offeringId: offering.id, lessonId:l.id })}>Mark complete</button>}

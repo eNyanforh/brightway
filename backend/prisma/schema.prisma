@@ -3243,6 +3243,7 @@ model DegreeStudent {
 }
 
 model DegreeOffering {
+  meetings DegreeMeeting[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3304,6 +3305,7 @@ model DegreeModule {
 }
 
 model DegreeLesson {
+  resources DegreeResource[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3366,4 +3368,29 @@ model DegreeAttendance {
   createdAt DateTime @default(now())
   @@unique([campusId,id])
   @@unique([campusId,offeringId,studentId,heldOn])
+}
+
+model DegreeResource {
+  id String @id @default(uuid())
+  campusId String
+  lessonId String
+  lesson DegreeLesson @relation(fields:[campusId,lessonId],references:[campusId,id],onDelete:Restrict)
+  objectKey String @unique
+  contentType String
+  size Int
+  archived Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@index([campusId,lessonId,archived])
+}
+
+model DegreeMeeting {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict)
+  url String
+  startsAt DateTime
+  endsAt DateTime
+  cancelled Boolean @default(false)
+  @@index([campusId,offeringId,startsAt])
 }

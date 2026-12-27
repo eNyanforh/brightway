@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, raw } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createRequireAuth, createSessionCookieConfig, requireTrustedOrigin } from "../auth/session.http.js";
 import { campusError } from "./campus.schema.js";
@@ -45,6 +45,18 @@ export function createCampusRoutes({ campus, sessions, clientUrl, nodeEnv, isEna
   router.get(degree, [...read, limiter], handle((r, a) => campus.degreeDashboard(a, r.params.organizationId)));
   router.get(degree + "/rooms/:section", [...read, limiter], handle((r, a) => campus.degreeRoom(a, r.params.organizationId, r.params.section)));
   router.post(degree + "/:kind", write, handle((r, a) => campus.degreeChange(a, r.params.organizationId, r.params.kind, r.body)));
+  const files = degree + "/rooms/:section/lessons/:lesson/files";
+  router.post(files, write, raw({ type: ["application/pdf", "image/jpeg", "image/png", "image/webp"], limit: "5mb", inflate: false }),
+    handle((r, a) => campus.uploadMaterial(a, r.params, r.body, r.get("Content-Type")), 201));
+  router.delete(files + "/:resource", write, handle((r, a) => campus.removeMaterial(a, r.params)));
+  router.get(files + "/:resource", read, limiter, async (req, res, next) => {
+    try {
+      const { bytes, type } = await campus.readMaterial(actor(req), req.params);
+      const extension = type === "application/pdf" ? "pdf" : "webp";
+      res.set({ "Content-Type": type, "Content-Disposition": 'attachment; filename="lesson.' + extension + '"',
+        "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" }).send(bytes);
+    } catch (error) { next(error.status ? error : campusError(503, "Resource unavailable.")); }
+  });
   const invites = path + "/student-invitations";
   router.post(invites, write, handle((r, a) => campus.inviteStudent(a, r.params.organizationId, r.body), 201));
   router.get(invites, read, handle((r, a) => campus.studentInvitations(a, r.params.organizationId, r.query)));

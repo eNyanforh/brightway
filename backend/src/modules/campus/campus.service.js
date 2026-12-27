@@ -16,7 +16,7 @@ const TEACH = "organization.campus.teach";
 const hash = input => createHash("sha256").update(JSON.stringify(input)).digest("hex");
 const conflict = () => fail(409, "Campus changed. Reload its current version before continuing.");
 
-export function createCampusService({ prisma, now = () => new Date() }) {
+export function createCampusService({ prisma, now = () => new Date(), materialStorage }) {
   async function transaction(fn) {
     try { return await prisma.$transaction(fn); }
     catch (error) { if (["P2002", "P2034"].includes(error.code)) throw conflict(); throw error; }
@@ -171,7 +171,7 @@ export function createCampusService({ prisma, now = () => new Date() }) {
     },
     // Internal service boundary, never exposed as an HTTP response.
     authorize: access,
-    ...degreeService({ transaction, now }),
+    ...degreeService({ transaction, now, materialStorage }),
     ...studentInvitations({ transaction, access, now }),
     async workspace(actor, organizationId, section = "overview") {
       return transaction(async db => {

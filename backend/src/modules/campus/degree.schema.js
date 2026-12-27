@@ -35,6 +35,8 @@ export const degreeInputs = Object.freeze({
   enroll: form({ offeringId: id, studentId: id }),
   withdraw: form({ offeringId: id, studentId: id }),
   archive: form({ type: z.enum(["faculty","department","program","course","offering"]), id }),
+  meeting: form({ offeringId: id, url: z.string().max(300).regex(/^https:\/\/(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|(?:[a-z0-9-]+\.)?zoom\.us\/j\/\d{9,11})$/), startsAt: date, endsAt: date }).refine(v => v.startsAt < v.endsAt),
+  cancel: form({ offeringId: id, id }),
   module: form({ offeringId: id, title: label, position: count, published: z.boolean() }),
   lesson: form({ offeringId: id, moduleId: id, title: label, body, minutes: count, position: count, published: z.boolean() }),
   publish: form({ offeringId: id, type: z.enum(["module","lesson"]), id, published: z.boolean() }),

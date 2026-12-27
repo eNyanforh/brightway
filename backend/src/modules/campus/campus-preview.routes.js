@@ -10,7 +10,7 @@ import { createBillingService } from "../billing/billing.service.js";
 import { createBillingRoutes } from "../billing/billing.routes.js";
 import { createRequireAuth, createSessionCookieConfig } from "../auth/session.http.js";
 
-export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv, config = {} }) {
+export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv, materialStorage, config = {} }) {
   const rollout = createCampusRollout({ ...config, NODE_ENV: nodeEnv });
   const router = Router(), common = { sessions, clientUrl, nodeEnv };
   const unavailable = res => res.status(404).json({ success: false, message: "Virtual Campus is unavailable." });
@@ -55,7 +55,7 @@ export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv
     return async (...args) => { const result = await target[key](...args); return { ...result, items: result.items.filter(row => rollout.allows(row.campusId)) }; };
   } });
   const school = scoped(createGradeSchoolService({ prisma })), tvet = scoped(createTvetService({ prisma }));
-  router.use(createCampusRoutes({ ...common, campus: createCampusService({ prisma }), isEnabledFor: rollout.allows }));
+  router.use(createCampusRoutes({ ...common, campus: createCampusService({ prisma, materialStorage }), isEnabledFor: rollout.allows }));
   router.use(createGradeSchoolRoutes({ ...common, school, tvet }));
   router.use(createTvetRoutes({ ...common, tvet }));
   router.use(createBillingRoutes({ ...common, billing: createBillingService({ prisma }), institutionalOnly: true }));

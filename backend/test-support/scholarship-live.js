@@ -57,8 +57,8 @@ export async function visit({ db, now, service, user, org, role, application, de
       const config = { sessions, clientUrl, nodeEnv: "test" };
       app.use("/api/v1/auth", express.json(), createSessionRoutes(config), createMfaRoutes({ ...config, mfa }));
     }
-    if(role === "SHELL") {
-      process.env.CLIENT_URL=clientUrl;
+    if(role === "SHELL") process.env.CLIENT_URL = clientUrl;
+    if(role === "SHELL" && !signIn) {
       app.use("/api/v1/auth",express.json(),createSessionRoutes({sessions, clientUrl,nodeEnv:"test"}));
     }
     app.use("/api/v1", express.json(), createOpportunityRoutes({ sessions, opportunities: service, clientUrl, nodeEnv: "test" }));
@@ -92,7 +92,11 @@ export async function visit({ db, now, service, user, org, role, application, de
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    if (!signIn) await page.context().addCookies([{ url: clientUrl, name: "brightway_session", value: token, httpOnly: true }]);
+    if (signIn && role === "SHELL") {
+      await db.session.create({ data: { accountId: user.id, tokenHash: tokenHash(token),
+        expiresAt: new Date(+now() - 1000), mfaVerifiedAt: now(), mfaVersion: 1 } });
+    }
+    if (!signIn || role === "SHELL") await page.context().addCookies([{ url: clientUrl, name: "brightway_session", value: token, httpOnly: true }]);
     page.on("response", res => { if (res.status() >= 400 && !(signIn && res.status() === 401 && res.url() === clientUrl + "/api/v1/auth/me")) errors.push([res.status(), res.url()]); });
     await page.clock.setFixedTime(now());
     await page.goto(role==="SHELL"?clientUrl+(destination || "/explore"):clientUrl);
@@ -107,7 +111,8 @@ export async function visit({ db, now, service, user, org, role, application, de
         assert.ok(!pending.some(c => c.name === "brightway_session"));
         await page.locator("#login-mfa-code").fill(totp(secret, Math.floor(+now() / 30000)));
         await page.getByRole("button", { name: "Verify and log in" }).click();
-        if (role === "HIRING") await page.locator(".bw-hiring").first().waitFor();
+        if (role === "SHELL") await page.waitForURL(clientUrl + destination);
+        else if (role === "HIRING") await page.locator(".bw-hiring").first().waitFor();
         else if (role) await page.locator(role==="PUBLISH"?".bw-op-managed-card":".bw-op-application-row").first().waitFor();
         else await page.getByText("Job eligibility").waitFor();
         const cookies = await page.context().cookies();

@@ -477,6 +477,15 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       where: { recipientId: reviewer.id, kind: "SCHOLARSHIP_REVIEW_ASSIGNED" },
     });
     assert.equal(reviewNotice.href, "/organization-workspace/" + org.id + "/applications?review=" + sa.id);
+    if (live && process.env.COMPETITION_SHELL === "1") {
+      await visit({ db, now, service, org, user: reviewer, role: "SHELL", signIn: true,
+        application: sa, destination: reviewNotice.href, width: 360 }, async page => {
+        await page.getByLabel(/Overall score/).waitFor();
+        const target = new URL(page.url());
+        assert.equal(target.pathname + target.search, reviewNotice.href);
+        console.log("Expired staff session returned to the assigned review after MFA");
+      });
+    }
     if (live) await visit({ db, now, service, org, user: reviewer, role: "STAFF", application: sa, destination: reviewNotice.href }, async page => {
       const href = await page.getByText(/Download attachment/).first().getAttribute("href");
       const file = await page.request.get(new URL(href, page.url()).href);
