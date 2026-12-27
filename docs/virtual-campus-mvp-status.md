@@ -184,3 +184,7 @@ Under implementation after #218. Migration 000900 adds prior credit and course d
 ### Module availability
 
 Under implementation after #219. Migration 001000 adds sequential, archived and releaseAt controls. Instructor forms use degree/editModule and degree/editLesson. Course content, completion and private material retrieval enforce module availability. Sequence edits require a free position. Earlier progress remains intact on edits. Rich text and complete version histories are outstanding.
+
+### Role dashboard activity
+
+Under implementation after #220. GET degree derives current academic period, pending course approvals and a manager-only event summary. Instructor totals include active enrollment across the visible timetable. Learners receive released lesson progress and finalized attendance. Announcements and upcoming external sessions are limited to enrolled or assigned sections without meeting URLs. Counts for timetable activity use the existing 200-section page. Full pagination, reminders and load profiling remain outstanding.

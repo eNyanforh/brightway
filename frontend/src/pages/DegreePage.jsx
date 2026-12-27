@@ -267,8 +267,20 @@ function Classroom({ data, save, busy }) {
 }
 function Dashboard({ data, id, busy, save }) {
   const [query,setQuery] = useState("");
+  const section = sectionId => describe(data.offerings.find(row => row.id === sectionId));
   const filter = row => describe(row).toLowerCase().includes(query.toLowerCase());
   return <>
+    {data.current && <p>Current period · {data.current.year.name} · {data.current.name}</p>}
+    {data.teaching && <p>Teaching · {data.teaching.sections} sections · {data.teaching.students} distinct students</p>}
+    {data.sessions?.length > 0 && <section><h2>Live class schedule</h2>
+      {data.sessions.map(session => <article key={session.id}>
+        <Link to={`/campus/${id}/degree/${session.offeringId}`}>{section(session.offeringId)}</Link>
+        <p>{new Date(session.startsAt).toLocaleString(undefined,{timeZone:data.settings.timezone})} · {data.settings.timezone}</p>
+      </article>)}</section>}
+    {data.announcements?.length > 0 && <section><h2>Latest announcements</h2>
+      {data.announcements.map(post => <article key={post.id}><strong>{section(post.offeringId)}</strong><p>{post.body}</p></article>)}</section>}
+    {data.activity?.length > 0 && <details><summary>Recent administrative activity</summary>
+      {data.activity.map(event => <p key={event.id}>{event.action.slice(7).replaceAll("_"," ")} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>}
     {data.me && <p>{data.me.number} · {data.me.curriculum.program.name} · {data.me.curriculum.level}</p>}
     {data.me && <section><h2>Verified prior credit</h2>
       <p>{data.credits.reduce((total,row) => total + row.credits,0)} credit hours</p>
@@ -276,7 +288,7 @@ function Dashboard({ data, id, busy, save }) {
     {data.registrar && data.requirements.length > 0 && <details><summary>Course requirements</summary>
       {data.requirements.map(row => <p key={row.id}>{row.course.code} requires {row.required.code} {row.concurrent ? "before or alongside" : "before registration"}</p>)}</details>}
     {data.counts && <div className="bw-degree-stats">{Object.entries(data.counts).map(([k,v]) =>
-      <article key={k}><strong>{v}</strong>{k === "pending" ? "Pending invitations" : k === "student" ? "Active students" : label(k) + "s"}</article>)}</div>}
+      <article key={k}><strong>{v}</strong>{k === "registrations" ? "Pending registrations" : k === "pending" ? "Pending invitations" : k === "student" ? "Active students" : label(k) + "s"}</article>)}</div>}
     {data.registrar && <section><h2>Academic administration</h2>
       {data.manager && <Editor name="settings" {...{data,busy,save}} />}
       {!data.settings ? <p>Set the institution type, time zone and student numbering rules first.</p> :
@@ -308,6 +320,11 @@ function Dashboard({ data, id, busy, save }) {
       {data.offerings.filter(filter).map(row => <article key={row.id}>
         <strong>{describe(row)} · {row.course.name}</strong>
         <p>{day[row.weekday]} {time(row.startMinute)}–{time(row.endMinute)} · {row.room} · @{row.teacher.username}</p>
+        {row.assigned && <p>{row.students} active students · Capacity {row.capacity}</p>}
+        {row.progress && <>
+          <p>{row.progress.completed} of {row.progress.total} released lessons completed</p>
+          {row.progress.marked > 0 && <p>Attendance · {row.progress.present} of {row.progress.marked} sessions</p>}
+        </>}
         {(row.assigned || row.enrolled) && <Link to={`/campus/${id}/degree/${row.id}`}>Open classroom</Link>}
         {data.manager && <button disabled={busy} onClick={() => { if (window.confirm("Archive this section and close classroom access?")) save("archive", { type:"offering", id:row.id }); }}>Archive section</button>}
       </article>)}

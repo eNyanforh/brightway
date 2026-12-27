@@ -228,6 +228,10 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     expect(await transfer.failure()).toBeNull();
     await page.getByRole("button",{name:"Mark complete"}).click();
     await expect(page.getByText("Completed",{exact:true})).toBeVisible();
+    const summary = await api("/degree",undefined,"GET");
+    expect(summary.offerings[0].progress.completed).toBe(1);
+    expect(summary.announcements[0].body).toBe("Welcome to the class");
+    expect(summary.activity).toBeUndefined();
     await expect(page.getByText(/100% attended/)).toBeVisible();
     await page.getByText("Start a discussion",{exact:true}).first().click();
     await page.getByLabel("Text",{exact:true}).fill("How do lists grow?");
