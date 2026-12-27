@@ -1,6 +1,6 @@
 BEGIN;
 ALTER TABLE "DegreeProgram" ADD COLUMN "sourceId" TEXT,
- FOREIGN KEY ("campusId","sourceId") REFERENCES "Program"("organizationId",id) ON UPDATE RESTRICT ON DELETE RESTRICT;
+ ADD FOREIGN KEY ("campusId","sourceId") REFERENCES "Program"("organizationId",id) ON UPDATE RESTRICT ON DELETE RESTRICT;
 CREATE INDEX "DegreeProgram_campusId_sourceId_idx" ON "DegreeProgram"("campusId","sourceId");
 ALTER TABLE "DegreeStudent" ADD COLUMN "admissionId" TEXT UNIQUE REFERENCES "AdmissionApplication"(id) ON UPDATE RESTRICT ON DELETE RESTRICT;
 CREATE FUNCTION degree_placement_guard() RETURNS trigger LANGUAGE plpgsql AS $$
