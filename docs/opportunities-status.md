@@ -4,19 +4,27 @@
 
 Scholarship selection and awards through #191 (372897d), Jobs pipeline #192 (dc811d1), discovery and application #193 (cdf5243), hiring #194 (5f3fe0e), and browser acceptance #195 (35a813b). The tested #195 head d2dbc2b and squash have identical trees. See [Jobs browser](https://github.com/eNyanforh/brightway/actions/runs/51923160874), [regression](https://github.com/eNyanforh/brightway/actions/runs/51923160899), [management](https://github.com/eNyanforh/brightway/actions/runs/51923160867) and [main](https://github.com/eNyanforh/brightway/actions/runs/51924021420).
 
-## Current correction and continuation
+## Jobs private CV and session recovery
+
+Verified base [8333e07](https://github.com/eNyanforh/brightway/commit/8333e0776403bf189a8bcac2a755c38b1c14b52d) includes [#196](https://github.com/eNyanforh/brightway/pull/196) (07d457c). Both [main regression](https://github.com/eNyanforh/brightway/actions/runs/52008831268) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52008831298) passed. Branch `jobs-private-cv-recovery` changes tests only. The Jobs browser workflow runs the new checks at 390, 768 and 1280 CSS pixels. Use the PR checks for the exact candidate and results. No schema, dependency, production storage or runtime change.
+
+[CV journey](../backend/test-support/job-cv-journey.js) uses the real PDF worker, React forms, login with password and TOTP, Express and PostgreSQL. The applicant creates a draft from the vacancy, uploads two revisions and verifies each download byte for byte. A fresh Chromium context signs in, checks four restored eligibility declarations, the replacement CV and unchecked sharing consent, then submits. A separately authenticated screening reviewer downloads the submitted document. A deterministic hook disables membership after the subsequent object read and before the final authorization check. The same session receives 403 in flight and 403 on the next request without another object read. The applicant retains access.
+
+The local desktop run used S3rver 3.7.1 with synthetic credentials on loopback. The mobile run and CI use in-memory object storage. To reproduce the local storage mode, start an empty disposable S3rver on 127.0.0.1 port 45679 with buckets `bw-files` and `bw-media` and its built-in test credentials. With a migrated disposable TEST_DATABASE_URL, run `node --test test/opportunities.database.test.js` from backend with NODE_ENV=test, JOBS_LIVE=1, HIRING_LIVE=1, HIRING_WIDTH=1280 and COMPETITION_LOCAL_S3=1. Never use live data or provider secrets in this harness.
+
+Next, verify the branch head and latest main workflows. With isolated provider access, verify R2 private storage, replacement cleanup, denied retrieval and restoration for step 10. Otherwise reconcile remaining step 44 time and conversion measures against an independent PostgreSQL cohort, including empty and multi-vacancy filters. Hosted navigation and physical-device accessibility remain staging work.
+
+## Historical #196 checkpoint
 
 Branch jobs-verification-recovery fixes a lost response generating a new command key on retry. Local Chromium passed at 390 and 1280 pixels in parallel against isolated PostgreSQL, including the administrator login, invitation link and acceptance retry. The service journey covers concurrent sweeps, reassignment and closing intake with active cases. An isolated outage drill on be846bd stopped PostgreSQL before expiry, confirmed connection failure, restarted the database and ran two fresh worker processes. Exactly one expiry record persisted. No schema changes. See the branch PR for the exact tested head and restore result.
 
-On resume, check main push results and the open PR for this branch before writing. Resolve any failed check first. Once green and merged, continue with real attachment upload and private retrieval using isolated provider credentials. If unavailable, extend browser role coverage and independently reconcile remaining report formulas. Preserve existing verified results, record changed evidence here and keep Challenges read-only. Never use live accounts or production storage.
-
 ## Jobs acceptance matrix
 
-Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later evidence below. Browser means React, Express and PostgreSQL in the test router with synthetic users and a controlled clock. Other than administrator login, sessions are seeded. Service means direct integration assertions. Partial identifies remaining checks.
+Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later evidence below. Browser means React, Express and PostgreSQL in the test router with synthetic users and a controlled clock. Administrator login and the CV recovery applicant and reviewer sign in with MFA. Other sessions are seeded. Service means direct integration assertions. Partial identifies remaining checks.
 
 | Action | Evidence | Coverage |
 | --- | --- | --- |
-| 1. Authenticate the organization administrator. | Partial | Administrator signs in with password and TOTP from a fresh browser context. Hosted shell and other roles remain open. |
+| 1. Authenticate the organization administrator. | Partial | Administrator, returning applicant and screening reviewer complete password and TOTP login in the test router. Hosted shell and remaining roles are open. |
 | 2. Create a job with multiple vacancies and locations. | Browser | Publisher configured two places in Monrovia and Kakata. Discovery returned capacity two. |
 | 3. Configure eligibility and screening requirements. | Browser | Publisher set skills, education, language and screening fields. Applicant declarations rendered. |
 | 4. Save and recover the job draft. | Browser | Publisher cleared session storage and recovered title and specialization after reload. |
@@ -24,9 +32,9 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 6. Discover the job through search and filters. | Browser | Applicant filtered by specialization and Bong region and found the expected job. |
 | 7. Save the job. | Browser | Applicant bookmark survived reload and could be removed. |
 | 8. Configure a saved search and alert. | Browser | Applicant saved Bong jobs with alerts and toggled Research alerts. Matching notice tested separately. |
-| 9. Prepare multiple applications. | Partial | Service created five drafts. Applicants edited them in Chromium. |
-| 10. Upload supporting documents. | Partial | Applicant uploaded and downloaded a test CV through the storage adapter. Provider validation remains open. |
-| 11. Save and recover an application draft. | Browser | Applicants saved and reloaded five drafts. Cross-device recovery remains open. |
+| 9. Prepare multiple applications. | Browser | Five applicants now start on job detail, save through the UI and reload their drafts. The test reads each new draft ID from the service. |
+| 10. Upload supporting documents. | Partial | Generated PDFs checked with the production worker and private downloads. Local S3-compatible storage exercised. Actual R2 remains open. |
+| 11. Save and recover an application draft. | Browser | Five drafts reloaded. Fresh signed-in browser recovered eligibility and replacement CV. Physical devices remain untested. |
 | 12. Review eligibility explanations. | Browser | Applicant reviewed changed requirements, self-reported skills and profile preview. |
 | 13. Submit multiple applications. | Browser | Five explicit submissions persisted as RECEIVED. |
 | 14. Assign recruitment personnel. | Partial | Administrator assigned a recruiter in the UI. Larger team configured through service. |
@@ -61,7 +69,7 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |
 | 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. Other formulas need independent reconciliation. |
 | 45. Verify applicant-facing history. | Browser | Applicant saw hire confirmation. Private assessment absent. |
-| 46. Verify organization isolation and revoked access. | Service | Organization isolation, revoked membership, panel removal and immediate calendar denial. Full browser role matrix outstanding. |
+| 46. Verify organization isolation and revoked access. | Partial | Service checks cover organization isolation, membership and panel removal, and calendar denial. Live screening reviewer session loses access during CV download. Full browser role matrix outstanding. |
 
 ## Scholarship and release gates
 
