@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
+import { createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
 
 test("institutional numbering uses local year without truncating the sequence", () => {
   const settings = { prefix: "BWU", timezone: "Africa/Monrovia", width: 6, includeYear: true, sequence: 1 };
@@ -19,4 +19,10 @@ test("terminal and unknown transitions fail closed", () => {
   assert.equal(canTransition("GRADUATED", "ACTIVE"), false);
   assert.equal(canTransition("REGISTERED", "ACTIVE"), true);
   assert.equal(canTransition("constructor", "ACTIVE"), false);
+});
+test("prerequisite and corequisite graph rejects self and indirect cycles", () => {
+  const edges = [{courseId:"B",requiredId:"A"},{courseId:"C",requiredId:"B"}];
+  assert.equal(createsCycle(edges,"A","A"),true);
+  assert.equal(createsCycle(edges,"A","C"),true);
+  assert.equal(createsCycle(edges,"D","C"),false);
 });

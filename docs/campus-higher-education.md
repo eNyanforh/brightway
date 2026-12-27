@@ -57,3 +57,7 @@ A manager can map a new DegreeProgram to a published Program owned by the same o
 ### Private classroom conversations
 
 Add a single level of replies using a composite reference to the same campus and offering. Assigned instructors control topic locks, announcement pins and removal. Preserve removed messages for review and hide the entire thread when the parent is hidden. Collect one private report per reporter per post with a category and review status. Reviewers must be assigned instructors. Do not include reporter identities in the classroom payload. Keep content and reports outside public posts, feeds, search and email. Use existing audit events for moderation actions.
+
+### Catalog dependencies and academic credit
+
+Use a tenant-scoped directed edge between two courses for each prerequisite or corequisite. Managers configure requirements before offerings exist. Reject cycles and self references. For a prerequisite require verified completion. For a corequisite allow prior completion or an active enrollment in the same term. Check on request, decision and direct placement and refuse withdrawal that would break an active dependency. Academic managers may record verified prior credit with an external record reference for another account. Capture credit value at award time and disclose only course, credit and date to the learner. This record is distinct from lesson progress and is not a grade. Keep existing enrollments unchanged. No automatic credit backfill.

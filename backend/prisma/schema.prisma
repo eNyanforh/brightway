@@ -3207,6 +3207,9 @@ model DegreeTerm {
 }
 
 model DegreeCourse {
+  requirements DegreeRequirement[] @relation("Requires")
+  requiredBy DegreeRequirement[] @relation("RequiredBy")
+  priorCredits DegreePriorCredit[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3229,6 +3232,7 @@ model DegreeCourse {
 }
 
 model DegreeStudent {
+  priorCredits DegreePriorCredit[]
   admissionId String? @unique
   admission AdmissionApplication? @relation(fields:[admissionId], references:[id], onUpdate:Restrict, onDelete:Restrict)
   id String @id @default(uuid())
@@ -3426,4 +3430,29 @@ model DegreeReport {
   reviewed Boolean @default(false)
   createdAt DateTime @default(now())
   @@unique([campusId,postId,reporterId])
+}
+
+model DegreeRequirement {
+  id String @id @default(uuid())
+  campusId String
+  courseId String
+  requiredId String
+  concurrent Boolean
+  course DegreeCourse @relation("Requires",fields:[campusId,courseId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  required DegreeCourse @relation("RequiredBy",fields:[campusId,requiredId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([campusId,courseId,requiredId])
+  @@index([campusId,requiredId],map:"degree_required_by")
+}
+
+model DegreePriorCredit {
+  id String @id @default(uuid())
+  campusId String
+  courseId String
+  studentId String
+  credits Int
+  evidence String
+  createdAt DateTime @default(now())
+  course DegreeCourse @relation(fields:[campusId,courseId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  student DegreeStudent @relation(fields:[campusId,studentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([campusId,studentId,courseId])
 }
