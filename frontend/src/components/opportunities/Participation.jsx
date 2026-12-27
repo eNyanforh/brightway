@@ -866,7 +866,8 @@ function Project({ row, e, busy, run, picker, act }) {
     ),
   }));
   const [dirty, mark] = useState(false),
-    [consent, agree] = useState(false);
+    [confirmedVersion, agree] = useState(null);
+  const consent = confirmedVersion === e.version;
   const save = useRef(null);
   const fieldId = useId();
   const c = row.details.competition;
@@ -935,7 +936,7 @@ function Project({ row, e, busy, run, picker, act }) {
                 onChange={(ev) => {
                   set({ ...project, [k]: ev.target.value });
                   mark(true);
-                  agree(false);
+                  agree(null);
                 }}
               />
             </div>
@@ -946,7 +947,7 @@ function Project({ row, e, busy, run, picker, act }) {
             onChange={(id, value) => {
               set({ ...project, posts: { ...project.posts, [id]: value } });
               mark(true);
-              agree(false);
+              agree(null);
             }}
           />
           {picker("project", "Project attachment · PDF or image")}
@@ -954,25 +955,38 @@ function Project({ row, e, busy, run, picker, act }) {
             Save project draft
           </button>
           {dirty && <p role="status">Unsaved changes</p>}
-          {e.leader && (
-            <>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(ev) => agree(ev.target.checked)}
-                />{" "}
-                I confirm originality, permission to use this material, the AI
-                disclosure and the current competition terms.
-              </label>
-              {act(
-                "Submit final project",
-                "SUBMIT",
-                { project, consent },
-                !consent,
-              )}
-            </>
+          {e.team && (
+            <p role="status">
+              Other contributors must confirm the saved project and attachments
+              before the leader submits. Changes require new confirmations.
+              Reload after teammates confirm. Confirmed by{" "}
+              {e.confirmedBy?.join(", ") || "no members yet"}.
+            </p>
           )}
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(ev) => agree(ev.target.checked ? e.version : null)}
+              />{" "}
+              I confirm originality, permission to use this material, the AI
+              disclosure and the current competition terms.
+            </label>
+            {e.leader
+              ? act(
+                  "Submit final project",
+                  "SUBMIT",
+                  { project, consent },
+                  !consent || (e.team && dirty),
+                )
+              : act(
+                  "Confirm saved project",
+                  "ENDORSE",
+                  { project, consent },
+                  !consent || dirty,
+                )}
+          </>
         </>
       )}
     </fieldset>

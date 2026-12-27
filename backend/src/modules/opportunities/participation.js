@@ -88,6 +88,7 @@ const command = z.strictObject({
     "PROMOTE",
     "WITHDRAW",
     "SAVE",
+    "ENDORSE",
     "SUBMIT",
     "REVISE",
     "RETRACT",
@@ -153,7 +154,12 @@ function historicProjectFiles(e, h, user, role) {
     .filter((f) => ids.has(f.id) && f.purpose === "project")
     .map((f) => f.id);
 }
-function view(e, user, role, locked) {
+function view(e, user, role, locked, termsRevision) {
+  const last = e.history?.find((h) => h.action !== "NOTE");
+  const confirmed =
+    last?.action === "ENDORSE" && last.snapshot.termsRevision === termsRevision
+      ? last.snapshot.endorsements
+      : [];
   const seat = e.members.find((m) => m.accountId === user);
   const participant = seat?.state === "ACTIVE";
   const staff = !!role && role !== "COORDINATOR";
@@ -169,6 +175,13 @@ function view(e, user, role, locked) {
     state: e.state,
     round: e.round,
     submitted: e.submitted,
+    ...(participant && e.team
+      ? {
+          confirmedBy: active(e)
+            .filter((m) => confirmed.some((x) => x.actor === m.accountId))
+            .map((m) => m.account.username),
+        }
+      : {}),
     leader: participant && e.leader === user,
     invited,
     locked,
@@ -456,7 +469,9 @@ export function participation({
               details: { competition: c },
             }
           : undefined,
-        items: entries.slice(0, 10).map((e) => view(e, user, role, locked)),
+        items: entries
+          .slice(0, 10)
+          .map((e) => view(e, user, role, locked, row.competitionRevision)),
         more: entries.length > 10,
         role,
         locked,
@@ -498,7 +513,7 @@ export function participation({
       const seatKey = (id) => ({
         entryId_accountId: { entryId: id, accountId: user },
       });
-      let e, recipient;
+      let e, recipient, endorsements;
       if (a === "CREATE") {
         if (staff) throw denied();
         await eligible();
@@ -884,10 +899,49 @@ export function participation({
             });
             break;
           }
+          case "ENDORSE":
           case "SAVE":
           case "SUBMIT":
             projectOpen();
             check(!e.submitted && d.project);
+            if (a === "ENDORSE" || (a === "SUBMIT" && e.team)) {
+              check(
+                e.team && d.consent && isDeepStrictEqual(e.project, d.project),
+                "Save your project and have every contributor review the saved version.",
+              );
+              // Every intervening participant mutation, including attachment changes,
+              // invalidates earlier confirmations. Private staff notes do not.
+              const last = await db.challengeChange.findFirst({
+                where: { entryId: e.id, action: { not: "NOTE" } },
+                orderBy: { version: "desc" },
+                select: { snapshot: true, action: true },
+              });
+              endorsements =
+                last?.action === "ENDORSE" &&
+                last.snapshot.termsRevision === row.competitionRevision
+                  ? last.snapshot.endorsements
+                  : [];
+              if (a === "ENDORSE") {
+                check(
+                  !leader &&
+                    d.project.title &&
+                    d.project.ai &&
+                    d.project.contributors &&
+                    !endorsements.some((x) => x.actor === user),
+                  "Check the saved title and disclosures or refresh your confirmation status.",
+                );
+                endorsements.push({ actor: user, version: e.version + 1 });
+                break;
+              }
+              check(
+                team.every(
+                  (m) =>
+                    m.accountId === user ||
+                    endorsements.some((x) => x.actor === m.accountId),
+                ),
+                "Every other member must confirm this saved project and attachments before submission.",
+              );
+            }
             if (a === "SUBMIT") {
               validateAnswers(
                 [],
@@ -965,6 +1019,13 @@ export function participation({
           questions: row.questions,
           postRequirements: row.postRequirements,
         });
+      if (endorsements) snapshot.endorsements = endorsements;
+      if (a === "ENDORSE") {
+        snapshot.project = e.project;
+        snapshot.attachments = currentFiles(e)
+          .filter((f) => f.purpose === "project")
+          .map((f) => f.id);
+      }
       if (a === "DECLARE") snapshot.declaration = d.declaration;
       if (a === "NOTE") snapshot.note = d.message;
       if (a === "SAVE") snapshot.project = e.project;

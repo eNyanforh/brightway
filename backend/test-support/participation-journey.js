@@ -291,6 +291,24 @@ export async function journey({
   await assert.rejects(run(member, e, "SUBMIT", { project, consent: true }), {
     status: 409,
   });
+  const confirmProject = async () => {
+    const saved = (await read(member)).items[0];
+    return run(member, saved, "ENDORSE", {
+      project: saved.project,
+      consent: true,
+    });
+  };
+  await assert.rejects(run(lead, e, "SUBMIT", { project, consent: true }), {
+    status: 409,
+  });
+  e = await confirmProject();
+  await assert.rejects(
+    run(lead, e, "SUBMIT", {
+      project: { ...project, title: "Unreviewed change" },
+      consent: true,
+    }),
+    { status: 409 },
+  );
   if (visit) {
     await visit(
       {
@@ -364,6 +382,9 @@ export async function journey({
           await page.getByLabel("Problem", { exact: true }).inputValue(),
           "Coastal erosion",
         );
+        await confirmProject();
+        await page.reload();
+        await page.getByLabel(/I confirm originality/).check();
         await page.getByLabel(/Project attachment/).setInputFiles({
           name: "project.pdf",
           mimeType: "application/pdf",
@@ -375,6 +396,21 @@ export async function journey({
           new URL(await attachment.getAttribute("href"), page.url()).href,
         );
         assert.deepEqual(await result.body(), evidence);
+        assert.equal(
+          await page.getByLabel(/I confirm originality/).isChecked(),
+          false,
+        );
+        const updated = (await read(lead)).items[0];
+        assert.deepEqual(updated.confirmedBy, []);
+        await assert.rejects(
+          run(lead, updated, "SUBMIT", {
+            project: updated.project,
+            consent: true,
+          }),
+          { status: 409 },
+        );
+        await confirmProject();
+        await page.reload();
         await page.getByLabel(/I confirm originality/).check();
         await page
           .getByRole("button", { name: "Submit final project" })
@@ -404,6 +440,17 @@ export async function journey({
       { status: 403 },
     );
   }
+  e = await run(lead, e, "SAVE", {
+    project: { ...project, title: "Revision" },
+  });
+  await assert.rejects(
+    run(lead, e, "SUBMIT", {
+      project: { ...project, title: "Revision" },
+      consent: true,
+    }),
+    { status: 409 },
+  );
+  e = await confirmProject();
   e = await run(lead, e, "SUBMIT", {
     project: { ...project, title: "Revision" },
     consent: true,
@@ -558,6 +605,8 @@ export async function journey({
       { status: 409 },
     );
     e = await run(lead, e, "REVISE");
+    e = await run(lead, e, "SAVE", { project });
+    e = await confirmProject();
     e = await run(lead, e, "SUBMIT", { project, consent: true });
     await assert.rejects(
       staff(e, "CORRECT_LEADER", { username: member.username, message: "" }),
