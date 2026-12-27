@@ -21,9 +21,27 @@ export async function degreeActivity(ctx, data, instant, released) {
   const changes = await db.degreeException.findMany({where:{...scope,OR:[
     {originalDate:{gte:today,lt:until.toISOString().slice(0,10)}},{start:{lt:horizon},end:{gt:instant}}
   ]}});
-  const holidays = await db.degreeWindow.findMany({where:{...key,cancelled:false,category:"HOLIDAY",
-    start:{lt:horizon},end:{gt:instant}},select:{start:true,end:true}});
-  data.agenda = classAgenda(authorized,changes,holidays,instant,zone);
+  // A calendar window belongs to one term. Load all visible terms together,
+  // then apply their holidays before merging the seven-day agenda.
+  const sectionsByTerm = new Map();
+  for (const row of authorized) {
+    if (!sectionsByTerm.has(row.termId)) sectionsByTerm.set(row.termId, []);
+    sectionsByTerm.get(row.termId).push(row);
+  }
+  // Include earlier local-day windows that overlap a still-running class.
+  // As with horizon, pad the UTC date by one day for all campus offsets.
+  const lowerBound = new Date(Date.parse(today) - 86400000);
+  const holidays = await db.degreeWindow.findMany({
+    where: {...key, termId:{in:[...sectionsByTerm.keys()]}, cancelled:false,
+      category:"HOLIDAY", start:{lt:horizon}, end:{gt:lowerBound}},
+    select: {termId:true, start:true, end:true}
+  });
+  data.agenda = [];
+  for (const [termId, rows] of sectionsByTerm) {
+    const windows = holidays.filter(window => window.termId === termId);
+    data.agenda.push(...classAgenda(rows, changes, windows, instant, zone));
+  }
+  data.agenda.sort((a,b) => a.date.localeCompare(b.date) || a.minute - b.minute);
   data.announcements = await db.degreePost.findMany({where:{...scope,kind:"ANNOUNCEMENT",hidden:false},
     select:{id:true,offeringId:true,body:true,createdAt:true},orderBy:{createdAt:"desc"},take:5});
   data.sessions = await db.degreeMeeting.findMany({where:{...scope,cancelled:false,endsAt:{gt:instant}},
