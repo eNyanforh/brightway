@@ -1,3 +1,4 @@
+import { changeDuty } from "./degree-duties.js";
 import { recordRollCall } from "./degree-roll-call.js";
 import { notifyClass } from "./degree-notices.js";
 import { appointments, changeAppointment, leadership } from "./degree-appointments.js";
@@ -60,7 +61,10 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const grants = await campusMemberPermissions(db,org.campus,membership,engine);
       const manager = grants.includes(MANAGE), registrar = manager || grants.includes(REGISTER), teacher = grants.includes(TEACH);
       const me = await db.degreeStudent.findFirst({ where: { ...key, accountId, status: "ACTIVE" }, include: { curriculum: { include: { program: true } } } });
-      if (!registrar && !teacher && !me && !posts.length) throw denied();
+      const duties = membership ? await db.degreeDuty.findMany({where:{...key,revoked:false,membershipId:membership.id,
+        memberVersion:membership.version,offering:active},select:{role:true,offeringId:true,
+        offering:{select:{id:true,section:true,course:{select:{code:true}},term:{select:{name:true}}}}}}) : [];
+      if (!registrar && !teacher && !me && !posts.length && !duties.length) throw denied();
       const settings = await db.degreeSettings.findUnique({ where: key });
       async function get(type, rowId, where = {}, view = {}) {
         const row = await db[model(type)].findFirst({ where: { ...where, ...key, id: rowId }, ...view });
@@ -87,7 +91,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
           degreeProgressRows:{none:{studentId:me.id}}
         },select:{id:true} })) throw denied();
       }
-      return fn({ primary, posts, accessibleLesson, db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
+      return fn({ duties, primary, posts, accessibleLesson, db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
     });
   }
 
@@ -103,6 +107,15 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     data.calendar = await db.degreeWindow.findMany({where:{...key,cancelled:false,term:{closed:false},end:{gt:now()}},
       orderBy:{start:"asc"},take:100});
     data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], take: 200 });
+    data.duties = ctx.duties;
+    if (ctx.primary) data.delegations = await db.degreeDuty.findMany({where:{...key,revoked:false},select:{
+      id:true,role:true,offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}},
+      membership:{select:{account:{select:{username:true}}}}}});
+    const assigned = data.offerings.filter(r=>teacher && r.teacherId===accountId).map(r=>r.id);
+    const exams = ctx.duties.filter(r=>r.role==="EXAM_OFFICER").map(r=>r.offeringId);
+    data.sittings = await db.degreeSitting.findMany({where:{...key,cancelled:false,end:{gt:now()},offering:{...active,
+      OR:[{id:{in:[...assigned,...exams]}},...(me ? [{degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:me.id}}}] : [])]}},
+      include:{offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}}},orderBy:{start:"asc"},take:100});
     if (me) {
       data.history = await db.degreeRegistration.findMany({where:{...key,studentId:me.id},
         select:{id:true,termId:true,curriculumId:true,term:{select:{name:true,start:true,end:true,gradingBands:true,year:{select:{name:true}}}},
@@ -202,6 +215,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
     if (kind === "appoint" || kind === "revokeAppointment") return changeAppointment(ctx,kind,data);
     if (!settings) throw fail(409, "Configure the institution before continuing.");
+    if (["duty","revokeDuty","propose","sitting","cancelSitting"].includes(kind)) return changeDuty(ctx,kind,data,active,now());
     if (kind === "grading" || kind === "registerTerm") {
       if (!registrar || (kind === "grading" && !manager)) throw denied();
       const term = await get("term",data.termId,{closed:false});
@@ -284,6 +298,10 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       if (previous?.status === "PENDING" && kind !== "decide") throw stale();
       const registrations = await db.degreeEnrollment.findMany({ where: { ...key, studentId: student.id, status: "ACTIVE",
         offering: { termId: offering.termId, archived: false } }, include: { offering: offeringView } });
+      const exams = await db.degreeSitting.findMany({where:{...key,offeringId:offering.id,cancelled:false,end:{gt:now()}}});
+      if (exams.length && await db.degreeSitting.findFirst({where:{...key,cancelled:false,
+        offeringId:{in:registrations.map(r=>r.offeringId)},OR:exams.map(e=>({start:{lt:e.end},end:{gt:e.start}}))}}))
+        throw fail(409,"Examination schedule conflict.");
       const requirements = await db.degreeRequirement.findMany({ where:{ ...key, courseId:offering.courseId },
         include:{required:{select:{code:true}}} });
       for (const edge of requirements) {

@@ -102,3 +102,7 @@ The seven migrations from 000700 through 001300 are additive. No Campus access f
 ### Returning students and grading configuration
 
 Keep DegreeStudent as the stable institutional identity. Add one DegreeRegistration per institution, student and term, referencing the curriculum valid for that period. A registrar can advance an active student within the same program during an open registration or add/drop window. Term registration alone grants no classroom access. Preserve prior terms and backfill existing placements from the offering curriculum. Abort on ambiguous historical data. Store grading bands on the term and freeze them when the first registration is recorded. No inferred marks or grade publication.
+
+### Delegated section duties
+
+Bind a duty to one existing organization staff membership revision and one section. Only the primary administrator may delegate or revoke it. Teaching assistants may propose unpublished modules for the assigned lecturer to review. Examination officers may schedule section exam sittings within an institutional exam window. Neither duty confers roster, grade, application or private file access. Recheck active membership, section, term and duty on every action. Keep the central permission catalog unchanged.
