@@ -476,6 +476,9 @@ export async function journey({
   single = await run(individual, single, "SUBMIT", { project, consent: true });
   assert.equal(single.state, "APPROVED");
   await run(individual, single, "WITHDRAW");
+  advance("2030-01-31T12:00:00Z");
+  await assert.rejects(staff(claims[1 - winner], "PROMOTE"), { status: 409 });
+  advance("2030-01-20T00:00:00Z");
   const promoted = await staff(claims[1 - winner], "PROMOTE");
   assert.equal(promoted.state, "DRAFT");
   assert.equal(
@@ -619,6 +622,7 @@ export async function journey({
     assert.equal((await read(member)).items[0].leader, true);
     await assert.rejects(run(lead, e, "REVISE"), { status: 409 });
     advance("2030-02-01T12:00:00Z");
+    assert.equal((await read(member)).projectWindow, "CLOSED");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
   } finally {
     advance(original);

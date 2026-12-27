@@ -11,6 +11,20 @@ import {
 import { access, entry, notify, hosts } from "./competition.js";
 import { instant } from "../../../../shared/competition.mjs";
 
+function projectWindow(row, c, time, round = 1) {
+  const deadline = c.rounds?.[round - 1]?.deadline;
+  if (
+    round !== 1 ||
+    row.status !== "PUBLISHED" ||
+    time >= +row.deadline ||
+    (deadline && time >= Date.parse(instant(deadline, c.zone)))
+  )
+    return "CLOSED";
+  return c.submitFrom && time < Date.parse(instant(c.submitFrom, c.zone))
+    ? "UPCOMING"
+    : "OPEN";
+}
+
 const held = ["DRAFT", "PENDING", "RETURNED", "APPROVED"];
 const terminal = ["WITHDRAWN", "REJECTED", "DISQUALIFIED"];
 const text = z.string().trim().max(4000);
@@ -475,12 +489,9 @@ export function participation({
         more: entries.length > 10,
         role,
         locked,
-        projectWindow:
-          row.status !== "PUBLISHED" || +now() >= +row.deadline
-            ? "CLOSED"
-            : c.submitFrom && +now() < Date.parse(instant(c.submitFrom, c.zone))
-              ? "UPCOMING"
-              : "OPEN",
+        projectWindow: projectWindow(row, c, +now()),
+        registrationUpcoming:
+          !!c.opens && +now() < Date.parse(instant(c.opens, c.zone)),
         revision: row.version,
         totals: role ? totals : undefined,
       };
@@ -580,16 +591,12 @@ export function participation({
           } else if (mine?.state !== "ACTIVE") throw denied();
           if (!["WITHDRAW", "LEAVE", "DECLINE"].includes(a)) await eligible();
         }
-        const deadline = c.rounds?.[e.round - 1]?.deadline;
         const projectOpen = () =>
           check(
-            e.round === 1 &&
-              e.state === "APPROVED" &&
+            e.state === "APPROVED" &&
               ready &&
               validTeam &&
-              (!c.submitFrom ||
-                time >= Date.parse(instant(c.submitFrom, c.zone))) &&
-              (!deadline || time < Date.parse(instant(deadline, c.zone))),
+              projectWindow(row, c, time, e.round) === "OPEN",
             "Check approval, member consent and the round submission window.",
           );
         switch (a) {
@@ -811,6 +818,10 @@ export function participation({
             break;
           }
           case "PROMOTE":
+            check(
+              !locked,
+              "Registration has closed. Reopen registration before promoting an entry.",
+            );
             check(
               admin && e.state === "WAITLIST" && (await capacity()),
               "No available place.",

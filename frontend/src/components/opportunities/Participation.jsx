@@ -206,6 +206,7 @@ function Workspace({ row, host }) {
   const start =
     !host &&
     !data?.locked &&
+    !data?.registrationUpcoming &&
     row.status === "PUBLISHED" &&
     filters.page === 1 &&
     !data?.items.some((e) => !e.invited && !terminal.includes(e.state));
@@ -589,7 +590,8 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                       )}
                     </details>
                   )}
-                  {e.state === "WAITLIST" &&
+                  {!e.locked &&
+                    e.state === "WAITLIST" &&
                     act("Promote from waitlist", "PROMOTE")}
                   {e.state === "PENDING" && (
                     <>
