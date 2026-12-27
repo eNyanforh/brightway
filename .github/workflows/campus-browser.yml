@@ -1,10 +1,12 @@
 name: Campus browser acceptance
 on:
   pull_request:
-    branches: [main, 'feature/campus-integrated', 'feature/campus-degree', 'feature/campus-teaching', 'feature/campus-degree-interface', 'feature/campus-materials']
+    branches: [main, 'feature/campus-integrated', 'feature/campus-degree', 'feature/campus-teaching', 'feature/campus-degree-interface', 'feature/campus-materials', 'feature/campus-registration-review']
     paths:
       - 'frontend/**/campus*'
       - 'frontend/**/Campus*'
+      - 'frontend/src/pages/DegreePage.jsx'
+      - 'frontend/src/pages/degree.css'
       - 'frontend/src/routes/AppRoutes.jsx'
       - 'frontend/src/pages/LearningPage.jsx'
       - 'frontend/src/pages/OrganizationWorkspacePage.jsx'

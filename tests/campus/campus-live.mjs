@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { test, expect } from "@playwright/test";
 import { randomUUID, randomBytes } from "node:crypto";
 import { createOrganizationStaffService } from "../../backend/src/modules/organizations/organization-staff.service.js";
@@ -185,7 +186,16 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     const student = await degree("student", { username:learner.username, curriculumId:curriculum.id });
     expect(student.number).toMatch(/^BWU-[0-9]{4}-000001$/);
     await degree("status",{ studentId:student.id, expected:"REGISTERED", status:"ACTIVE" });
-    await degree("enroll",{ studentId:student.id, offeringId:room.id });
+    await signIn(learner);
+    await page.goto(`/campus/${id}/degree`);
+    await page.getByRole("button",{name:"Request registration"}).click();
+    await expect(page.getByText("Awaiting approval",{exact:true})).toBeVisible();
+    await expect(page.getByText("Open classroom",{exact:true})).toHaveCount(0);
+    await signIn(owner);
+    await page.goto(`/campus/${id}/degree`);
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button",{name:"Approve request"}).click();
+    await expect(page.getByText("No requests awaiting review.")).toBeVisible();
     await signIn(lecturer);
     await page.goto(`/campus/${id}/degree`);
     await page.getByText("Open classroom", {exact:true}).click();
@@ -202,10 +212,12 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await degree("attendance",{ offeringId:room.id, studentId:student.id, heldOn:iso(-1).slice(0,10), mark:"PRESENT" });
     await signIn(learner);
     await page.goto(`/campus/${id}/degree`);
+    const started = performance.now();
     await expect(page.getByText(student.number, { exact:false })).toBeVisible();
     await page.getByText("Open classroom", {exact:true}).click();
     await expect(page.getByText("Welcome to the class")).toBeVisible();
     await expect(page.getByText("Teaching tools")).toHaveCount(0);
+    console.log("Degree dashboard through classroom announcement (ms)", Math.round(performance.now()-started));
     const [transfer] = await Promise.all([page.waitForEvent("download"), download.click()]);
     expect(transfer.suggestedFilename()).toBe("lesson.webp");
     expect(await transfer.failure()).toBeNull();
@@ -217,6 +229,12 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.getByRole("button",{name:"Start a discussion"}).click();
     await expect(page.getByText("How do lists grow?")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const resolve = createRequire(new URL("../../backend/package.json", import.meta.url)).resolve;
+    await page.addScriptTag({ path: resolve("axe-core/axe.min.js") });
+    const findings = await page.evaluate(async () => (await window.axe.run(".bw-degree", {
+      runOnly: { type:"tag", values:["wcag2a","wcag2aa","wcag21a","wcag21aa"] }
+    })).violations.map(v => [v.id,v.nodes.map(n => n.target)]));
+    expect(findings).toEqual([]);
   } finally {
     if (server) server.close();
     await db.$disconnect();
