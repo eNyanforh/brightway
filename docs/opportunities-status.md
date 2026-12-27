@@ -12,7 +12,13 @@ Verified base [8333e07](https://github.com/eNyanforh/brightway/commit/8333e07764
 
 The local desktop run used S3rver 3.7.1 with synthetic credentials on loopback. The mobile run and CI use in-memory object storage. To reproduce the local storage mode, start an empty disposable S3rver on 127.0.0.1 port 45679 with buckets `bw-files` and `bw-media` and its built-in test credentials. With a migrated disposable TEST_DATABASE_URL, run `node --test test/opportunities.database.test.js` from backend with NODE_ENV=test, JOBS_LIVE=1, HIRING_LIVE=1, HIRING_WIDTH=1280 and COMPETITION_LOCAL_S3=1. Never use live data or provider secrets in this harness.
 
-Next, verify the branch head and latest main workflows. With isolated provider access, verify R2 private storage, replacement cleanup, denied retrieval and restoration for step 10. Otherwise reconcile remaining step 44 time and conversion measures against an independent PostgreSQL cohort, including empty and multi-vacancy filters. Hosted navigation and physical-device accessibility remain staging work.
+## Jobs report reconciliation
+
+Verified [#198](https://github.com/eNyanforh/brightway/pull/198) at c1cf0a7 with [main regression](https://github.com/eNyanforh/brightway/actions/runs/52085750693) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52085750551) green. No isolated R2 credentials available. Provider checks for step 10 remain open.
+
+Branch `jobs-report-reconciliation` adds a [second cohort](../backend/test-support/hiring-report.js) to the service and browser suites. Expected outcomes are independent of the aggregate SQL. Three submissions across five places yield two shortlists after 12 and 36 hours, one early rejection, one attendance and one no-show. Only the first job is assigned to the manager. Compare the empty date range with the zero-conversion cohort. The original two hires check elapsed days and completion. See the PR for exact head and CI results. No runtime or migration changes.
+
+Next, check main and the PR results. Resolve failures before continuing. With isolated R2 credentials, exercise private retrieval, replacement cleanup and recovery. Otherwise verify step 42 notification navigation through the full signed-in shell, including a revoked destination. Keep hosted and physical-device checks separate.
 
 ## Historical #196 checkpoint
 
@@ -67,7 +73,7 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 41. Close completed recruitment. | Browser | Administrator closed the vacancy. PostgreSQL showed CLOSED. |
 | 42. Verify notifications. | Partial | Interview invitation mark-read and deep link tested in the browser harness. Worker and recipient checks use PostgreSQL. |
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |
-| 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. Other formulas need independent reconciliation. |
+| 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. The second cohort covers timing, no-shows, capacity, scope and empty reports at the service layer. Multi-vacancy CSV through the hosted shell remains open. |
 | 45. Verify applicant-facing history. | Browser | Applicant saw hire confirmation. Private assessment absent. |
 | 46. Verify organization isolation and revoked access. | Partial | Service checks cover organization isolation, membership and panel removal, and calendar denial. Live screening reviewer session loses access during CV download. Full browser role matrix outstanding. |
 
