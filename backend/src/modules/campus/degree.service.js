@@ -25,6 +25,7 @@ const accepted = campusId => ({
 const active = { archived: false, term: { closed: false }, course: { archived: false, published: true, curriculum: { program: { archived: false } } } };
 
 export function degreeService({ transaction, now, materialStorage = privateMaterials() }) {
+  const released = () => ({ published:true, archived:false, OR:[{releaseAt:null},{releaseAt:{lte:now()}}] });
   async function run(actor, id, write, fn) {
     const key = { campusId: campusId(id) };
     if (!actor?.accountId || !actor.sessionId) throw denied();
@@ -69,7 +70,16 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         if (!instructor && !enrolled) throw denied();
         return { offering, instructor, enrolled };
       }
-      return fn({ db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
+      async function accessibleLesson(offeringId,lessonId) {
+        if (!me) throw denied();
+        const lesson = await get("lesson",lessonId,{ published:true, module:{ offeringId,...released() } },
+          { include:{module:{select:{sequential:true}}} });
+        if (lesson.module.sequential && await db.degreeLesson.findFirst({ where:{
+          ...key,moduleId:lesson.moduleId,published:true,position:{lt:lesson.position},
+          degreeProgressRows:{none:{studentId:me.id}}
+        },select:{id:true} })) throw denied();
+      }
+      return fn({ accessibleLesson, db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
     });
   }
 
@@ -125,11 +135,17 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     const { offering, instructor } = await room(campusId(offeringId));
     const scope = { ...key, offeringId };
     const published = instructor ? {} : { published: true };
-    const modules = await db.degreeModule.findMany({ where: { ...scope, ...published }, orderBy: { position: "asc" },
+    const modules = await db.degreeModule.findMany({ where: { ...scope, ...(!instructor && released()) }, orderBy: { position: "asc" },
       include: { degreeLessonRows: { where: published, orderBy: { position: "asc" }, include: {
         resources: { where: { archived: false }, select: { id: true, contentType: true, size: true } },
         _count: { select: { degreeProgressRows: instructor ? true : { where: { studentId: me.id } } } },
       } } } });
+    for (const module of modules) {
+      module.total = module.degreeLessonRows.length;
+      if (instructor || !module.sequential) continue;
+      const gap = module.degreeLessonRows.findIndex(l => !l._count.degreeProgressRows);
+      if (gap >= 0) module.degreeLessonRows = module.degreeLessonRows.slice(0,gap+1);
+    }
     const fields = { id:true, kind:true, body:true, createdAt:true, author:accountView };
     const posts = await db.degreePost.findMany({ where: { ...scope, hidden:false, parentId:null },
       orderBy: [{pinned:"desc"},{createdAt:"desc"},{id:"asc"}], take:50,
@@ -244,7 +260,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       return previous ? patch("enrollment", previous.id, state) : create("enrollment", { ...data, ...state });
     }
 
-    if (["meeting","cancel","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","attendance","correct","finalize","complete"].includes(kind)) {
+    if (["meeting","cancel","editModule","editLesson","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","attendance","correct","finalize","complete"].includes(kind)) {
       const { offeringId, ...values } = data;
       const { instructor, enrolled, offering } = await room(offeringId);
       if (kind === "post" && (instructor || data.kind === "DISCUSSION")) {
@@ -264,7 +280,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       }
       if (kind === "complete") {
         if (!enrolled) throw denied();
-        await get("lesson", data.lessonId, { published: true, module: { offeringId, published: true } });
+        await ctx.accessibleLesson(offeringId,data.lessonId);
         const identity = { ...key, studentId: me.id, lessonId: data.lessonId };
         return db.degreeProgress.upsert({ where: { campusId_lessonId_studentId: identity }, create: identity, update: {} });
       }
@@ -278,6 +294,14 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       if (kind === "cancel") {
         await get("meeting", data.id, { offeringId, cancelled: false });
         return db.degreeMeeting.update({ where: { id: data.id, ...key, offeringId }, data: { cancelled: true } });
+      }
+      if (kind === "editModule" || kind === "editLesson") {
+        const { id, ...changes } = values;
+        const module = kind === "editModule";
+        const type = module ? "module" : "lesson";
+        await get(type,id,module ? {offeringId} : {module:{offeringId}});
+        if (module && changes.releaseAt && changes.releaseAt >= offering.term.end) throw fail(400,"Release before the term ends.");
+        return patch(type,id,changes);
       }
       if (kind === "module") return create("module", data);
       if (kind === "lesson") {

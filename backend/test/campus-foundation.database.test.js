@@ -354,7 +354,14 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal((await room(one.actor)).modules[0].degreeLessonRows.length, 0);
       await assert.rejects(issue("complete", { offeringId, lessonId }, one.actor));
       await issue("publish", { offeringId, id: lessonId, type: "lesson", published: true });
+      const release = { offeringId, id:moduleId, title:"Unit", position:1, sequential:true, archived:false, releaseAt:null };
+      await assert.rejects(issue("editModule",release,one.actor),{status:403});
+      await issue("editModule",release);
+      const later = await issue("lesson",{offeringId,moduleId,title:"Second",position:2,published:true,body:"Locked",minutes:5});
+      assert.equal((await room(one.actor)).modules[0].degreeLessonRows.length,1);
+      await assert.rejects(issue("complete",{offeringId,lessonId:later.id},one.actor),{status:403});
       await issue("complete", { offeringId, lessonId }, one.actor);
+      assert.equal((await room(one.actor)).modules[0].degreeLessonRows.length,2);
       const topic = await issue("post", { offeringId, kind: "DISCUSSION", body: "Question" }, one.actor);
       const reply = { offeringId, parentId:topic.id, body:"Response" };
       const answer = await issue("reply",reply);
@@ -406,6 +413,12 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       path.resource = resource.id;
       assert.equal((await files.readMaterial(one.actor, path)).type, "image/webp");
       assert.equal(JSON.stringify(await room(one.actor)).includes("objectKey"), false);
+      await issue("editModule",{...release,releaseAt:"2030-02-02T00:00:00Z"});
+      assert.equal((await room(one.actor)).modules.length,0);
+      await assert.rejects(files.readMaterial(one.actor,path));
+      await issue("editModule",{...release,archived:true});
+      await assert.rejects(files.readMaterial(one.actor,path));
+      await issue("editModule",release);
       await assert.rejects(files.readMaterial(two.actor, path));
       await assert.rejects(files.readMaterial(one.actor, { ...path, organizationId: outside.id }));
       await issue("publish", { offeringId, id: lessonId, type: "lesson", published: false });

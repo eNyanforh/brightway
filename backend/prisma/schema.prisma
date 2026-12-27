@@ -3303,6 +3303,9 @@ model DegreeEnrollment {
 }
 
 model DegreeModule {
+  releaseAt DateTime?
+  sequential Boolean @default(false)
+  archived Boolean @default(false)
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
