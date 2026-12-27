@@ -363,7 +363,21 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         const editor = page.getByRole("dialog");
         await editor.getByRole("radio", { name: /Scholarship/ }).click();
         await editor.getByRole("button", { name: "Continue" }).click();
+        const savedTitle = page.waitForResponse(r => r.request().method() === "PUT" &&
+          r.url().endsWith("/scholarship-editor-draft") &&
+          r.request().postDataJSON().draft.title === "Liberia research scholarship");
         await editor.getByLabel("Scholarship title").fill("Liberia research scholarship");
+        assert.ok((await savedTitle).ok());
+        assert.equal((await service.getScholarshipDraft(owner.actor, org.id)).draft.title, "Liberia research scholarship");
+        assert.equal((await service.getScholarshipDraft(outsider.actor, org.id)).draft, null);
+        await page.evaluate(() => sessionStorage.clear());
+        await page.reload();
+        await page.getByRole("button", { name: "+ Create opportunity" }).click();
+        await editor.getByRole("radio", { name: /Scholarship/ }).click();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await page.waitForFunction(() => [...document.querySelectorAll("input")].some(input =>
+          input.value === "Liberia research scholarship"));
+        assert.equal(await editor.getByLabel("Scholarship title").inputValue(), "Liberia research scholarship");
         await editor.getByLabel("Description", { exact: true }).fill("Support postgraduate students conducting high-impact research in Liberia.");
         await editor.getByLabel("Scholarship category").selectOption("RESEARCH");
         await editor.getByRole("group", { name: "Academic levels" }).getByRole("checkbox", { name: "Masters" }).check();
@@ -387,6 +401,8 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         where: { organizationId: org.id, title: "Liberia research scholarship", status: "PUBLISHED" },
       });
       assert.equal(published.details.value, 1000);
+      const found = await service.browse(applicant.actor, { type: "SCHOLARSHIP", q: "Liberia research scholarship" });
+      assert.ok(found.items.some(item => item.id === published.id));
       assert.equal(published.questions.filter(q => q.type === "FILE_UPLOAD" && q.required).length, 2);
 
     }
@@ -403,7 +419,29 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     let sa = await service.saveApplication(applicant.actor, scholarship.id, declarationsBody(0, "SAVE"));
     assert.deepEqual(sa.scholarshipDeclarations, declarations);
     await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT")), { status: 400 }, "required document missing");
-    sa = await service.upload(applicant.actor, sa.id, { expectedVersion: sa.version, questionId: scholarshipFile.id }, Buffer.from("synthetic evidence"), "application/pdf");
+    const pdf = await (await import("pdf-lib")).PDFDocument.create();
+    pdf.addPage().drawText("Synthetic academic evidence");
+    const evidence = Buffer.from(await pdf.save());
+    const fileQuery = { expectedVersion: sa.version, questionId: scholarshipFile.id };
+    const documents = createOpportunityService({ prisma: db, now, storage: stores.storage });
+    await assert.rejects(documents.upload(applicant.actor, sa.id, fileQuery, Buffer.from("bad"), "application/pdf"), { status: 415 });
+    let lostKey, cleanedKey;
+    const interrupted = createOpportunityService({ prisma: db, now, storage: {
+      ...stores.storage,
+      async put(key, ...args) {
+        lostKey = key;
+        await stores.storage.put(key, ...args);
+        throw Object.assign(Error("Lost upload response"), { status: 503 });
+      },
+      async delete(key) {
+        await stores.storage.delete(key);
+        cleanedKey = key;
+      },
+    } });
+    await assert.rejects(interrupted.upload(applicant.actor, sa.id, fileQuery, evidence, "application/pdf"), { status: 503 });
+    assert.ok(lostKey && cleanedKey === lostKey);
+    assert.equal((await documents.application(applicant.actor, sa.id)).files.length, 0);
+    sa = await documents.upload(applicant.actor, sa.id, fileQuery, evidence, "application/pdf");
     await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT", { ...declarations, financialNeedRequired: "DOES_NOT_MEET" })), { status: 400 }, "hard failure blocks submission");
     await assert.rejects(service.saveApplication(applicant.actor, scholarship.id, declarationsBody(sa.version, "SUBMIT", { ...declarations, unknown: "MEETS" })), { status: 400 });
     if (live) await visit({ db, now, service, org, user: applicant, application: sa }, async page => {
@@ -432,7 +470,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal(unchanged.version, sa.version);
     assert.equal(await db.platformNotification.count({ where: { recipientId: reviewer.id, kind: "SCHOLARSHIP_REVIEW_ASSIGNED" } }), 1);
     assert.equal((await service.reviewList(reviewer.actor, org.id, { opportunityId: scholarship.id })).items.length, 1);
-    assert.equal((await service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id)).bytes.toString(), "synthetic evidence");
+    assert.deepEqual((await service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id)).bytes, evidence);
     await assert.rejects(service.assignScholarshipReviewers(reviewer.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: members }), { status: 403 });
     const assessment = (version, score) => ({ expectedVersion: version, checks: Object.fromEntries(criteria.map(c => [c.id, c.priority === "PREFERRED" ? "NOT_MET" : "CONFIRMED"])), scores: {}, overallScore: score, recommendation: "RECOMMEND", notes: "Internal review evidence" });
     const reviewNotice = await db.platformNotification.findFirstOrThrow({
@@ -442,7 +480,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     if (live) await visit({ db, now, service, org, user: reviewer, role: "STAFF", application: sa, destination: reviewNotice.href }, async page => {
       const href = await page.getByText(/Download attachment/).first().getAttribute("href");
       const file = await page.request.get(new URL(href, page.url()).href);
-      assert.equal(await file.text(), "synthetic evidence");
+      assert.deepEqual(await file.body(), evidence);
       await page.getByLabel(/Overall score/).fill("80");
       for (const input of await page.locator("select:has(option[value=CONFIRMED])").all()) await input.selectOption("CONFIRMED");
       await page.getByLabel("Recommendation").selectOption("RECOMMEND");
@@ -781,11 +819,18 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         await editor.getByText(/Advanced options/).click();
         await editor.getByLabel("Mandatory eligibility questions").fill("Available to travel?");
         await step();
+        await editor.getByRole("button", { name: "Preview job listing" }).click();
+        const preview = page.getByRole("dialog", { name: "Live job listing preview" });
+        await preview.getByText("Survey specialist", { exact: true }).waitFor();
+        await preview.getByText(/Support the community field research team/).waitFor();
+        await preview.getByRole("button", { name: "Close job preview" }).click();
         await editor.getByRole("button",{name:"Publish Job Vacancy"}).click();
         await editor.waitFor({state:"detached"});
       });
       const vacancy=(await service.browse(applicant.actor,{type:"JOB",region:"Margibi",q:"Kakata"})).items[0];
       assert.equal(vacancy.details.vacancies,2);
+      assert.equal(vacancy.title, "Survey specialist");
+      assert.equal(vacancy.description, "Support the community field research team to ensure survey quality.");
       const { jobCVJourney } = await import("../test-support/job-cv-journey.js");
       await jobCVJourney({ db, now, org, owner, applicant, vacancy, person, storage: stores.storage });
     }

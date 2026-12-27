@@ -48,7 +48,21 @@ export async function journey({
     expectedVersion: draft.version,
     status: "PUBLISHED",
   });
-  await service.saveJobTeam(owner.actor, org.id, job.id, {
+  if (visit && process.env.HIRING_LIVE === "1") {
+    await visit({ db, now, service, org, user: owner, role: "HIRING", application: job }, async page => {
+      page.on("dialog", dialog => dialog.accept());
+      await page.getByRole("button", { name: "Job recruitment", exact: true }).click();
+      await page.getByRole("button", { name: /Field supervision specialist/ }).click();
+      await page.getByText("Recruitment team and capacity").click();
+      for (const member of staff)
+        await page.locator('select[name="' + member.assignment.membershipId + '"]').selectOption(member.assignment.role);
+      await page.getByRole("button", { name: "Save recruitment team" }).click();
+      await page.getByText("Recruitment team saved.").waitFor();
+    });
+    const board = await service.recruitmentBoard(owner.actor, org.id, job.id);
+    for (const { assignment } of staff)
+      assert.equal(board.team.find(m => m.id === assignment.membershipId)?.role, assignment.role);
+  } else await service.saveJobTeam(owner.actor, org.id, job.id, {
     expectedVersion: 0,
     assignments: staff.map((s) => s.assignment),
   });
