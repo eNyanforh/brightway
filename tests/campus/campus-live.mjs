@@ -234,6 +234,10 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.getByRole("button",{name:"Start a discussion"}).click();
     await expect(page.getByText("How do lists grow?")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByText("Reply",{exact:true}).click();
+    await page.getByLabel("Your reply").fill("Can we see a worked example?");
+    await page.getByRole("button",{name:"Post reply"}).click();
+    await expect(page.getByText("Can we see a worked example?")).toBeVisible();
     const resolve = createRequire(new URL("../../backend/package.json", import.meta.url)).resolve;
     await page.addScriptTag({ path: resolve("axe-core/axe.min.js") });
     const findings = await page.evaluate(async () => (await window.axe.run(".bw-degree", {

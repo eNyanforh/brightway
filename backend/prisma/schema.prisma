@@ -38,6 +38,7 @@ enum PersonGender {
 }
 
 model Account {
+  degreeReports DegreeReport[]
   degreeStudentRows DegreeStudent[]
   degreeOfferingRows DegreeOffering[]
   degreePostRows DegreePost[]
@@ -3347,6 +3348,14 @@ model DegreeProgress {
 }
 
 model DegreePost {
+  parentId String?
+  parent DegreePost? @relation("Topic",fields:[campusId,offeringId,parentId],references:[campusId,offeringId,id],onUpdate:Restrict,onDelete:Restrict)
+  replies DegreePost[] @relation("Topic")
+  reports DegreeReport[]
+  pinned Boolean @default(false)
+  locked Boolean @default(false)
+  @@unique([campusId,offeringId,id])
+  @@index([campusId,offeringId,parentId,createdAt],map:"degree_replies")
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3404,4 +3413,17 @@ model DegreeMeeting {
   endsAt DateTime
   cancelled Boolean @default(false)
   @@index([campusId,offeringId,startsAt])
+}
+
+model DegreeReport {
+  id String @id @default(uuid())
+  campusId String
+  postId String
+  post DegreePost @relation(fields:[campusId,postId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  reporterId String
+  reporter Account @relation(fields:[reporterId],references:[id],onUpdate:Restrict,onDelete:Restrict)
+  category String
+  reviewed Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@unique([campusId,postId,reporterId])
 }

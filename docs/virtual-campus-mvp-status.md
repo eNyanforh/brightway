@@ -172,3 +172,7 @@ Under implementation after #211, degree/request, degree/retract and degree/decid
 ### Phase 2 placement
 
 Under implementation on top of #216. Migration 000700 links published Learning programs and accepted applications to internal programs and students. POST degree/place accepts only admissionId and curriculumId. Registration remains inactive and consumes no seat. See architecture document for control boundaries. Campus Actions target main and task branches on one checkout. Developer A coordination posted on #213 before integration.
+
+### Phase 3 classroom moderation
+
+Under implementation. Migration 000800 introduces private one-level discussion replies, locking, categorized reports, instructor review and announcement revision and pinning. The room payload limits results to 50 topics, 20 replies per topic and 100 unreviewed reports. Notifications, escalation outside the classroom and complete revision history remain outstanding.
