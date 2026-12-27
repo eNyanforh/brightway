@@ -391,6 +391,12 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal((await room(owner.actor)).history[0].data.before, "PRESENT");
       assert.equal((await room(one.actor)).history.length, 0);
       assert.equal((await room(one.actor)).attendance[0].mark, "LATE");
+      const learnerView = await campus.degreeDashboard(one.actor,school.id);
+      assert.equal(learnerView.current.name,"First");
+      assert.equal(learnerView.activity,undefined);
+      assert.equal(learnerView.teaching,undefined);
+      assert.deepEqual(learnerView.offerings[0].progress,{total:2,completed:1,present:1,marked:1});
+      assert.equal((await campus.degreeDashboard(owner.actor,school.id)).teaching.students,1);
       const result = await room(one.actor);
       assert.equal(result.roster.length, 0);
       assert.equal(result.attendance.length, 1);

@@ -1,3 +1,4 @@
+import { degreeActivity } from "./degree-activity.js";
 import { randomUUID } from "node:crypto";
 import { campusError as fail, campusId, campusParse, assessEligibility, enginesEligible } from "./campus.schema.js";
 import { campusMemberPermissions } from "./campus-permissions.js";
@@ -83,7 +84,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     });
   }
 
-  async function dashboard({ db, key, org, manager, registrar, teacher, me, settings, visible, accountId }) {
+  async function dashboard(ctx) {
+    const { db, key, org, manager, registrar, teacher, me, settings, visible, accountId } = ctx;
     const data = { manager, registrar, teacher, me, institution: org.name, settings: settings && {
       timezone: settings.timezone, subtype: settings.subtype, maxCredits: settings.maxCredits, ...(manager && settings),
     } };
@@ -128,6 +130,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       data.counts.pending = await db.campusStudentInvitation.count({ where: { ...key, engine, state: "PENDING", expiresAt: { gt: now() } } });
     }
     data.offerings = data.offerings.map(row => ({ ...row, assigned: teacher && row.teacherId === accountId }));
+    await degreeActivity(ctx,data,now(),released());
     return data;
   }
 
