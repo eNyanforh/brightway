@@ -210,6 +210,11 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await expect(download).toBeVisible();
     await degree("post",{ offeringId:room.id, kind:"ANNOUNCEMENT", body:"Welcome to the class" });
     await degree("attendance",{ offeringId:room.id, studentId:student.id, heldOn:iso(-1).slice(0,10), mark:"PRESENT" });
+    await page.reload();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button",{name:"Finalize mark"}).click();
+    await expect(page.getByText("Finalized", {exact:true}).first()).toBeVisible();
+    await expect(page.getByRole("button",{name:"Correct mark"})).toHaveCount(0);
     await signIn(learner);
     await page.goto(`/campus/${id}/degree`);
     const started = performance.now();

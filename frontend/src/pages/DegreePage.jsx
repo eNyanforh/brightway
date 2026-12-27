@@ -67,7 +67,7 @@ function Editor({ name, data, save, busy }) {
   return <details><summary>{title}</summary><form onSubmit={submit}>
     {["year","term"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
     {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
-    {name === "attendance" && <p>Check the mark before saving. A saved mark cannot be overwritten.</p>}
+    {name === "attendance" && <p>Check the mark before saving. Finalize a mark to share it with the student.</p>}
     {fields.split(" ").map(field => {
       if (field === "number" && !data.manager) return null;
       const optional = ["facultyId","departmentId","number"].includes(field);
@@ -115,6 +115,38 @@ function LessonFiles({ lesson, instructor, offering }) {
     {error && <p role="alert">{error}</p>}
   </>;
 }
+function AttendanceReview({ data, save, busy }) {
+  const { attendance, instructor, offering, history, amend, truncated } = data;
+  const rows = attendance.filter(a => a.finalizedAt);
+  const csv = instructor && !truncated && rows.length
+    ? ["Student number,Date,Mark,Revision", ...rows.map(a => [a.student.number,a.heldOn,a.mark,a.revision].join(","))].join("\r\n") : "";
+  return <>
+    {truncated && <p role="status">Showing the latest 500 marks. Full export and percentage unavailable.</p>}
+    {csv && <a download="attendance.csv" href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}>Download finalized attendance</a>}
+    {attendance.map(a => {
+      const decision = { offeringId: offering.id, id: a.id, revision: a.revision };
+      return <article key={a.id}>
+        <strong>{a.heldOn} · {instructor && a.student.number} {a.mark}</strong>
+        {a.finalizedAt ? <p>Finalized</p> : instructor && <button disabled={busy} onClick={() => {
+          if (window.confirm("Finalize this mark and share it with the student?")) save("finalize",decision);
+        }}>Finalize mark</button>}
+        {instructor && (!a.finalizedAt || amend) && <details><summary>Correct attendance</summary>
+          <form onSubmit={event => {
+            event.preventDefault();
+            const values = Object.fromEntries(new FormData(event.currentTarget));
+            if (window.confirm("Record this correction in the attendance history?")) save("correct",{...decision,...values});
+          }}>
+            <label>New mark<select name="mark">{options.mark.filter(m => m !== a.mark).map(m => <option key={m}>{m}</option>)}</select></label>
+            <label>Reason<input name="reason" required maxLength={150} /></label>
+            <button disabled={busy}>Correct mark</button>
+          </form></details>}
+        {instructor && history.filter(h => h.data.recordId === a.id).map(h =>
+          <p key={h.data.revision}>{new Date(h.createdAt).toLocaleString()} · {h.data.before} → {h.data.after} · {h.data.reason}</p>)}
+      </article>;
+    })}
+  </>;
+}
+
 function Classroom({ data, save, busy }) {
   const { modules, instructor, offering, attendance } = data;
   const lessons = modules.flatMap(m => m.degreeLessonRows);
@@ -149,8 +181,8 @@ function Classroom({ data, save, busy }) {
       {data.posts.map(post => <article key={post.id}><strong>{post.kind} · @{post.author.username}</strong><p>{post.body}</p>
         {instructor && <button disabled={busy} onClick={() => save("hide",{offeringId:offering.id,id:post.id})}>Hide post</button>}</article>)}</section>
     <section><h2>Attendance</h2>{!attendance.length && <p>No attendance recorded yet.</p>}
-      {!instructor && presence.length > 0 && <p>{Math.round(100 * presence.filter(r => r.mark !== "ABSENT").length / presence.length)}% attended, excluding excused sessions</p>}
-      {attendance.map(a => <p key={a.id}>{a.heldOn} · {instructor && data.roster.find(r => r.student.id === a.studentId)?.student.number} {a.mark}</p>)}</section>
+      {!instructor && !data.truncated && presence.length > 0 && <p>{Math.round(100 * presence.filter(r => r.mark !== "ABSENT").length / presence.length)}% attended, excluding excused sessions</p>}
+      <AttendanceReview {...{data,save,busy}} /></section>
   </>;
 }
 function Dashboard({ data, id, busy, save }) {

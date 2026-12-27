@@ -3367,6 +3367,8 @@ model DegreeAttendance {
   student DegreeStudent @relation(fields:[campusId,studentId], references:[campusId,id], onDelete:Restrict)
   heldOn String
   mark String
+  revision Int @default(1)
+  finalizedAt DateTime?
   createdAt DateTime @default(now())
   @@unique([campusId,id])
   @@unique([campusId,offeringId,studentId,heldOn])
