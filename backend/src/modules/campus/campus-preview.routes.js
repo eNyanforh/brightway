@@ -30,7 +30,10 @@ export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv
         const rows = await prisma.degreeStudent.findMany({ where: { accountId: req.auth.account.id, status: "ACTIVE",
           configuration: { campus: { status: "ACTIVE", organization: { status: "ACTIVE" } } } },
           select: { campusId: true }, take: 100 });
-        return res.json({ success: true, data: rows.filter(row => rollout.allows(row.campusId)) });
+        const roles = await prisma.degreeAppointment.findMany({where:{revoked:false,
+          membership:{accountId:req.auth.account.id,enabled:true}},select:{campusId:true,memberVersion:true,membership:{select:{version:true}}},take:100});
+        const ids = new Set([...rows,...roles.filter(r=>r.memberVersion===r.membership.version)].map(r=>r.campusId));
+        return res.json({success:true,data:[...ids].filter(id=>rollout.allows(id)).map(campusId=>({campusId}))});
       }
       if (['/', '/guardians'].includes(req.path)) return next();
       const patterns = [

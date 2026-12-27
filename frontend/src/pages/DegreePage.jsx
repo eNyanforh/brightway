@@ -14,6 +14,7 @@ const flags = ["concurrent", "includeYear", "elective", "published"];
 const numeric = ["width", "maxCredits", "credits", "revision", "hours", "capacity", "weekday", "position", "minutes"];
 const dates = ["start", "end", "opens", "closes"];
 const options = {
+  role:["DIRECTOR","DEAN","HEAD"],
   category:["ADD_DROP","TEACHING","EXAM","HOLIDAY","RESULTS"],
   subtype: ["UNIVERSITY", "COLLEGE", "COMMUNITY_COLLEGE", "PROFESSIONAL"],
   kind: ["SEMESTER", "TRIMESTER", "TERM"], mode: ["PHYSICAL", "ONLINE", "HYBRID"],
@@ -22,6 +23,7 @@ const options = {
 };
 const forms = {
   settings: ["Institution settings", "subtype timezone prefix width includeYear maxCredits"],
+  appoint:["Appoint academic leader","username role facultyId departmentId"],
   faculty: ["Create faculty", "code name"],
   department: ["Create department", "facultyId code name"],
   program: ["Create program", "sourceId departmentId code name qualification duration credits description requirements graduation"],
@@ -74,6 +76,7 @@ function Editor({ name, data, save, busy }) {
   return <details><summary>{title}</summary><form onSubmit={submit}>
     {["year","term","window"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
     {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
+    {name === "appoint" && <p>For a dean select only a faculty. For a department head select only a department. For an academic director leave both blank. Appointments give read-only program summaries.</p>}
     {name === "place" && <p>Choose a curriculum mapped to the accepted program. Placement requires separate activation.</p>}
     {name === "attendance" && <p>Check the mark before saving. Finalize a mark to share it with the student.</p>}
     {fields.split(" ").map(field => {
@@ -82,7 +85,7 @@ function Editor({ name, data, save, busy }) {
       const source = field.slice(0, -2);
       const list = field === "requiredId" ? data.course : field === "moduleId" ? data.modules : field === "offeringId" ? data.offerings :
         field === "studentId" && data.roster ? data.roster.map(r => r.student) : data[source];
-      const caption = ({ requiredId:"Required course", concurrent:"Allow concurrent registration", evidence:"Verified external record reference", sourceId:"Published Learning program", admissionId:"Accepted applicant", number: "Student number", username: name === "offering" ? "Lecturer username" : "Student username",
+      const caption = ({ requiredId:"Required course", concurrent:"Allow concurrent registration", evidence:"Verified external record reference", sourceId:"Published Learning program", admissionId:"Accepted applicant", number: "Student number", username: name === "appoint" ? "Staff username" : name === "offering" ? "Lecturer username" : "Student username",
         width: "Number of digits", includeYear: "Include year in student number", timezone: "Time zone (IANA)",
         startMinute: "Start time", endMinute: "End time", body: "Text", position: "Sequence number", hours: "Contact hours" })[field] || label(field);
       const props = { name: field, required: !optional, defaultValue: defaults[field] ?? "" };
@@ -287,6 +290,19 @@ function Dashboard({ data, id, busy, save }) {
         if(window.confirm("Close " + t.name + " permanently? This ends registration and classroom access.")) save("closeTerm",{id:t.id});
       }}>Close period · {t.name}</button>)}
     </details>
+    {data.primary && <section><h2>Academic leadership</h2>
+      <Editor name="appoint" {...{data,busy,save}} />
+      {data.appointments.map(r => <article key={r.id}>
+        <strong>{r.unit} · {r.role} · @{r.username}</strong>
+        {r.stale && <p>Membership changed. Revoke before reappointing.</p>}
+        <button disabled={busy} onClick={() => { if (window.confirm("Revoke this appointment?")) save("revokeAppointment",{id:r.id}); }}>Revoke appointment</button>
+      </article>)}
+    </section>}
+    {data.portfolio && <section><h2>Programs in my remit</h2>
+      {!data.portfolio.length && <p>No active programs assigned to this unit.</p>}
+      {data.portfolio.map(r => <article key={r.id}><strong>{r.code} · {r.name}</strong>
+        <p>{r.department?.name} · {r.qualification} · {r.credits} credits</p></article>)}
+    </section>}
     {data.current && <p>Current period · {data.current.year.name} · {data.current.name}</p>}
     {data.teaching && <p>Teaching · {data.teaching.sections} sections · {data.teaching.students} distinct students</p>}
     {data.sessions?.length > 0 && <section><h2>Live class schedule</h2>

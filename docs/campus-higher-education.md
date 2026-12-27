@@ -69,3 +69,7 @@ Extend DegreeModule with an optional UTC release instant, sequential switch and 
 ### Academic calendar boundaries
 
 Keep term.opens and term.closes for normal registration. Add tenant-bound DegreeWindow rows for add/drop, teaching, holidays, examinations and results with half-open UTC bounds inside a term. Require manager authorization for scheduling and term closure. Reject overlapping windows of the same type, teaching/exam overlap and holiday/exam overlap. Block meeting placement on holidays and reject holidays overlapping existing non-cancelled meetings. Closed terms retain enrollment and attendance history. Display verified organization contact and location details without duplicating them.
+
+### Scoped appointments
+
+Primary administrators can appoint an enabled BrightWay staff membership as a dean for one faculty, department head for one department, or academic director for the institution. A membership revision change invalidates appointments, including suspension and rehire. Reappointment is explicit. Appointment scope grants access only to non-confidential program summaries under that unit, never to rosters, grades, teaching, registrar functions, appointments or the application inbox. Continue to check independent engine permissions. Keep the primary administrator and existing Campus grants authoritative. Retain revoked appointments for audit.

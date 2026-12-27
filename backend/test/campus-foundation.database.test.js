@@ -294,11 +294,25 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("settings", { prefix: "BWU", includeYear: true, width: 6, maxCredits: 18, subtype: "UNIVERSITY", timezone: "Africa/Monrovia" });
       const faculty = await issue("faculty", { code: "ENG", name: "Engineering" });
       const department = await issue("department", { code: "CSE", name: "Computer Science", facultyId: faculty.id });
+      const dean = await account("academic");
+      const staffRow = await db.organizationMembership.create({data:{organizationId:school.id,accountId:dean.id,role:"STAFF"}});
       const candidate = await account("degree3");
       const source = await db.program.create({ data: { organizationId: school.id, authorId: owner.id, requestKey: randomUUID(), inputHash: "c".repeat(64), title: "Synthetic admission", description: "Synthetic", type: "SECONDARY", duration: "One year", field: "Education", studyMode: "ON_CAMPUS", countryCode: "LR", location: "Monrovia", requirements: "Synthetic", status: "PUBLISHED" } });
       const cycle = await db.admissionCycle.create({ data: { organizationId: school.id, programId: source.id, authorId: owner.id, requestKey: randomUUID(), inputHash: "d".repeat(64), title: "Synthetic cycle", opensAt: new Date("2029-11-01"), deadline: new Date("2030-04-01"), questions: [], status: "OPEN" } });
       const admission = await db.admissionApplication.create({ data: { cycleId: cycle.id, applicantId: candidate.id, status: "ACCEPTED", answers: {secret:"hidden-text"}, submittedAt: now() } });
       const program = await issue("program", { sourceId:source.id, name: "Software", code: "BSE", departmentId: department.id, qualification: "Bachelor", description: "Degree", duration: "4 years", credits: 120, requirements: "Diploma", graduation: "Pass" });
+      const appointment = {role:"DEAN",username:await username(dean),facultyId:faculty.id};
+      const leader = await issue("appoint",appointment);
+      const deanView = await campus.degreeDashboard(dean.actor,school.id);
+      assert.deepEqual(deanView.portfolio.map(p => p.id),[program.id]);
+      assert.equal(deanView.student,undefined);
+      assert.equal(deanView.admission,undefined);
+      await assert.rejects(issue("appoint",appointment,dean.actor),{status:403});
+      await db.organizationMembership.update({where:{id:staffRow.id},data:{enabled:false,version:{increment:1}}});
+      await assert.rejects(campus.degreeDashboard(dean.actor,school.id),{status:403});
+      await db.organizationMembership.update({where:{id:staffRow.id},data:{enabled:true,version:{increment:1}}});
+      await assert.rejects(campus.degreeDashboard(dean.actor,school.id),{status:403});
+      await issue("revokeAppointment",{id:leader.id});
       const { id: curriculumId } = await issue("curriculum", { programId: program.id, revision: 1, level: "Foundation" });
       const year = await issue("year", { name: "2030", start: "2030-01-01T00:00:00Z", end: "2030-12-31T00:00:00Z" });
       const term = { yearId: year.id, name: "First", kind: "SEMESTER", start: "2030-01-01T00:00:00Z", end: "2030-06-01T00:00:00Z", opens: "2030-01-01T00:00:00Z", closes: "2030-03-01T00:00:00Z" };
@@ -470,7 +484,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
     await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
     await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
-    for (const entity of ["Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+    for (const entity of ["Appointment","Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }
     await db.admissionApplication.deleteMany({where:{cycle:{organizationId:{in:organizations}}}});
