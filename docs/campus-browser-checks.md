@@ -5,3 +5,5 @@ Proposed CI addition for #203 only. No existing workflows, credentials, database
 From the root after npm ci and Playwright Chromium installation, run
 `npm run test:browser --workspace frontend -- campus-activation.spec.mjs campus-workspace.spec.mjs`.
 Review keyboard focus, overflow, denied sections, role changes and identity switches. Manual screen-reader and real institution checks remain required.
+
+Invitation UI depends on #204. For the stacked workspace branch, include the targeted student invitation unit suite, lint and build before browser checks. Keep controls inside preview. The Learning page uses the campus query parameter from a notification and authenticates the recipient via the API. Acceptance never activates a registration.

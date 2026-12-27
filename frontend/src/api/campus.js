@@ -17,7 +17,13 @@ async function request(pathname, method = "GET", body, signal) {
   if (!response.ok || result.success !== true) throw new ApiError(result.message || "Virtual Campus is unavailable.", response.status);
   return result.data;
 }
+const invitations = id => path(id) + "/student-invitations";
 export const campusApi = {
+  invitations: (id, engine, signal) => request(invitations(id) + (engine ? "?engine=" + encodeURIComponent(engine) : "/mine"), "GET", undefined, signal),
+  inviteStudent: (id, engine, username) => request(invitations(id), "POST", { engine, username }),
+  respondStudent: (id, row, decision) => request(invitations(id) + "/" + encodeURIComponent(row) + "/respond", "POST", { decision }),
+  revokeStudent: (id, row) => request(invitations(id) + "/" + encodeURIComponent(row) + "/revoke", "POST", {}),
+
   workspace: (id, section, signal) => request(path(id) + "/workspace/" + encodeURIComponent(section), "GET", undefined, signal),
   members: (id, signal, cursor) => request(path(id) + "/permission-members" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), "GET", undefined, signal),
   grants: (id, signal) => request(path(id) + "/permissions", "GET", undefined, signal),
