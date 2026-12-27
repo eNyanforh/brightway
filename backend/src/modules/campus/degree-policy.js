@@ -63,3 +63,24 @@ export function validBands(value) {
   }
   return previous === 0;
 }
+
+export function academicClock(instant,timeZone) {
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(instant);
+  const fields = Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  const date = [fields.year,fields.month,fields.day].join("-");
+  return {date,weekday:new Date(date).getUTCDay() || 7,minute:Number(fields.hour)*60+Number(fields.minute)};
+}
+
+// Test both directions. A cancellation removes only its original weekly slot.
+export function movedClassConflict(incoming,current,changes,events,timezone) {
+  const opposite = (a,b) => (a === incoming.id) !== (b === incoming.id);
+  const moves = changes.filter(c => c.start);
+  return moves.some(move => {
+    const from = academicClock(move.start,timezone);
+    const slot = { weekday:from.weekday, startMinute:from.minute, endMinute:academicClock(move.end,timezone).minute };
+    return [incoming,...current].some(row => opposite(move.offeringId,row.id) && overlaps(row,slot) &&
+      !changes.some(c => c.offeringId === row.id && c.originalDate === from.date)) ||
+      [...moves,...events].some(e => opposite(move.offeringId,e.offeringId) && move.start < e.end && e.start < move.end);
+  });
+}

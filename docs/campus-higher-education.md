@@ -114,3 +114,7 @@ The R2 classroom bucket remains isolated. Enable short MP4 and MP3 attachments o
 ### Catalog revisions and timetable changes
 
 Draft course descriptions and credit values are editable with optimistic revision checks. Preserve published history by copying the catalog fields and dependency edges to a new unpublished code within the same curriculum. Never copy participants or content from a classroom. Keep prior draft values in a separate scoped revision table. Changes to the weekly lecturer, room or time require an academic manager and must be checked against active students, authorized teachers and room use. Avoid reassigning an existing live meeting link to a different lecturer.
+
+### Single-class changes
+
+Retain weekly section schedules. A DegreeException identifies one original class date in the institution time zone. A manager may cancel that occurrence or move it to a dated interval in the same term. Validate the original weekday, disallow ambiguous midnight crossings, check holidays, exams, room, teacher and student occupancy. Notify enrolled participants without disclosing private content. Keep override history in the audit log. Do not move a weekly series with outstanding exceptions.

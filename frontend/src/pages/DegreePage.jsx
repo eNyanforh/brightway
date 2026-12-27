@@ -37,6 +37,8 @@ const forms = {
   term: ["Create academic period", "yearId name kind start end opens closes"],
   editCourse:["Edit draft","name description objectives credits hours elective"],
   duplicateCourse:["Duplicate as draft","code"],
+  moveClass:["Move one class","originalDate startsAt endsAt room"],
+  cancelClass:["Cancel one class","originalDate"],
   reschedule:["Change weekly timetable","username room weekday startMinute endMinute"],
   course: ["Create course", "curriculumId code name description objectives credits hours elective published"],
   requirement: ["Add course requirement","courseId requiredId concurrent"],
@@ -75,6 +77,10 @@ function Editor({ name, data, save, busy, record }) {
         input[field] = 60 * h + m;
       }
     }
+    if (name === "moveClass" || name === "cancelClass") {
+      if (!window.confirm("Confirm the change for "+input.originalDate+" and notify enrolled students?")) return;
+      input.offeringId=record.id;
+    }
     if (name === "reschedule") {
       if (!window.confirm("Update this section and notify active students?")) return;
       input.offeringId=record.id;
@@ -92,6 +98,7 @@ function Editor({ name, data, save, busy, record }) {
   };
   return <details><summary>{title}</summary><form onSubmit={submit}>
     {["year","term","window"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
+    {["moveClass","cancelClass"].includes(name) && <p>Choose the original date in the institution time zone. Replacement times use your device time zone.</p>}
     {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
     {name === "sitting" && <p>Enter device-local times within a configured exam window.</p>}
     {name === "appoint" && <p>For a dean select only a faculty. For a department head select only a department. For an academic director leave both blank. Appointments give read-only program summaries.</p>}
@@ -115,7 +122,7 @@ function Editor({ name, data, save, busy, record }) {
           field === "weekday" ? <select {...props} defaultValue={defaults.weekday ?? 1}>{day.map((d,i) => d && <option value={i} key={d}>{d}</option>)}</select> :
           options[field] ? <select name={field} defaultValue={defaults[field]}>{options[field].map(o => <option key={o} value={o}>{o.replaceAll("_", " ")}</option>)}</select> :
           ["gradingBands","body","description","requirements","graduation","objectives"].includes(field) ? <textarea {...props} maxLength={8000} /> :
-          <input {...props} type={field.endsWith("At") ? "datetime-local" : field === "url" ? "url" : numeric.includes(field) ? "number" : dates.includes(field) || field === "heldOn" ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
+          <input {...props} type={field.endsWith("At") ? "datetime-local" : field === "url" ? "url" : numeric.includes(field) ? "number" : dates.includes(field) || ["heldOn","originalDate"].includes(field) ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
       </label>;
     })}
     <button disabled={busy}>{title}</button>
@@ -455,6 +462,10 @@ function Dashboard({ data, id, busy, save, changePage }) {
           {row.progress.marked > 0 && <p>Attendance · {row.progress.present} of {row.progress.marked} sessions</p>}
         </>}
         {(row.assigned || row.enrolled) && <Link to={`/campus/${id}/degree/${row.id}`}>Open classroom</Link>}
+        {data.exceptions.filter(e=>e.offeringId===row.id).map(e=><p key={e.id}>
+          {e.originalDate} · {e.start ? "Moved to "+new Date(e.start).toLocaleString()+" – "+new Date(e.end).toLocaleString()+" · "+e.room : "Cancelled"}
+        </p>)}
+        {data.manager && ["moveClass","cancelClass"].map(name=><Editor key={name} name={name} record={row} {...{data,busy,save}} />)}
         {data.manager && <Editor name="reschedule" record={row} {...{data,busy,save}} />}
         {data.manager && <button disabled={busy} onClick={() => { if (window.confirm("Archive this section and close classroom access?")) save("archive", { type:"offering", id:row.id }); }}>Archive section</button>}
       </article>)}

@@ -1,4 +1,6 @@
 const messages = {
+  moveClass:"A class has been rescheduled.",
+  cancelClass:"A class has been cancelled.",
   reschedule:"Your weekly timetable has changed.",
   meeting: "A live class has been scheduled.",
   cancel: "A live class has been cancelled.",

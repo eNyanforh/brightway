@@ -3266,6 +3266,7 @@ model DegreeStudent {
 }
 
 model DegreeOffering {
+  exceptions DegreeException[]
   revision Int @default(1)
   duties DegreeDuty[]
   sittings DegreeSitting[]
@@ -3553,4 +3554,17 @@ model DegreeRevision {
   createdAt DateTime @default(now())
   course DegreeCourse @relation(fields:[campusId,courseId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
   @@unique([campusId,courseId,revision])
+}
+
+model DegreeException {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  originalDate String
+  start DateTime?
+  end DateTime?
+  room String?
+  @@unique([campusId,offeringId,originalDate])
+  @@index([campusId,start,end],map:"degree_changed_times")
 }
