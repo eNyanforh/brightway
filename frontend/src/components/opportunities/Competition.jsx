@@ -44,7 +44,7 @@ export function CompetitionFields({ draft, field, lockedForm }) {
   return (
     <section className="competition">
       <h4>Competition settings</h4>
-      <label><input type="checkbox" disabled={lockedForm} checked={!!c.participation} onChange={e=>set({participation:e.target.checked})}/> Separate registration, team formation and private project submission</label>
+      <label><input type="checkbox" disabled={lockedForm} checked={!!c.participation} onChange={e=>set({participation:e.target.checked})}/> Separate registration, team setup and private project submission</label>
       {c.participation&&<label><input type="checkbox" disabled={lockedForm} checked={!!c.revisions} onChange={e=>set({revisions:e.target.checked})}/> Allow project revisions before the round deadline</label>}
       <label>
         Cover crop position

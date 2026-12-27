@@ -2,7 +2,7 @@
 
 ## Challenges Phase 2 — in progress
 
-Verified main 89d6b58 includes [#212](https://github.com/eNyanforh/brightway/pull/212). [Regression](https://github.com/eNyanforh/brightway/actions/runs/52128389554) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52128389616) passed. Continue on challenges-phase-2. Check the open PR and latest head before writing. No merge or deployment. Local disposable PostgreSQL applied 88 → 89 migrations and passed the opportunities journey. A separate 390px Chromium run recovered a waitlisted registration after reload. Loopback S3 tested private PDF bytes and staff removal. See [acceptance register and next steps](challenges-phase-2.md). Earlier checkpoint notes below remain historical.
+Verified main 89d6b58 includes [#212](https://github.com/eNyanforh/brightway/pull/212). [Regression](https://github.com/eNyanforh/brightway/actions/runs/52128389554) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52128389616) passed. Continue on challenges-phase-2. Check [draft PR 213](https://github.com/eNyanforh/brightway/pull/213) and latest head before writing. The populated upgrade preserved all 113 compared rows. Resume with registration and team consent edge cases, staff decisions and remaining private storage checks in the linked matrix. No merge or deployment. Local disposable PostgreSQL applied 88 → 89 migrations and passed the opportunities journey. A separate 390px Chromium run recovered a waitlisted registration after reload. Loopback S3 tested private PDF bytes and staff removal. See [acceptance register and next steps](challenges-phase-2.md). Earlier checkpoint notes below remain historical.
 
 ## Jobs and Scholarship release checkpoint
 

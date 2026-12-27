@@ -13,6 +13,7 @@ export async function journey({
   evidence,
   reviewer,
   now,
+  advance,
 }) {
   const competition = {
     participation: true,
@@ -20,6 +21,8 @@ export async function journey({
     mode: "Both",
     zone: "Africa/Monrovia",
     rules: "Use original work",
+    education: "Confirm student status",
+    preferred: "Presentation experience",
     limit: 2,
     minTeam: 2,
     maxTeam: 3,
@@ -77,6 +80,7 @@ export async function journey({
     consent: true,
     declaration: {
       statement: "Eligible",
+      requirements: { education: "UNSURE", preferred: "NOT_MET" },
       answers: {},
       contribution: "Research",
     },
@@ -92,6 +96,14 @@ export async function journey({
   await assert.rejects(run(member, null, "CREATE"), { status: 409 });
   e = await run(lead, e, "INVITE", { username: third.username });
   e = await run(third, e, "DECLINE");
+  e = await run(lead, e, "INVITE", { username: third.username });
+  e = await run(third, e, "ACCEPT", { consent: true });
+  await assert.rejects(run(member, e, "REMOVE", { username: third.username }), {
+    status: 409,
+  });
+  e = await run(lead, e, "REMOVE", { username: third.username });
+  e = await run(lead, e, "TRANSFER", { username: member.username });
+  e = await run(member, e, "TRANSFER", { username: lead.username });
   const upload = () =>
     documents.uploadEntry(
       lead.actor,
@@ -106,6 +118,13 @@ export async function journey({
       "application/pdf",
     );
   e = await upload();
+  await assert.rejects(
+    run(lead, e, "DECLARE", {
+      ...declare,
+      declaration: { ...declare.declaration, requirements: {} },
+    }),
+    { status: 409 },
+  );
   const asset = (await read(lead)).items[0].files[0];
   assert.deepEqual(
     (await documents.readEntryFile(lead.actor, id, null, asset.id)).bytes,
@@ -157,6 +176,14 @@ export async function journey({
     documents.readEntryFile(reviewer.actor, id, org.id, asset.id),
     { status: 403 },
   );
+  e = await upload();
+  const corrected = (await read(lead)).items[0].files[0];
+  assert.notEqual(corrected.id, asset.id);
+  await assert.rejects(
+    documents.readEntryFile(lead.actor, id, null, asset.id),
+    { status: 403 },
+  );
+  e = await run(lead, e, "DECLARE", declare);
   e = await run(member, e, "DECLARE", declare);
   e = await run(lead, e, "REGISTER", { consent: true });
   e = await staff(e, "APPROVE", { message: "Requirements met" });
@@ -170,6 +197,17 @@ export async function journey({
           : "",
       ]),
   );
+  await assert.rejects(
+    run(lead, e, "SAVE", {
+      project: { ...project, repository: "file:///tmp/unsafe" },
+    }),
+    { status: 400 },
+  );
+  await assert.rejects(run(lead, e, "SAVE", { project, round: 2 }), {
+    status: 400,
+  });
+  project.demo = "https://example.invalid/demo";
+  project.repository = "https://github.com/example/coastal";
   const writes = await Promise.allSettled(
     [lead, member].map((u) => run(u, e, "SAVE", { project })),
   );
@@ -178,8 +216,121 @@ export async function journey({
   await assert.rejects(run(member, e, "SUBMIT", { project, consent: true }), {
     status: 409,
   });
-  e = await run(lead, e, "SUBMIT", { project, consent: true });
+  if (visit) {
+    await visit(
+      {
+        db,
+        org,
+        service,
+        user: lead,
+        application: row,
+        role: "JOB_DETAIL",
+        now,
+        width: Number(process.env.HIRING_WIDTH) || 390,
+      },
+      async (page) => {
+        page.on("dialog", (dialog) => dialog.accept());
+        const title = page.getByLabel("Project title (required)", {
+          exact: true,
+        });
+        await title.waitFor();
+        if (process.env.HIRING_WIDTH === "1280") {
+          const region = title.locator("xpath=ancestor::fieldset[1]");
+          for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1440]) {
+            await page.setViewportSize({ width, height: 850 });
+            await title.focus();
+            assert(await title.evaluate((el) => document.activeElement === el));
+            assert(
+              await region.evaluate(
+                (el) => el.scrollWidth <= el.clientWidth + 1,
+              ),
+              "Project controls overflow at " + width,
+            );
+          }
+          const { default: axe } = await import("axe-core");
+          await page.addScriptTag({ content: axe.source });
+          const errors = await region.evaluate(async (el) =>
+            (
+              await window.axe.run(el, {
+                runOnly: {
+                  type: "tag",
+                  values: [
+                    "wcag2a",
+                    "wcag2aa",
+                    "wcag21a",
+                    "wcag21aa",
+                    "wcag22aa",
+                  ],
+                },
+              })
+            ).violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+          );
+          assert.deepEqual(errors, []);
+          console.log(
+            "Project editor width and focus at eight widths and desktop scoped axe passed",
+          );
+        }
+        assert.equal(await title.inputValue(), project.title);
+
+        const draftResponse = page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/entries") &&
+            r.request().method() === "POST" &&
+            r.request().postDataJSON()?.action === "SAVE",
+        );
+        await page
+          .getByLabel("Problem", { exact: true })
+          .fill("Coastal erosion");
+        assert.equal((await draftResponse).status(), 200);
+        await page.getByText("Draft saved.", { exact: true }).waitFor();
+        await page.reload();
+        await title.waitFor();
+        assert.equal(
+          await page.getByLabel("Problem", { exact: true }).inputValue(),
+          "Coastal erosion",
+        );
+        await page
+          .getByLabel(/Project attachment/)
+          .setInputFiles({
+            name: "project.pdf",
+            mimeType: "application/pdf",
+            buffer: evidence,
+          });
+        const attachment = page.getByRole("link", { name: /Download project/ });
+        await attachment.waitFor();
+        const result = await page.request.get(
+          new URL(await attachment.getAttribute("href"), page.url()).href,
+        );
+        assert.deepEqual(await result.body(), evidence);
+        await page.getByLabel(/I confirm originality/).check();
+        await page
+          .getByRole("button", { name: "Submit final project" })
+          .click();
+        await page
+          .getByText("Project submitted", { exact: true })
+          .first()
+          .waitFor();
+        console.log("Project autosave, reload and final submission passed");
+      },
+    );
+    e = (await read(lead)).items[0];
+    assert.equal(e.submitted, true);
+  } else e = await run(lead, e, "SUBMIT", { project, consent: true });
+  const savedFile = (await read(lead)).items[0].history.find(
+    (h) => h.action === "SUBMIT",
+  ).files[0];
   e = await run(lead, e, "REVISE");
+  if (savedFile) {
+    e = await run(lead, e, "DETACH", { purpose: "project" });
+    assert.deepEqual(
+      (await documents.readEntryFile(member.actor, id, null, savedFile)).bytes,
+      evidence,
+    );
+    await assert.rejects(
+      documents.readEntryFile(third.actor, id, null, savedFile),
+      { status: 403 },
+    );
+  }
   e = await run(lead, e, "SUBMIT", {
     project: { ...project, title: "Revision" },
     consent: true,
@@ -196,12 +347,43 @@ export async function journey({
   assert.deepEqual(claims.map((x) => x.state).sort(), ["DRAFT", "WAITLIST"]);
   const winner = claims.findIndex((x) => x.state === "DRAFT");
   await assert.rejects(staff(claims[1 - winner], "PROMOTE"), { status: 409 });
-  await run([solo, other][winner], claims[winner], "WITHDRAW");
+  const individual = [solo, other][winner];
+  let single = await run(individual, claims[winner], "DECLARE", declare);
+  single = await run(individual, single, "REGISTER", { consent: true });
+  single = await staff(single, "APPROVE", { message: "Reviewed the evidence" });
+  single = await run(individual, single, "SAVE", { project });
+  assert.equal((await read(individual)).items[0].project.demo, project.demo);
+  single = await run(individual, single, "SUBMIT", { project, consent: true });
+  assert.equal(single.state, "APPROVED");
+  await run(individual, single, "WITHDRAW");
   const promoted = await staff(claims[1 - winner], "PROMOTE");
   assert.equal(promoted.state, "DRAFT");
   assert.equal(
     (await service.participation(owner.actor, id, org.id)).totals.held,
     2,
+  );
+  const reserve = [solo, other][1 - winner];
+  const start = await run(reserve, promoted, "DECLARE", declare);
+  const pending = await run(reserve, start, "REGISTER", { consent: true });
+  const rejected = await staff(pending, "REJECT", {
+    message: "Required verification missing",
+  });
+  assert.equal(rejected.state, "REJECTED");
+  const replacement = await person("replacement", true);
+  const waiting = await run(replacement, null, "CREATE", { team: "Community" });
+  const report = await service.participation(owner.actor, id, org.id);
+  const [{ n }] =
+    await db.$queryRaw`SELECT COUNT(*)::int n FROM "ChallengeEntry" WHERE "opportunityId"=${id} AND state IN ('DRAFT','APPROVED','PENDING','RETURNED')`;
+  assert.equal(report.totals.held, n);
+  assert.equal(report.totals.REJECTED, 1);
+  assert.equal(report.totals.WITHDRAWN, 1);
+  assert.equal(
+    (
+      await service.participation(owner.actor, id, org.id, {
+        start: "2031-01-01",
+      })
+    ).totals.entries,
+    0,
   );
   assert.equal((await read(third)).items.length, 0);
   assert.equal(
@@ -247,4 +429,72 @@ export async function journey({
         console.log("Registration recovered after reload");
       },
     );
+
+  if (visit) {
+    await visit(
+      {
+        db,
+        org,
+        service,
+        user: owner,
+        application: row,
+        role: "PRIMARY_ADMIN",
+        now,
+        width: Number(process.env.HIRING_WIDTH) || 390,
+        destination:
+          "/organization-workspace/" + org.id + "/applications?challenge=" + id,
+      },
+      async (page) => {
+        await page.getByText("Registration report", { exact: true }).click();
+        const download = page.waitForEvent("download");
+        await page
+          .getByRole("button", { name: "Export aggregate CSV" })
+          .click();
+        const result = await (
+          await import("node:fs/promises")
+        ).readFile(await (await download).path(), "utf8");
+        const [{ count, teams, submitted }] =
+          await db.$queryRaw`SELECT COUNT(*)::int AS count,count(team)::int AS teams,count(*) FILTER (WHERE submitted AND state='APPROVED')::int AS submitted FROM "ChallengeEntry" WHERE "opportunityId"=${id}`;
+        for (const [label, value] of Object.entries({
+          entries: count,
+          teams,
+          "Round 1 final projects": submitted,
+        }))
+          assert(
+            result.split(/\r?\n/).includes(JSON.stringify(label) + "," + value),
+            label,
+          );
+        assert.doesNotMatch(
+          result,
+          /Coastal innovators|opp_|@|Original research/i,
+        );
+        console.log("Challenge CSV reconciled against independent SQL");
+      },
+    );
+  }
+  const before = now();
+  try {
+    advance("2030-01-31T12:00:00Z");
+    assert.equal((await read(replacement)).locked, true);
+    await assert.rejects(
+      run(replacement, waiting, "INVITE", { username: third.username }),
+      { status: 409 },
+    );
+    e = await run(lead, e, "REVISE");
+    e = await run(lead, e, "SUBMIT", { project, consent: true });
+    await assert.rejects(
+      staff(e, "CORRECT_LEADER", { username: member.username, message: "" }),
+      { status: 409 },
+    );
+    e = await staff(e, "CORRECT_LEADER", {
+      username: member.username,
+      message: "Authorized representative changed",
+    });
+    assert.equal((await read(member)).items[0].leader, true);
+    await assert.rejects(run(lead, e, "REVISE"), { status: 409 });
+    advance("2030-02-01T12:00:00Z");
+    await assert.rejects(run(member, e, "REVISE"), { status: 409 });
+  } finally {
+    advance(before);
+  }
 }

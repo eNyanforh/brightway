@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { randomUUID, createHash } from "node:crypto";
 import { fail } from "../network/network.schema.js";
@@ -44,6 +45,21 @@ const project = z.strictObject({
   contributors: text,
 });
 const declaration = z.strictObject({
+  requirements: z
+    .partialRecord(
+      z.enum([
+        "geography",
+        "education",
+        "experience",
+        "skills",
+        "status",
+        "institution",
+        "mandatory",
+        "preferred",
+      ]),
+      z.enum(["MEETS", "UNSURE", "NOT_MET"]),
+    )
+    .default({}),
   statement: text,
   contribution: text,
   answers: z.record(
@@ -60,6 +76,7 @@ const command = z.strictObject({
     "CANCEL",
     "REMOVE",
     "TRANSFER",
+    "CORRECT_LEADER",
     "LEAVE",
     "DECLARE",
     "REGISTER",
@@ -106,18 +123,41 @@ const include = {
   members: { include: { account: { select: { username: true } } } },
   assets: { orderBy: { createdAt: "desc" } },
 };
-const currentFiles = (e) =>
-  e.assets.filter(
-    (a, i, l) =>
-      l.findIndex((b) => b.owner === a.owner && b.purpose === a.purpose) ===
-        i && a.contentType,
+function currentFiles(e) {
+  const seen = new Set();
+  const owners = new Set(
+    e.members
+      .filter((m) => ["ACTIVE", "ENDED"].includes(m.state))
+      .map((m) => m.accountId),
   );
+  return e.assets.filter((asset) => {
+    const key = asset.owner + ":" + asset.purpose;
+    if (seen.has(key) || !owners.has(asset.owner)) return false;
+    seen.add(key);
+    return Boolean(asset.contentType);
+  });
+}
+function historicProjectFiles(e, h, user, role) {
+  if (
+    h.action !== "SUBMIT" ||
+    role === "REVIEWER" ||
+    role === "COORDINATOR" ||
+    (!role && !h.snapshot.roster?.includes(user))
+  )
+    return [];
+  const ids = new Set(h.snapshot.attachments);
+  return e.assets
+    .filter((f) => ids.has(f.id) && f.purpose === "project")
+    .map((f) => f.id);
+}
 function view(e, user, role, locked) {
   const seat = e.members.find((m) => m.accountId === user);
   const participant = seat?.state === "ACTIVE";
-  const staff = !!role;
+  const staff = !!role && role !== "COORDINATOR";
   const invited = seat?.state === "INVITED";
   const visible = staff || participant || seat?.state === "ENDED";
+  const shared = staff && ["PENDING", "APPROVED"].includes(e.state);
+  const evidenceOwners = new Set(active(e).map((member) => member.accountId));
   return {
     id: e.id,
     version: e.version,
@@ -144,14 +184,16 @@ function view(e, user, role, locked) {
         leader: m.accountId === e.leader,
         state: m.state,
         consent: m.consent,
-        ...((staff && !["DRAFT", "WAITLIST"].includes(e.state)) ||
-        m.accountId === user
+        ...(shared || m.accountId === user
           ? { declaration: m.declaration }
           : {}),
       })),
     ...(visible
       ? {
-          project: participant || e.submitted ? e.project : undefined,
+          project:
+            participant || (e.submitted && role !== "REVIEWER")
+              ? e.project
+              : undefined,
           message: e.message,
           files: currentFiles(e)
             .filter(
@@ -159,7 +201,9 @@ function view(e, user, role, locked) {
                 a.purpose === "logo" ||
                 (a.purpose === "project" && (participant || e.submitted)) ||
                 a.owner === user ||
-                (staff && !["DRAFT", "WAITLIST"].includes(e.state)),
+                (shared &&
+                  a.purpose !== "project" &&
+                  evidenceOwners.has(a.owner)),
             )
             .map(({ id, purpose, owner, contentType }) => ({
               id,
@@ -177,8 +221,18 @@ function view(e, user, role, locked) {
               ...(staff && h.action === "NOTE"
                 ? { note: h.snapshot.note }
                 : {}),
-              ...(h.action === "SUBMIT"
-                ? { project: h.snapshot.project, revision: h.snapshot.revision }
+              ...(["SUBMIT", "REGISTER"].includes(h.action)
+                ? {
+                    rules: h.snapshot.terms?.rules,
+                    rights: h.snapshot.terms?.rights,
+                    revision: h.snapshot.revision,
+                  }
+                : {}),
+              ...(h.action === "SUBMIT" && role !== "REVIEWER"
+                ? {
+                    project: h.snapshot.project,
+                    files: historicProjectFiles(e, h, user, role),
+                  }
                 : {}),
             })),
         }
@@ -343,6 +397,37 @@ export function participation({
         totals.members = await db.challengeSeat.count({
           where: { entry: base, state: "ACTIVE" },
         });
+        totals["Registered"] =
+          totals.entries -
+          (totals.DRAFT || 0) -
+          (totals.WAITLIST || 0) -
+          (totals.WITHDRAWN || 0);
+        totals["Registration completion"] = totals.entries
+          ? Math.round((100 * totals.Registered) / totals.entries) + "%"
+          : "—";
+        totals["Round 1 final projects"] = await db.challengeEntry.count({
+          where: {
+            AND: [base, { state: "APPROVED", submitted: true, round: 1 }],
+          },
+        });
+        totals["Submission completion"] = totals.APPROVED
+          ? Math.round(
+              (100 * totals["Round 1 final projects"]) / totals.APPROVED,
+            ) + "%"
+          : "—";
+        totals["Round 1 drafts"] = await db.challengeEntry.count({
+          where: {
+            AND: [
+              base,
+              {
+                state: "APPROVED",
+                submitted: false,
+                round: 1,
+                history: { some: { action: "SAVE" } },
+              },
+            ],
+          },
+        });
       }
       return {
         challenge: role
@@ -350,6 +435,7 @@ export function participation({
               id: row.id,
               title: row.title,
               version: row.version,
+              competitionRevision: row.competitionRevision,
               status: row.status,
               questions: row.questions,
               postRequirements: row.postRequirements,
@@ -407,7 +493,14 @@ export function participation({
             leader: user,
             team: d.team,
             description: d.description,
-            state: (await capacity()) ? "DRAFT" : "WAITLIST",
+            state:
+              (await capacity()) &&
+              !(await db.challengeEntry.findFirst({
+                where: { opportunityId, state: "WAITLIST" },
+                select: { id: true },
+              }))
+                ? "DRAFT"
+                : "WAITLIST",
             createdAt: now(),
             members: { create: { accountId: user, state: "ACTIVE" } },
           },
@@ -425,7 +518,7 @@ export function participation({
         const leader = e.leader === user && !staff;
         const team = active(e);
         const editable = ["DRAFT", "RETURNED", "WAITLIST"].includes(e.state);
-        const ready = team.every((m) => m.consent === row.version);
+        const ready = team.every((m) => m.consent === row.competitionRevision);
         const validTeam =
           !e.team || (team.length >= c.minTeam && team.length <= c.maxTeam);
         const patch = { version: { increment: 1 } };
@@ -440,6 +533,7 @@ export function participation({
           "REJECT",
           "DISQUALIFY",
           "PROMOTE",
+          "CORRECT_LEADER",
           "NOTE",
           "ASSIGN",
         ];
@@ -474,6 +568,16 @@ export function participation({
               select: { id: true },
             });
             if (!account || account.id === user) throw denied();
+            if (
+              await db.challengeSeat.findFirst({
+                where: {
+                  accountId: account.id,
+                  opportunityId,
+                  state: "ACTIVE",
+                },
+              })
+            )
+              throw denied();
             await entry(
               db,
               row,
@@ -547,16 +651,42 @@ export function participation({
             break;
           }
           case "DECLARE":
-            check(d.declaration && (editable || mine.consent !== row.version));
+            check(
+              d.declaration &&
+                (editable || mine.consent !== row.competitionRevision),
+            );
             if (!editable)
               check(
                 d.consent &&
-                  JSON.stringify(d.declaration.answers) ===
-                    JSON.stringify(mine.declaration.answers) &&
+                  isDeepStrictEqual(
+                    d.declaration.answers,
+                    mine.declaration.answers,
+                  ) &&
+                  isDeepStrictEqual(
+                    d.declaration.requirements,
+                    mine.declaration.requirements,
+                  ) &&
                   d.declaration.statement === mine.declaration.statement &&
                   d.declaration.contribution === mine.declaration.contribution,
                 "Only renewed consent is allowed on a reviewed entry.",
               );
+            if (d.consent)
+              for (const key of [
+                "geography",
+                "education",
+                "experience",
+                "skills",
+                "status",
+                "institution",
+                "mandatory",
+                "preferred",
+              ]) {
+                if (c[key])
+                  check(
+                    d.declaration.requirements[key],
+                    "Answer all eligibility declarations. Choose unsure if verification is needed.",
+                  );
+              }
             validateAnswers(
               row.questions,
               d.declaration.answers,
@@ -571,7 +701,7 @@ export function participation({
                 "Complete your eligibility declaration.",
               );
             await setSeat(user, {
-              consent: d.consent ? row.version : null,
+              consent: d.consent ? row.competitionRevision : null,
               declaration: d.declaration,
             });
             break;
@@ -611,6 +741,23 @@ export function participation({
             patch.reviewer = recipient = reviewer.id;
             break;
           }
+          case "CORRECT_LEADER": {
+            const replacement = team.find(
+              (member) => member.account.username === d.username,
+            );
+            check(
+              admin &&
+                locked &&
+                e.team &&
+                d.message &&
+                replacement &&
+                replacement.accountId !== e.leader &&
+                replacement.consent === row.competitionRevision,
+              "Record a reason and choose a consenting active team member.",
+            );
+            recipient = patch.leader = replacement.accountId;
+            break;
+          }
           case "PROMOTE":
             check(
               admin && e.state === "WAITLIST" && (await capacity()),
@@ -634,7 +781,18 @@ export function participation({
                 ? admin && e.state === "APPROVED"
                 : e.state === "PENDING",
             );
-            if (a === "APPROVE") check(validTeam && ready);
+            if (a === "APPROVE") {
+              check(validTeam && ready);
+              for (const m of team)
+                await entry(
+                  db,
+                  row,
+                  { accountId: m.accountId },
+                  true,
+                  { action: "SAVE" },
+                  now,
+                );
+            }
             patch.state = {
               RETURN: "RETURNED",
               REJECT: "REJECTED",
@@ -748,6 +906,7 @@ export function participation({
         });
       }
       const snapshot = {
+        termsRevision: row.competitionRevision,
         reason: d.message,
         state: e.state,
         revision: row.version,
@@ -919,13 +1078,29 @@ export function participation({
             },
             include,
           });
+          if (!e) throw denied();
           if (
-            !e ||
             !view(e, actor.accountId, role, false).files?.some(
               (f) => f.id === asset.id,
             )
-          )
-            throw denied();
+          ) {
+            if (asset.purpose !== "project") throw denied();
+            const finals = await db.challengeChange.findMany({
+              where: {
+                entryId: e.id,
+                action: "SUBMIT",
+                snapshot: { path: ["attachments"], array_contains: [asset.id] },
+              },
+            });
+            if (
+              !finals.some((h) =>
+                historicProjectFiles(e, h, actor.accountId, role).includes(
+                  asset.id,
+                ),
+              )
+            )
+              throw denied();
+          }
           return asset;
         });
       const asset = await verify(),

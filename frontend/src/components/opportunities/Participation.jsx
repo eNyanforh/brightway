@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useId } from "react";
+import { groups } from "../../../../shared/competition.mjs";
 import { Link } from "react-router-dom";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import ChallengeApplicationPosts from "./ChallengeApplicationPosts";
@@ -125,6 +126,7 @@ function Workspace({ row, host }) {
     [team, name] = useState(""),
     [description, describe] = useState("");
   const [refresh, bump] = useState(0);
+  const [progress, uploadProgress] = useState(null);
   const c = row.details.competition;
   useEffect(() => {
     const ctrl = new AbortController();
@@ -167,7 +169,7 @@ function Workspace({ row, host }) {
         id: e.id,
         ...values,
       };
-      if (file) await api.entryUpload(row.id, cmd, file);
+      if (file) await api.entryUpload(row.id, cmd, file, uploadProgress);
       else await api.changeEntry(row.id, host, { ...cmd, action });
       const res = await api.entries(row.id, host, filters);
       set(res);
@@ -181,6 +183,7 @@ function Workspace({ row, host }) {
       if ([401, 403, 404].includes(err.status)) set(null);
       return false;
     } finally {
+      uploadProgress(null);
       lock(false);
     }
   }
@@ -208,6 +211,9 @@ function Workspace({ row, host }) {
     !data?.items.some((e) => !e.invited && !terminal.includes(e.state));
   return (
     <>
+      {progress !== null && (
+        <progress aria-label="Upload progress" value={progress} max={100} />
+      )}
       {error && (
         <p role="alert">
           {error} {button("Reload entries", reload)}
@@ -374,6 +380,7 @@ function Entry({ row, e, run, host, busy, role }) {
     statement: "",
     contribution: "",
     answers: {},
+    requirements: {},
     ...self?.declaration,
   });
   const draft = ["DRAFT", "RETURNED", "WAITLIST"].includes(e.state);
@@ -445,7 +452,7 @@ function Entry({ row, e, run, host, busy, role }) {
             @{m.username} {m.leader ? "· Leader" : ""} ·{" "}
             {m.state === "INVITED"
               ? "Invited"
-              : m.consent === row.version
+              : m.consent === row.competitionRevision
                 ? "Consent recorded"
                 : "Declaration pending"}
           </p>
@@ -468,6 +475,13 @@ function Entry({ row, e, run, host, busy, role }) {
               <summary>Review declaration</summary>
               <p>Self-declared · {m.declaration.statement}</p>
               <p>{m.declaration.contribution}</p>
+              {Object.entries(m.declaration.requirements || {}).map(
+                ([key, value]) => (
+                  <p key={key}>
+                    {groups.Eligibility[key]} · {value.replace("_", " ")}
+                  </p>
+                ),
+              )}
               <ApplicationQuestions
                 questions={row.questions.filter(
                   (q) => q.type !== "FILE_UPLOAD",
@@ -519,6 +533,40 @@ function Entry({ row, e, run, host, busy, role }) {
                 act("Save private note", "NOTE", { message }, !message.trim())}
               {["ADMIN", "MANAGER"].includes(role) && (
                 <>
+                  {e.locked && e.team && (
+                    <details>
+                      <summary>Correct locked team leadership</summary>
+                      <label>
+                        New leader
+                        <select
+                          value={username}
+                          onChange={(ev) => name(ev.target.value)}
+                        >
+                          <option value="">Choose an existing member</option>
+                          {e.members
+                            .filter(
+                              (m) =>
+                                m.state === "ACTIVE" &&
+                                !m.leader &&
+                                m.consent === row.competitionRevision,
+                            )
+                            .map((m) => (
+                              <option key={m.username}>{m.username}</option>
+                            ))}
+                        </select>
+                      </label>
+                      <p>
+                        Record the reason above. Prior roster snapshots stay
+                        unchanged.
+                      </p>
+                      {act(
+                        "Confirm leadership correction",
+                        "CORRECT_LEADER",
+                        { username, message },
+                        !username || !message.trim(),
+                      )}
+                    </details>
+                  )}
                   {e.state === "WAITLIST" &&
                     act("Promote from waitlist", "PROMOTE")}
                   {e.state === "PENDING" && (
@@ -581,12 +629,49 @@ function Entry({ row, e, run, host, busy, role }) {
               ) : (
                 act("Leave team", "LEAVE")
               ))}
-            {(draft || self?.consent !== row.version) && (
-              <details open={self?.consent !== row.version}>
+            {(draft || self?.consent !== row.competitionRevision) && (
+              <details open={self?.consent !== row.competitionRevision}>
                 <summary>My eligibility declaration</summary>
+                {Object.entries(groups.Eligibility)
+                  .filter(
+                    ([key]) =>
+                      !["evidence", "declarations"].includes(key) &&
+                      row.details.competition[key],
+                  )
+                  .map(([key, label]) => (
+                    <label key={key}>
+                      {label} · {row.details.competition[key]}
+                      <select
+                        disabled={!draft || busy}
+                        value={declaration.requirements[key] || ""}
+                        onChange={(ev) => {
+                          accept(false);
+                          declare({
+                            ...declaration,
+                            requirements: {
+                              ...declaration.requirements,
+                              [key]: ev.target.value,
+                            },
+                          });
+                        }}
+                      >
+                        <option disabled value="">
+                          Select your declaration
+                        </option>
+                        <option value="MEETS">I meet this</option>
+                        <option value="UNSURE">Needs verification</option>
+                        <option value="NOT_MET">I do not meet this</option>
+                      </select>
+                    </label>
+                  ))}
+                <p>
+                  Self-declared answers are reviewed by people. They do not
+                  trigger automatic rejection.
+                </p>
                 <label>
                   How I meet the requirements (self-declared)
                   <textarea
+                    disabled={!draft || busy}
                     value={declaration.statement}
                     onChange={(ev) =>
                       declare({ ...declaration, statement: ev.target.value })
@@ -596,6 +681,7 @@ function Entry({ row, e, run, host, busy, role }) {
                 <label>
                   My contribution
                   <textarea
+                    disabled={!draft || busy}
                     value={declaration.contribution}
                     onChange={(ev) =>
                       declare({ ...declaration, contribution: ev.target.value })
@@ -605,7 +691,7 @@ function Entry({ row, e, run, host, busy, role }) {
                 <ApplicationQuestions
                   questions={row.questions}
                   answers={declaration.answers}
-                  disabled={busy}
+                  disabled={busy || !draft}
                   onChange={(k, v) =>
                     declare({
                       ...declaration,
@@ -638,7 +724,9 @@ function Entry({ row, e, run, host, busy, role }) {
                 <p>
                   {
                     e.members.filter(
-                      (m) => m.state === "ACTIVE" && m.consent === row.version,
+                      (m) =>
+                        m.state === "ACTIVE" &&
+                        m.consent === row.competitionRevision,
                     ).length
                   }{" "}
                   of {e.members.filter((m) => m.state === "ACTIVE").length}{" "}
@@ -653,7 +741,9 @@ function Entry({ row, e, run, host, busy, role }) {
                   "REGISTER",
                   { consent: true },
                   e.members.some(
-                    (m) => m.state === "ACTIVE" && m.consent !== row.version,
+                    (m) =>
+                      m.state === "ACTIVE" &&
+                      m.consent !== row.competitionRevision,
                   ) ||
                     (e.team &&
                       e.members.filter((m) => m.state === "ACTIVE").length <
@@ -676,9 +766,23 @@ function Entry({ row, e, run, host, busy, role }) {
               <p>
                 {h.action} · {new Date(h.createdAt).toLocaleString()} {h.note}
               </p>
+              {h.revision !== undefined && (
+                <details>
+                  <summary>Terms at version {h.revision}</summary>
+                  <p>{h.rules}</p>
+                  <p>{h.rights}</p>
+                </details>
+              )}
               {h.project && (
                 <details>
                   <summary>Submission version {h.version}</summary>
+                  {h.files?.map((id, index) => (
+                    <p key={id}>
+                      <a download href={api.entryFile(row.id, host, id)}>
+                        Version {h.version} attachment {index + 1}
+                      </a>
+                    </p>
+                  ))}
                   <ChallengeApplicationPosts
                     requirements={row.postRequirements}
                     answers={h.project.posts}
@@ -708,6 +812,7 @@ function Project({ row, e, busy, run, picker, act }) {
   const [dirty, mark] = useState(false),
     [consent, agree] = useState(false);
   const save = useRef(null);
+  const fieldId = useId();
   const c = row.details.competition;
   useEffect(() => {
     if (!dirty || e.submitted) return;
@@ -747,18 +852,28 @@ function Project({ row, e, busy, run, picker, act }) {
       ) : (
         <>
           {Object.entries(fields).map(([k, label]) => (
-            <label key={k}>
-              {label}
-              {[
-                "title",
-                "summary",
-                "description",
-                "ai",
-                "contributors",
-              ].includes(k)
-                ? " (required)"
-                : ""}
+            <div key={k}>
+              <label htmlFor={fieldId + k}>
+                {label}
+                {[
+                  "title",
+                  "summary",
+                  "description",
+                  "ai",
+                  "contributors",
+                ].includes(k)
+                  ? " (required)"
+                  : ""}
+              </label>
               <textarea
+                id={fieldId + k}
+                aria-required={[
+                  "title",
+                  "summary",
+                  "description",
+                  "ai",
+                  "contributors",
+                ].includes(k)}
                 maxLength={k === "title" ? 180 : 4000}
                 value={project[k]}
                 onChange={(ev) => {
@@ -767,7 +882,7 @@ function Project({ row, e, busy, run, picker, act }) {
                   agree(false);
                 }}
               />
-            </label>
+            </div>
           ))}
           <ChallengeApplicationPosts
             requirements={row.postRequirements}
