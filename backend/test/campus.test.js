@@ -9,7 +9,7 @@ const verified = { type: "SCHOOL", offersTraining: true, status: "ACTIVE",
 
 test("Virtual Campus eligibility requires approved org, enabled product and verified Liberia operation", () => {
   assert.equal(assessEligibility(verified, { enabled: true }).eligible, true);
-  assert.deepEqual(allowedEngines(verified), ["GRADE_SCHOOL", "TVET"]);
+  assert.deepEqual(allowedEngines(verified), ["GRADE_SCHOOL", "TVET", "HIGHER_EDUCATION"]);
   assert.equal(assessEligibility({ ...verified, locations: [{ countryCode: "GH", verifiedAt: new Date() }] }, { enabled: true }).eligible, false);
   assert.equal(assessEligibility({ ...verified, locations: [{ countryCode: "LR", verifiedAt: null }] }, { enabled: true }).eligible, false);
   assert.equal(assessEligibility({ ...verified, locations: [{ countryCode: "GH", verifiedAt: new Date() }, { countryCode: "LR", verifiedAt: new Date() }] }, { enabled: true }).eligible, true);
@@ -18,7 +18,7 @@ test("Virtual Campus eligibility requires approved org, enabled product and veri
   assert.equal(assessEligibility({ ...verified, status: "SUSPENDED" }, { enabled: true }).eligible, false);
   assert.equal(assessEligibility({ ...verified, type: "COMPANY", offersTraining: false }, { enabled: true }).eligible, false);
   assert.deepEqual(allowedEngines({ type: "COMPANY", offersTraining: true }), ["GRADE_SCHOOL", "TVET"]);
-  assert.deepEqual(allowedEngines({ type: "SCHOOL", offersTraining: false }), ["GRADE_SCHOOL", "TVET"]);
+  assert.deepEqual(allowedEngines({ type: "SCHOOL", offersTraining: false }), ["GRADE_SCHOOL", "TVET", "HIGHER_EDUCATION"]);
   for (const type of ["COMPANY", "NGO", "GOVERNMENT"]) {
     assert.equal(assessEligibility({ ...verified, type, offersTraining: true }, { enabled: true }).eligible, true);
   }
@@ -58,4 +58,11 @@ test("Campus HTTP paths are organization scoped, without student enrolment or ch
   assert(paths.some(path => path.endsWith("/campus/activate")));
   assert(paths.some(path => path.endsWith("/campus/announcements")));
   assert(!paths.some(path => path.startsWith("/campus") || path.includes("/charge") || path.includes("/register")));
+});
+
+test("degree programs coexist with training only for eligible schools", () => {
+  const config = { displayName: "College", expectedVersion: 0, contactEmail: null, enabledEngines: ["HIGHER_EDUCATION", "TVET"] };
+  assert.deepEqual(setupInput.parse(config).enabledEngines, ["TVET", "HIGHER_EDUCATION"]);
+  assert.equal(enginesEligible(config, assessEligibility(verified, { enabled: true })), true);
+  assert.equal(enginesEligible(config, assessEligibility({ ...verified, type: "COMPANY" }, { enabled: true })), false);
 });

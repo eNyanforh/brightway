@@ -1,7 +1,7 @@
 import { studentInvitations } from "./student-invitations.js";
 import { campusAreas } from "../../../../shared/campus-workspace.mjs";
 import { campusMemberPermissions, scopePermissions } from "./campus-permissions.js";
-import { onboardingInput, onboardingCompleteInput, enableEngineInput, engineConfigurationInput, permissionGrantInput } from "./campus.schema.js";
+import { CAMPUS_ENGINES, onboardingInput, onboardingCompleteInput, enableEngineInput, engineConfigurationInput, permissionGrantInput } from "./campus.schema.js";
 import { createHash, randomUUID } from "node:crypto";
 import { assertMfaSession } from "../auth/mfa.service.js";
 import { requireOrganizationProfile } from "../organizations/organization-profile.schema.js";
@@ -126,6 +126,7 @@ export function createCampusService({ prisma, now = () => new Date() }) {
           return previous;
         }
         if ((previous?.version || 0) !== data.expectedVersion || data.step > (previous?.step || 1) + 1) throw conflict();
+        if (data.enabledEngines.some(engine => !ctx.eligibility.supportedEngines.includes(engine))) throw fail(403, "Unsupported academic engine.");
         if (data.step >= 3 && !data.displayName) throw fail(400, "Enter a Campus display name.");
         if (data.step === 4 && !data.enabledEngines.length) throw fail(400, "Select at least one academic engine.");
         const values = { step: data.step, displayName: data.displayName, enabledEngines: data.enabledEngines, requestKey: data.requestKey, inputHash };
@@ -147,7 +148,8 @@ export function createCampusService({ prisma, now = () => new Date() }) {
         const draft = await db.campusOnboarding.findUnique({ where: { organizationId } });
         if (!draft || draft.version !== data.expectedVersion || draft.step !== 4) throw conflict();
         if (!draft.displayName || !draft.enabledEngines.length) throw fail(400, "Complete Campus identity and academic engine selection.");
-        const engines = ["GRADE_SCHOOL", "TVET"].filter(e => draft.enabledEngines.includes(e));
+        if (!enginesEligible(draft, ctx.eligibility)) throw fail(403, "Review academic eligibility.");
+        const engines = CAMPUS_ENGINES.filter(e => draft.enabledEngines.includes(e));
         if (current && configuredEngines(current).some(e => !engines.includes(e))) throw fail(409, "Existing academic engines must be retained.");
         let version = current?.version || 0;
         if (!current) {
@@ -232,7 +234,7 @@ export function createCampusService({ prisma, now = () => new Date() }) {
         if (!ctx.eligibility.eligible || !ctx.eligibility.supportedEngines.includes(data.engine)) throw fail(403, "This organization is not eligible for that academic engine.");
         const previous = configuredEngines(current);
         if (previous.includes(data.engine)) return { organizationId, enabledEngines: previous, version: current.version };
-        const enabledEngines = ["GRADE_SCHOOL", "TVET"].filter(engine => previous.includes(engine) || engine === data.engine);
+        const enabledEngines = CAMPUS_ENGINES.filter(engine => previous.includes(engine) || engine === data.engine);
         await db.campusEngineConfiguration.create({ data: { campusId: organizationId, engine: data.engine } });
         if ((await db.virtualCampus.updateMany({ where: { organizationId, version: data.expectedVersion }, data: { enabledEngines, version: { increment: 1 } } })).count !== 1) throw conflict();
         await audit(db, ctx, "ENGINE_ENABLED", { engine: data.engine, previousEngines: previous, enabledEngines, version: current.version + 1 });
@@ -240,7 +242,7 @@ export function createCampusService({ prisma, now = () => new Date() }) {
       });
     },
     async configureEngine(actor, organizationId, engine, input) {
-      if (!["GRADE_SCHOOL", "TVET"].includes(engine)) throw fail(404, "Academic engine is unavailable.");
+      if (!CAMPUS_ENGINES.includes(engine)) throw fail(404, "Academic engine is unavailable.");
       const data = campusParse(engineConfigurationInput, input);
       return transaction(async db => {
         const ctx = await access(db, actor, organizationId, { write: true, lock: true, requireActive: true, capability: ACADEMICS, scope: engine });
@@ -250,7 +252,9 @@ export function createCampusService({ prisma, now = () => new Date() }) {
         if (data.status === "READY") {
           // Confirm the architecture's minimum setup chain; detailed academic
           // validation remains in the independent Grade School/TVET services.
-          const assignment = engine === "GRADE_SCHOOL"
+          const assignment = engine === "HIGHER_EDUCATION"
+            ? await db.degreeOffering.findFirst({ where: { campusId: organizationId, archived: false, teacher: { status: "ACTIVE" } }, select: { teacherId: true } })
+            : engine === "GRADE_SCHOOL"
             ? await db.gradeSchoolOffering.findFirst({ where: { campusId: organizationId, teacher: { status: "ACTIVE" } }, select: { teacherId: true } })
             : await db.tvetAssignment.findFirst({ where: { campusId: organizationId, instructor: { status: "ACTIVE" }, intake: { sections: { some: {} } } }, select: { instructorId: true } });
           const teacherId = assignment?.teacherId || assignment?.instructorId;
