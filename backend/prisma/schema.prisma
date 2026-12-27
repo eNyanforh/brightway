@@ -38,6 +38,7 @@ enum PersonGender {
 }
 
 model Account {
+  seats ChallengeSeat[]
   jobEditorDrafts JobEditorDraft[]
   jobSearches JobSearch[]
   campusCharges BillingCharge[]
@@ -1702,6 +1703,7 @@ model ScholarshipEditorDraft {
 }
 
 model Opportunity {
+  entries ChallengeEntry[]
   competitionRevision Int @default(0)
   competitionEvents CompetitionEvent[]
   competitionMembers CompetitionMember[]
@@ -2955,4 +2957,61 @@ model CompetitionBuffer {
   payload Json?
   updatedAt DateTime @updatedAt
   @@id([organizationId, authorId])
+}
+
+model ChallengeEntry {
+  id String @id @default(uuid())
+  opportunityId String
+  opportunity Opportunity @relation(fields:[opportunityId], references:[id], onDelete:Cascade)
+  leader String
+  team String?
+  description String @default("")
+  state String
+  version Int @default(1)
+  reviewer String?
+  message String @default("")
+  round Int @default(1)
+  project Json @default("{}")
+  submitted Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  members ChallengeSeat[]
+  history ChallengeChange[]
+  assets ChallengeAsset[]
+  @@unique([opportunityId,id])
+  @@index([opportunityId,state,createdAt,id])
+  @@index([reviewer,opportunityId])
+}
+model ChallengeSeat {
+  opportunityId String
+  entryId String
+  entry ChallengeEntry @relation(fields:[opportunityId,entryId],references:[opportunityId,id],onDelete:Cascade)
+  accountId String
+  account Account @relation(fields:[accountId],references:[id],onDelete:Restrict)
+  state String
+  declaration Json @default("{}")
+  consent Int?
+  @@id([entryId,accountId])
+  @@index([accountId,state])
+}
+model ChallengeChange {
+  entryId String
+  entry ChallengeEntry @relation(fields:[entryId],references:[id],onDelete:Cascade)
+  version Int
+  actor String
+  action String
+  snapshot Json
+  createdAt DateTime @default(now())
+  @@id([entryId,version])
+}
+model ChallengeAsset {
+  id String @id
+  entryId String
+  entry ChallengeEntry @relation(fields:[entryId],references:[id],onDelete:Cascade)
+  owner String
+  purpose String
+  contentType String
+  digest String
+  createdAt DateTime @default(now())
+  @@index([entryId,purpose,owner])
 }

@@ -1,3 +1,4 @@
+import { Participation } from "./Participation";
 import { useState } from "react";
 import {
   groups,
@@ -43,6 +44,8 @@ export function CompetitionFields({ draft, field, lockedForm }) {
   return (
     <section className="competition">
       <h4>Competition settings</h4>
+      <label><input type="checkbox" disabled={lockedForm} checked={!!c.participation} onChange={e=>set({participation:e.target.checked})}/> Separate registration, team formation and private project submission</label>
+      {c.participation&&<label><input type="checkbox" disabled={lockedForm} checked={!!c.revisions} onChange={e=>set({revisions:e.target.checked})}/> Allow project revisions before the round deadline</label>}
       <label>
         Cover crop position
         <input
@@ -377,6 +380,7 @@ export function CompetitionPanel({ org, row, refresh }) {
     previous = data?.history[index + 1];
   return (
     <section className="competition">
+      {c?.participation && row.publishedAt && <Participation row={row} host={org}/>}
       <p>
         {phase(row)} · {c?.zone || "UTC"}{" "}
         {c?.registerBy && " · Register by " + c.registerBy.replace("T", " ")}

@@ -883,6 +883,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     }
     await (await import("../test-support/hiring-journey.js")).journey({db,person,listing,owner,org,service,payload,move,now,advance:iso=>{timestamp=new Date(iso);},visit:visitJob});
     await (await import("../test-support/competition-journey.js")).competitionJourney({db,org,foreign,owner,otherOwner,outsider,applicant,reviewer,listing,service,payload,now});
+    await (await import("../test-support/participation-journey.js")).journey({db,org,owner,otherOwner,person,listing,service,payload,now,visit,documents,evidence,reviewer});
     if (measure) await (await import("../test-support/opportunity-metrics.js")).measureReports({
       db, service, org, owner, accounts, job: opp, scholarship, now, queries: () => queries, notifications,
     });

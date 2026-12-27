@@ -1,3 +1,4 @@
+import { participation } from "./participation.js";
 import {validateCompetition,instant} from "../../../../shared/competition.mjs";
 import {competitions,record,entry,requireManager,hosts} from "./competition.js";
 import { hiring } from "./hiring.js";
@@ -51,6 +52,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   }
   async function authorize(db, actor, organizationId, permission) {
     await assertNetworkSession(db, actor, now);
+    if(typeof permission==="function")permission=await permission(db);
     const org = await db.organization.findFirst({ where: { id: organizationId, ...publicOrganization } });
     if (!org) throw unavailable();
     const member = await db.organizationMembership.findFirst({ where: { organizationId, accountId: actor.accountId, enabled: true }, select: { role: true, permissions: true, account: { select: { emailVerifiedAt: true } } } });
@@ -94,7 +96,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     return row;
   }
   async function registrationState(db,actor,row,app){
-    if(!row.details?.competition || (app&&app.status!=="DRAFT"))return;
+    if(row.details?.competition?.participation || !row.details?.competition || (app&&app.status!=="DRAFT"))return;
     try{await entry(db,row,actor,app,{action:"SAVE"},now)}
     catch(error){if(![403,409].includes(error.status))throw error;row.registrationIssue=error.message}
     const c=row.details.competition;
@@ -424,6 +426,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   return {
     ...jobs.methods,
     ...competitions({organizationWork,lockOpportunity,audit,now}),
+    ...participation({validatePublishedChallengePosts,organizationWork,ownerWork,lockOrganization,lockOpportunity,opportunity,now,storage,processFile,publicOrganization}),
     ...hiring({organizationWork,ownerWork,reviewerMembership,lockOrganization,lockOpportunity,audit,now}),
     applicationProfile: actor => ownerWork(actor, db => profileSnapshot(db, actor)),
     listSearches: actor => ownerWork(actor, db => db.jobSearch.findMany({
@@ -708,6 +711,8 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           await requireManager(db,actor,row,"EDIT");
           if(data.type!==row.type||row.details?.competition&&!data.details?.competition)throw conflict();
           const c=data.details?.competition;
+          if(row.publishedAt && !!row.details?.competition?.participation!==!!c?.participation) throw fail(409,"Published registration workflow is locked.");
+          if(c?.participation && c.limit && await db.challengeEntry.count({where:{opportunityId:row.id,state:{in:["DRAFT","PENDING","RETURNED","APPROVED"]}}})>c.limit)throw fail(409,"Existing entries exceed this limit.");
           if(row.publishedAt&&row.details?.competition?.approval&&!c?.approval)throw fail(409,"Keep independent approval enabled.");
           if(row.publishedAt&&row.details?.competition?.access!==c?.access&&row.details?.competition)throw fail(409,"Published access rules are locked.");
           if(c?.limit&&await db.opportunityApplication.count({where:{opportunityId:row.id,status:{not:"WITHDRAWN"}}})>c.limit)throw fail(409,"Existing registrations exceed this limit.");
@@ -787,6 +792,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         if (row.version !== data.expectedOpportunityVersion) throw conflict();
         const previous = await db.opportunityApplication.findUnique({ where: { opportunityId_applicantId: { opportunityId: oppId, applicantId: actor.accountId } }, include: { files: true } });
         if ((previous?.version || 0) !== data.expectedVersion || (previous && previous.status !== "DRAFT")) throw conflict();
+        if(row.details?.competition?.participation) throw fail(409,"Use competition registration.");
         if(row.type==="CHALLENGE")await entry(db,row,actor,previous,data,now);
         input.validateAnswers(row.questions, data.answers, previous?.files || [], data.action === "SUBMIT",
           row.type === "CHALLENGE" ? row.postRequirements : []);

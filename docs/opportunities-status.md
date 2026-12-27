@@ -1,5 +1,9 @@
 # Opportunities development status
 
+## Challenges Phase 2 — in progress
+
+Verified main 89d6b58 includes [#212](https://github.com/eNyanforh/brightway/pull/212). [Regression](https://github.com/eNyanforh/brightway/actions/runs/52128389554) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52128389616) passed. Continue on challenges-phase-2. Check the open PR and latest head before writing. No merge or deployment. Local disposable PostgreSQL applied 88 → 89 migrations and passed the opportunities journey. A separate 390px Chromium run recovered a waitlisted registration after reload. Loopback S3 tested private PDF bytes and staff removal. See [acceptance register and next steps](challenges-phase-2.md). Earlier checkpoint notes below remain historical.
+
 ## Jobs and Scholarship release checkpoint
 
 [PR 200](https://github.com/eNyanforh/brightway/pull/200) follows [#199](https://github.com/eNyanforh/brightway/pull/199), verified main 8cff9aa. See [release evidence, all 28 Scholarship steps, performance, storage configuration and PowerShell recovery](jobs-scholarship-release.md). This checkpoint supersedes earlier Jobs continuation notes. The PR records exact candidate checks and merge status. Production remains on hold. No recurring work is required.

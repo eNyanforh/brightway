@@ -54,7 +54,7 @@ export async function hosts(db, org, key, title) {
   for (const r of recipients)
     await notify(db, r.accountId, key, title, orgPath(org));
 }
-async function access(db, actor, row) {
+export async function access(db, actor, row) {
   const accountId = actor.accountId;
   const admin = await db.organizationMembership.findFirst({
     where: {
@@ -73,6 +73,7 @@ async function access(db, actor, row) {
     })
   )
     throw denied();
+  if (row.details?.competition?.participation && await db.challengeSeat.findFirst({where:{opportunityId:row.id, accountId, state:"ACTIVE"}})) throw denied();
   if (admin) return "ADMIN";
   if (assignment) return assignment.role;
   return null;
@@ -219,6 +220,10 @@ export async function record(db, actor, id, action, now, extra = {}) {
       CLOSE_REGISTRATION: "Registration closed",
       OPEN_REGISTRATION: "Registration reopened",
     }[action];
+    if(row.details?.competition?.participation) await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
+ SELECT gen_random_uuid()::text,s."accountId",${"challenge:"+key},'CHALLENGE',${(title+" · "+row.title).slice(0,200)},'/opportunities/'||s."opportunityId"
+ FROM "ChallengeSeat" s WHERE s."opportunityId"=${id} AND s.state='ACTIVE'
+ ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
     await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
  SELECT gen_random_uuid()::text,a."applicantId",${"challenge:" + key},'CHALLENGE',${(title + " · " + row.title).slice(0, 200)},'/applications/'||a.id
  FROM "OpportunityApplication" a WHERE a."opportunityId"=${id} AND a.status!='WITHDRAWN'
@@ -308,7 +313,7 @@ export function competitions({
         const role = await access(db, actor, row);
         if (!["ADMIN", "MANAGER", "COORDINATOR"].includes(role)) throw denied();
         const where = { opportunityId: id };
-        const registered = await db.opportunityApplication.count({
+        const registered = row.details?.competition?.participation ? await db.challengeEntry.count({where:{...where,state:{in:["DRAFT","PENDING","RETURNED","APPROVED"]}}}) : await db.opportunityApplication.count({
           where: { ...where, status: { not: "WITHDRAWN" } },
         });
         if (body === undefined) {
@@ -387,6 +392,7 @@ export function competitions({
               throw conflict();
           } else {
             if (!next || user.status !== "ACTIVE") throw denied();
+            if(next!=="INVITEE" && row.details?.competition?.participation && await db.challengeSeat.findFirst({where:{...where,accountId,state:"ACTIVE"}}))throw denied();
             const member = await db.organizationMembership.findFirst({
               where: { organizationId: org, accountId, enabled: true },
             });
@@ -511,9 +517,18 @@ export async function processCompetitions(db, time = new Date()) {
  SELECT a."applicantId" recipient,'Submission' kind,o.deadline due,'/applications/'||a.id href
  FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a.status='DRAFT' AND (coalesce(o.details->'competition'->>'access','Public')='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=a."applicantId" AND m.role='INVITEE')) AND o.deadline<=${horizon}
  UNION ALL
+ SELECT seat."accountId",CASE WHEN e.state='APPROVED' THEN 'Submission' ELSE 'Registration' END,
+ CASE WHEN e.state='APPROVED' THEN o.deadline ELSE o."competitionCutoff" END,'/opportunities/'||o.id
+ FROM "ChallengeSeat" seat JOIN "ChallengeEntry" e ON e.id=seat."entryId"
+ WHERE seat."opportunityId"=o.id AND seat.state='ACTIVE'
+ AND ((e.state='APPROVED' AND NOT e.submitted AND o.deadline<=${horizon})
+ OR (e.state IN ('DRAFT','RETURNED') AND NOT o."registrationClosed" AND o."competitionCutoff">${time} AND o."competitionCutoff"<=${horizon}))
+ AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
+ UNION ALL
  SELECT s."accountId",'Registration',o."competitionCutoff",'/opportunities/'||o.id
  FROM "OpportunitySave" s WHERE s."opportunityId"=o.id AND NOT o."registrationClosed" AND o."competitionCutoff">${time} AND o."competitionCutoff"<=${horizon}
  AND NOT EXISTS(SELECT FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a."applicantId"=s."accountId")
+ AND NOT EXISTS(SELECT FROM "ChallengeSeat" cs WHERE cs."opportunityId"=o.id AND cs."accountId"=s."accountId" AND cs.state='ACTIVE')
  AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=s."accountId" AND m.role='INVITEE'))
  ) t WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
  AND EXISTS(SELECT FROM "OrganizationRequest" rq WHERE rq.id=org."requestId" AND rq.status='APPROVED')

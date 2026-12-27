@@ -1,0 +1,809 @@
+import { useEffect, useState, useRef } from "react";
+import { Link } from "react-router-dom";
+import { opportunitiesApi as api } from "../../api/opportunities";
+import ChallengeApplicationPosts from "./ChallengeApplicationPosts";
+import ApplicationQuestions from "./ApplicationQuestions";
+import AggregateExport from "./AggregateExport";
+import "./competition.css";
+const states = {
+  WAITLIST: "Waitlisted",
+  DRAFT: "Registration draft",
+  PENDING: "Awaiting verification",
+  RETURNED: "Corrections requested",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  DISQUALIFIED: "Disqualified",
+  WITHDRAWN: "Withdrawn",
+};
+const fields = {
+  title: "Project title",
+  summary: "Summary",
+  description: "Description",
+  problem: "Problem",
+  solution: "Solution",
+  objectives: "Objectives",
+  impact: "Expected impact",
+  method: "Methodology",
+  repository: "Repository URL",
+  demo: "Project demonstration URL",
+  website: "Website URL",
+  portfolio: "Portfolio URL",
+  video: "Video URL",
+  ai: "AI use disclosure (or none)",
+  contributors: "Contributors and their roles",
+};
+const terminal = ["REJECTED", "DISQUALIFIED", "WITHDRAWN"];
+
+export function MyEntries() {
+  const [list, set] = useState();
+  useEffect(() => {
+    const c = new AbortController();
+    api
+      .myEntries(c.signal)
+      .then(set)
+      .catch(() => {
+        if (!c.signal.aborted) set(null);
+      });
+    return () => c.abort();
+  }, []);
+  if (list === null)
+    return (
+      <p role="alert">
+        Challenge entries are unavailable. Reload to try again.
+      </p>
+    );
+  if (!list?.length) return null;
+  return (
+    <section className="bw-op-surface competition">
+      <h2>My challenges</h2>
+      {list.map(({ entry: e, state }, i) => (
+        <p key={i}>
+          <Link to={"/opportunities/" + e.opportunity.id}>
+            {e.opportunity.title}
+          </Link>{" "}
+          · {e.team} {state === "INVITED" ? "Team invitation" : states[e.state]}{" "}
+          {e.submitted && " · Project submitted"}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+export function AssignedChallenge({ id, host }) {
+  const [row, set] = useState();
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .entries(id, host, {}, controller.signal)
+      .then((data) => set(data.challenge))
+      .catch(() => {
+        if (!controller.signal.aborted) set(null);
+      });
+    return () => controller.abort();
+  }, [id, host]);
+  if (!row)
+    return (
+      <p role="status">
+        {row === null
+          ? "This reviewer assignment is no longer available."
+          : "Checking review access…"}
+      </p>
+    );
+  return (
+    <section className="bw-op-surface competition">
+      <h2>{row.title}</h2>
+      <Workspace row={row} host={host} />
+    </section>
+  );
+}
+export function Participation({ row, host }) {
+  const [open, setOpen] = useState(!host);
+  return (
+    <section className="bw-op-surface competition">
+      {host ? (
+        <button
+          type="button"
+          className="bw-op-secondary"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          Participant management
+        </button>
+      ) : (
+        <h2>Registration and submissions</h2>
+      )}
+      {open && <Workspace row={row} host={host} />}
+    </section>
+  );
+}
+function Workspace({ row, host }) {
+  const [data, set] = useState(),
+    [busy, lock] = useState(false),
+    [error, fail] = useState(""),
+    [status, say] = useState("");
+  const [filters, filter] = useState({ page: 1 }),
+    [team, name] = useState(""),
+    [description, describe] = useState("");
+  const [refresh, bump] = useState(0);
+  const c = row.details.competition;
+  useEffect(() => {
+    const ctrl = new AbortController();
+    api
+      .entries(row.id, host, filters, ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted) {
+          set(res);
+          fail("");
+        }
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) {
+          fail(e.message);
+          set(null);
+        }
+      });
+    return () => ctrl.abort();
+  }, [row.id, host, filters, refresh]);
+  function reload() {
+    set(undefined);
+    bump((v) => v + 1);
+  }
+  async function run(e, action, values = {}, file) {
+    if (busy) return false;
+    if (
+      !["CREATE", "DECLARE", "SAVE", "UPLOAD", "NOTE"].includes(action) &&
+      !window.confirm(
+        action.toLowerCase() + " · " + (e.team || row.title) + "?",
+      )
+    )
+      return false;
+    lock(true);
+    fail("");
+    say("");
+    try {
+      const cmd = {
+        expectedVersion: e.version || 0,
+        revision: data.revision,
+        id: e.id,
+        ...values,
+      };
+      if (file) await api.entryUpload(row.id, cmd, file);
+      else await api.changeEntry(row.id, host, { ...cmd, action });
+      const res = await api.entries(row.id, host, filters);
+      set(res);
+      say(action === "SAVE" ? "Draft saved." : "Changes saved.");
+      return true;
+    } catch (err) {
+      fail(
+        err.message +
+          " Check your entry before retrying. Reload discards unsaved edits.",
+      );
+      if ([401, 403, 404].includes(err.status)) set(null);
+      return false;
+    } finally {
+      lock(false);
+    }
+  }
+  const button = (title, onClick, off = false) => (
+    <button
+      type="button"
+      className="bw-op-secondary"
+      disabled={busy || off}
+      onClick={onClick}
+    >
+      {title}
+    </button>
+  );
+  const change = (next) => {
+    set(undefined);
+    filter(
+      Object.fromEntries(Object.entries(next).filter(([, v]) => v !== "")),
+    );
+  };
+  const start =
+    !host &&
+    !data?.locked &&
+    row.status === "PUBLISHED" &&
+    filters.page === 1 &&
+    !data?.items.some((e) => !e.invited && !terminal.includes(e.state));
+  return (
+    <>
+      {error && (
+        <p role="alert">
+          {error} {button("Reload entries", reload)}
+        </p>
+      )}
+      <p role="status">
+        {busy ? "Saving…" : data === undefined ? "Loading entries…" : status}
+      </p>
+      {data && (
+        <>
+          {data.revision !== row.version ? (
+            <p role="alert">Reload this page to review the latest terms.</p>
+          ) : (
+            <>
+              {host && (
+                <>
+                  <details>
+                    <summary>Registration report</summary>
+                    <dl>
+                      {Object.entries(data.totals).map(([k, v]) => (
+                        <div key={k}>
+                          <dt>{k}</dt>
+                          <dd>{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <AggregateExport
+                      filename="registrations.csv"
+                      disabled={busy}
+                      read={async (signal) =>
+                        (
+                          await api.entries(
+                            row.id,
+                            host,
+                            { start: filters.start, end: filters.end },
+                            signal,
+                          )
+                        ).totals
+                      }
+                    />
+                  </details>
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      change({
+                        page: 1,
+                        ...Object.fromEntries(
+                          new FormData(event.currentTarget),
+                        ),
+                      });
+                    }}
+                  >
+                    <p>
+                      Reports cover entries created during the selected UTC
+                      dates. Name and status filter the list only.
+                    </p>
+                    <label>
+                      Created from
+                      <input
+                        type="date"
+                        name="start"
+                        defaultValue={filters.start}
+                      />
+                    </label>
+                    <label>
+                      Through
+                      <input
+                        type="date"
+                        name="end"
+                        defaultValue={filters.end}
+                      />
+                    </label>
+                    <label>
+                      Team or username
+                      <input name="name" defaultValue={filters.name} />
+                    </label>
+                    <label>
+                      Registration status
+                      <select name="state" defaultValue={filters.state}>
+                        <option value="">All</option>
+                        {Object.entries(states).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button disabled={busy} className="bw-op-secondary">
+                      Filter registrations
+                    </button>
+                  </form>
+                </>
+              )}
+              {!data.items.length && <p>No matching entries.</p>}
+              {data.items.map((e) => (
+                <Entry
+                  key={e.id}
+                  {...{ e, row, run, host, busy, role: data.role }}
+                />
+              ))}
+              {start && (
+                <>
+                  <p>
+                    Drafts reserve one place. When full, your entry joins the
+                    waitlist.
+                  </p>
+                  {c.mode !== "Team" &&
+                    button("Register individually", () => run({}, "CREATE"))}
+                  {c.mode !== "Individual" && (
+                    <details>
+                      <summary>Start a team</summary>
+                      <label>
+                        Team name
+                        <input
+                          maxLength={90}
+                          value={team}
+                          onChange={(e) => name(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Team description
+                        <textarea
+                          value={description}
+                          onChange={(e) => describe(e.target.value)}
+                        />
+                      </label>
+                      {button(
+                        "Create team",
+                        () => run({}, "CREATE", { team, description }),
+                        !team.trim(),
+                      )}
+                    </details>
+                  )}
+                </>
+              )}
+              {!host && data.locked && (
+                <p>
+                  Registration closed. Existing entries can still submit during
+                  their round.
+                </p>
+              )}
+              {filters.page > 1 &&
+                button("Previous entries", () =>
+                  change({ ...filters, page: filters.page - 1 }),
+                )}
+              {data.more &&
+                button("More entries", () =>
+                  change({ ...filters, page: filters.page + 1 }),
+                )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function Entry({ row, e, run, host, busy, role }) {
+  const [username, name] = useState(""),
+    [message, say] = useState(""),
+    [consent, accept] = useState(false);
+  const self = e.members.find((m) => m.declaration);
+  const [declaration, declare] = useState({
+    statement: "",
+    contribution: "",
+    answers: {},
+    ...self?.declaration,
+  });
+  const draft = ["DRAFT", "RETURNED", "WAITLIST"].includes(e.state);
+  const active = !terminal.includes(e.state);
+  const writable = active && row.status === "PUBLISHED";
+  const leader = e.leader;
+  const act = (label, action, values = {}, off = false) => (
+    <button
+      type="button"
+      className="bw-op-secondary"
+      disabled={busy || off || !writable}
+      onClick={async () => {
+        if (await run(e, action, values)) accept(false);
+      }}
+    >
+      {label}
+    </button>
+  );
+  const upload = (purpose, file) => run(e, "UPLOAD", { purpose }, file);
+  const picker = (purpose, label) => (
+    <label>
+      {label}
+      <input
+        type="file"
+        disabled={busy}
+        accept={
+          purpose === "logo"
+            ? "image/png,image/jpeg,image/webp"
+            : "image/png,image/jpeg,image/webp,application/pdf"
+        }
+        onChange={(ev) => {
+          const file = ev.target.files[0];
+          if (file) upload(purpose, file);
+          ev.target.value = "";
+        }}
+      />
+    </label>
+  );
+  const confirm = (
+    <label>
+      <input
+        type="checkbox"
+        checked={consent}
+        onChange={(ev) => accept(ev.target.checked)}
+      />{" "}
+      I accept the current competition rules and declarations (version{" "}
+      {row.version}) and agree to share my responses with authorized reviewers.
+    </label>
+  );
+  const user = (
+    <label>
+      BrightWay username
+      <input value={username} onChange={(ev) => name(ev.target.value)} />
+    </label>
+  );
+  return (
+    <article>
+      <h3>
+        {e.team ||
+          e.members.find((m) => m.leader)?.username ||
+          "Individual entry"}
+      </h3>
+      <p>{e.description}</p>
+      <strong>{states[e.state]}</strong>
+      {e.message && <p>{e.message}</p>}
+      {e.members.map((m) => (
+        <div key={m.username}>
+          <p>
+            @{m.username} {m.leader ? "· Leader" : ""} ·{" "}
+            {m.state === "INVITED"
+              ? "Invited"
+              : m.consent === row.version
+                ? "Consent recorded"
+                : "Declaration pending"}
+          </p>
+          {leader &&
+            draft &&
+            !e.locked &&
+            !m.leader &&
+            (m.state === "INVITED" ? (
+              act("Cancel invitation", "CANCEL", { username: m.username })
+            ) : (
+              <>
+                {act("Transfer leadership", "TRANSFER", {
+                  username: m.username,
+                })}
+                {act("Remove member", "REMOVE", { username: m.username })}
+              </>
+            ))}
+          {host && m.declaration && (
+            <details>
+              <summary>Review declaration</summary>
+              <p>Self-declared · {m.declaration.statement}</p>
+              <p>{m.declaration.contribution}</p>
+              <ApplicationQuestions
+                questions={row.questions.filter(
+                  (q) => q.type !== "FILE_UPLOAD",
+                )}
+                answers={m.declaration.answers || {}}
+                readOnly
+              />
+            </details>
+          )}
+        </div>
+      ))}
+      {e.files?.map((f) => (
+        <p key={f.id}>
+          <a download href={api.entryFile(row.id, host, f.id)}>
+            Download{" "}
+            {row.questions.find((q) => q.id === f.purpose)?.label || f.purpose}{" "}
+            · {f.owner}
+          </a>{" "}
+          {!host &&
+            self?.username === f.owner &&
+            ((draft && f.purpose !== "project") ||
+              (!e.submitted && f.purpose === "project")) &&
+            act("Remove file", "DETACH", { purpose: f.purpose })}
+        </p>
+      ))}
+      {e.invited ? (
+        e.locked ? (
+          <p>Invitation expired.</p>
+        ) : (
+          <>
+            {confirm}
+            {act("Accept invitation", "ACCEPT", { consent }, !consent)}
+            {act("Decline invitation", "DECLINE")}
+          </>
+        )
+      ) : host ? (
+        <>
+          {writable && (
+            <>
+              <label>
+                Decision reason or private note
+                <textarea
+                  maxLength={500}
+                  value={message}
+                  onChange={(ev) => say(ev.target.value)}
+                />
+              </label>
+              {role !== "COORDINATOR" &&
+                act("Save private note", "NOTE", { message }, !message.trim())}
+              {["ADMIN", "MANAGER"].includes(role) && (
+                <>
+                  {e.state === "WAITLIST" &&
+                    act("Promote from waitlist", "PROMOTE")}
+                  {e.state === "PENDING" && (
+                    <>
+                      {user}
+                      {act(
+                        "Assign eligibility reviewer",
+                        "ASSIGN",
+                        { username },
+                        !username,
+                      )}
+                    </>
+                  )}
+                  {e.state === "APPROVED" &&
+                    act(
+                      "Disqualify",
+                      "DISQUALIFY",
+                      { message },
+                      !message.trim(),
+                    )}
+                </>
+              )}
+              {role !== "COORDINATOR" && e.state === "PENDING" && (
+                <>
+                  {act(
+                    "Request corrections",
+                    "RETURN",
+                    { message },
+                    !message.trim(),
+                  )}
+                  {act(
+                    "Approve registration",
+                    "APPROVE",
+                    { message },
+                    !message.trim(),
+                  )}
+                  {act(
+                    "Reject registration",
+                    "REJECT",
+                    { message },
+                    !message.trim(),
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </>
+      ) : (
+        writable && (
+          <>
+            {draft &&
+              !e.locked &&
+              e.team &&
+              (leader ? (
+                <>
+                  {user}
+                  {act("Invite member", "INVITE", { username }, !username)}
+                  {picker("logo", "Team logo")}
+                </>
+              ) : (
+                act("Leave team", "LEAVE")
+              ))}
+            {(draft || self?.consent !== row.version) && (
+              <details open={self?.consent !== row.version}>
+                <summary>My eligibility declaration</summary>
+                <label>
+                  How I meet the requirements (self-declared)
+                  <textarea
+                    value={declaration.statement}
+                    onChange={(ev) =>
+                      declare({ ...declaration, statement: ev.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  My contribution
+                  <textarea
+                    value={declaration.contribution}
+                    onChange={(ev) =>
+                      declare({ ...declaration, contribution: ev.target.value })
+                    }
+                  />
+                </label>
+                <ApplicationQuestions
+                  questions={row.questions}
+                  answers={declaration.answers}
+                  disabled={busy}
+                  onChange={(k, v) =>
+                    declare({
+                      ...declaration,
+                      answers: { ...declaration.answers, [k]: v },
+                    })
+                  }
+                  onFile={upload}
+                />
+                {draft &&
+                  picker(
+                    "evidence",
+                    "Private supporting evidence · PDF or image, 5 MiB maximum",
+                  )}
+                {confirm}
+                {draft &&
+                  act("Save registration draft", "DECLARE", {
+                    declaration,
+                    consent: false,
+                  })}
+                {act(
+                  "Confirm declaration",
+                  "DECLARE",
+                  { declaration, consent },
+                  !consent,
+                )}
+              </details>
+            )}
+            {draft && leader && e.state !== "WAITLIST" && (
+              <>
+                <p>
+                  {
+                    e.members.filter(
+                      (m) => m.state === "ACTIVE" && m.consent === row.version,
+                    ).length
+                  }{" "}
+                  of {e.members.filter((m) => m.state === "ACTIVE").length}{" "}
+                  declarations confirmed.{" "}
+                  {e.team &&
+                    "Minimum team size " +
+                      row.details.competition.minTeam +
+                      "."}
+                </p>
+                {act(
+                  "Submit registration",
+                  "REGISTER",
+                  { consent: true },
+                  e.members.some(
+                    (m) => m.state === "ACTIVE" && m.consent !== row.version,
+                  ) ||
+                    (e.team &&
+                      e.members.filter((m) => m.state === "ACTIVE").length <
+                        row.details.competition.minTeam),
+                )}
+              </>
+            )}
+            {e.state === "APPROVED" && (
+              <Project {...{ row, e, busy, run, picker, act }} />
+            )}
+            {leader && act("Withdraw registration", "WITHDRAW")}
+          </>
+        )
+      )}
+      {e.history?.length > 0 && (
+        <details>
+          <summary>Entry history</summary>
+          {e.history.map((h) => (
+            <div key={h.version}>
+              <p>
+                {h.action} · {new Date(h.createdAt).toLocaleString()} {h.note}
+              </p>
+              {h.project && (
+                <details>
+                  <summary>Submission version {h.version}</summary>
+                  <ChallengeApplicationPosts
+                    requirements={row.postRequirements}
+                    answers={h.project.posts}
+                    readOnly
+                  />
+                  {Object.entries(fields).map(([k, label]) => (
+                    <p key={k}>
+                      {label} · {h.project[k]}
+                    </p>
+                  ))}
+                </details>
+              )}
+            </div>
+          ))}
+        </details>
+      )}
+    </article>
+  );
+}
+function Project({ row, e, busy, run, picker, act }) {
+  const [project, set] = useState(() => ({
+    posts: e.project?.posts || {},
+    ...Object.fromEntries(
+      Object.keys(fields).map((k) => [k, e.project?.[k] || ""]),
+    ),
+  }));
+  const [dirty, mark] = useState(false),
+    [consent, agree] = useState(false);
+  const save = useRef(null);
+  const c = row.details.competition;
+  useEffect(() => {
+    if (!dirty || e.submitted) return;
+    const warn = (ev) => {
+      ev.preventDefault();
+      ev.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    const timeout = setTimeout(() => save.current?.(), 2000);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty, e.submitted, project]);
+  const store = async () => {
+    if (!busy && (await run(e, "SAVE", { project }))) mark(false);
+  };
+  useEffect(() => {
+    save.current = store;
+  });
+  return (
+    <fieldset disabled={busy}>
+      <legend>
+        {c.rounds?.[e.round - 1]?.name || "Project"} · round {e.round}
+      </legend>
+      <p>{c.rounds?.[e.round - 1]?.instructions}</p>
+      {e.submitted ? (
+        <>
+          <p>Project submitted</p>
+          {e.leader && (
+            <>
+              {c.revisions && act("Revise submission", "REVISE")}
+              {act("Withdraw submission", "RETRACT")}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {Object.entries(fields).map(([k, label]) => (
+            <label key={k}>
+              {label}
+              {[
+                "title",
+                "summary",
+                "description",
+                "ai",
+                "contributors",
+              ].includes(k)
+                ? " (required)"
+                : ""}
+              <textarea
+                maxLength={k === "title" ? 180 : 4000}
+                value={project[k]}
+                onChange={(ev) => {
+                  set({ ...project, [k]: ev.target.value });
+                  mark(true);
+                  agree(false);
+                }}
+              />
+            </label>
+          ))}
+          <ChallengeApplicationPosts
+            requirements={row.postRequirements}
+            answers={project.posts}
+            onChange={(id, value) => {
+              set({ ...project, posts: { ...project.posts, [id]: value } });
+              mark(true);
+              agree(false);
+            }}
+          />
+          {picker("project", "Project attachment · PDF or image")}
+          <button type="button" className="bw-op-secondary" onClick={store}>
+            Save project draft
+          </button>
+          {dirty && <p role="status">Unsaved changes</p>}
+          {e.leader && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(ev) => agree(ev.target.checked)}
+                />{" "}
+                I confirm originality, permission to use this material, the AI
+                disclosure and the current competition terms.
+              </label>
+              {act(
+                "Submit final project",
+                "SUBMIT",
+                { project, consent },
+                !consent,
+              )}
+            </>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+}

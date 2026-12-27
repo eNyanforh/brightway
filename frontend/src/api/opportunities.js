@@ -18,7 +18,13 @@ async function list(path, signal) {
   if (!Array.isArray(data?.items)) throw new ApiError("BrightWay could not load this list. Try again shortly.");
   return data;
 }
+const entries=(id,host)=>(host?org(host):"")+"/opportunities/"+encodeURIComponent(id)+"/entries";
 export const opportunitiesApi = {
+  entries:(id,host,filters,signal)=>request(entries(id,host)+query(filters),{signal}),
+  changeEntry:(id,host,body)=>request(entries(id,host),{method:"POST",body}),
+  myEntries:signal=>request("/challenge-entries",{signal}),
+  entryUpload:(id,params,file)=>request(entries(id)+"/files"+query(params),{method:"POST",file}),
+  entryFile:(id,host,file)=>base+entries(id,host)+"/files/"+encodeURIComponent(file),
   browse: (params, signal) => list("/opportunities" + query(params), signal),
   detail: (id, signal) => request("/opportunities/" + encodeURIComponent(id), { signal }),
   setSaved: (id, saved, signal) => request("/opportunities/" + encodeURIComponent(id) + "/save", { method: "PUT", body: { saved }, signal }),
