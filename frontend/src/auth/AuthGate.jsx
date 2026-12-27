@@ -35,7 +35,7 @@ export default function AuthGate({ guest = false }) {
   if (guest) {
     const requested = location.state?.from?.pathname;
 
-    const destination = authDestination(requested);
+    const destination = authDestination(requested, location.state?.from?.search);
 
     return status === "authenticated" ? (
       <Navigate to={destination} replace />

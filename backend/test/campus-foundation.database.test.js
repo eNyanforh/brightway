@@ -288,7 +288,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const school = await org(owner, "LR");
       const start = await campus.setup(owner.actor, school.id, { enabledEngines: ["HIGHER_EDUCATION", "TVET"], displayName: "College", expectedVersion: 0, contactEmail: null });
       await campus.activate(owner.actor, school.id, { expectedVersion: start.version });
-      const issue = (kind, body, actor = owner.actor) => campus.degreeChange(actor, school.id, kind, body);
+      const issue = async (kind, body, actor = owner.actor) => campus.degreeChange(actor, school.id, kind, body);
       const one = await account("degree1"), two = await account("degree2");
       const username = async a => (await db.account.findUniqueOrThrow({ where: { id: a.id } })).username;
       await issue("settings", { prefix: "BWU", includeYear: true, width: 6, maxCredits: 18, subtype: "UNIVERSITY", timezone: "Africa/Monrovia" });
@@ -308,7 +308,18 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.deepEqual(students.map(r => r.number).sort(), ["BWU-2030-000001","BWU-2030-000002"]);
       for (const row of students) await issue("status", { studentId: row.id, expected: "REGISTERED", status: "ACTIVE" });
       const studentId = students[0].id;
-      await issue("enroll", { studentId, offeringId });
+      await issue("request", { offeringId }, one.actor);
+      const queue = async () => (await campus.degreeDashboard(owner.actor, school.id)).requests;
+      const [{ requestId }] = await queue();
+      await assert.rejects(campus.degreeRoom(one.actor, school.id, offeringId));
+      await assert.rejects(issue("request", { offeringId }, one.actor), { status: 409 });
+      await assert.rejects(issue("retract", { requestId }, two.actor), { status: 409 });
+      await assert.rejects(issue("decide", { requestId, approve:true }, one.actor), { status: 403 });
+      await issue("retract", { requestId }, one.actor);
+      await issue("request", { offeringId }, one.actor);
+      await assert.rejects(issue("decide", { requestId, approve:true }), { status: 409 });
+      await issue("decide", { requestId:(await queue())[0].requestId, approve:true });
+      assert.equal((await queue()).length,0);
       await assert.rejects(issue("enroll", { studentId: students[1].id, offeringId }), { status: 409 });
       const room = actor => campus.degreeRoom(actor, school.id, offeringId);
       await assert.rejects(room(two.actor));
