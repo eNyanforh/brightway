@@ -103,3 +103,5 @@ Next decision: preserve SCHOOL/NGO/COMPANY organization categories and add an in
 Recovery run 52104048670 restored the archive, then failed a comparison of deparsed CHECK expressions (PostgreSQL rewrote parentheses and casts). Compare constraint identity, validation, relationships and non-CHECK definitions and rerun the PostgreSQL behavior suite on the restored copy. Do not claim recovery until that passes.
 
 #205 initial job 161110974751 passed 3 invitation UI tests and 14 browser checks, lint (7 warnings, 0 errors) and build. A separate paired run tests the frontend with the #204 backend and seeded session cookies.
+
+Job 161112619508 returned the same 465 changed lines on each side of the restore comparison, in different physical relation ID order. Compare by relation name instead. The combined job 161112081295 passed activation, invitation acceptance and denial of staff access on desktop and mobile with actual Express Campus routes and PostgreSQL. Session cookies were seeded and the unrelated application shell was stubbed. All #202 and #203 workflows passed. No main integration or deployment.

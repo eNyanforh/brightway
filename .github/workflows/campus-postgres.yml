@@ -71,7 +71,7 @@ jobs:
               SELECT count(*) FROM "TvetEnrolment";
               SELECT count(*) FROM "VirtualCampusAudit";
               SELECT count(*) FROM "JobAssignment";
-              SELECT conrelid::regclass,conname,contype,convalidated,condeferrable,condeferred,confrelid::regclass,CASE WHEN contype <> $$c$$ THEN pg_get_constraintdef(oid) END FROM pg_constraint WHERE connamespace = $$public$$::regnamespace ORDER BY 1,2;
+              SELECT conrelid::regclass::text,conname,contype,convalidated,condeferrable,condeferred,confrelid::regclass,CASE WHEN contype <> $$c$$ THEN pg_get_constraintdef(oid) END FROM pg_constraint WHERE connamespace = $$public$$::regnamespace ORDER BY 1,2;
             ' > "$db.txt"
           done
           grep -Fx 'CAMPUS_RESTORE_CHECK|LR|f' "$restored_db.txt"
