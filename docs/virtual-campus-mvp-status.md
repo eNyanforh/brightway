@@ -2,7 +2,28 @@
 
 Developer B · 2026-12-27 · target 2027-01-31 · release blocked
 
-## Phase 1 evidence and integration boundary
+## Current decision · 27 December 2026
+
+**Blocked for production.** The following snapshot supersedes earlier scope and test summaries retained below. Latest main checked at 89d6b58. Integrated review candidates include #212 unchanged. Use the sequence in [the architecture decision](campus-higher-education.md). No merge, production database operation or live activation took place.
+
+| Milestone | Classification | Evidence and boundary |
+|---|---|---|
+| #211 private resources and meetings at 5a74fce | Tested | [Database](https://github.com/eNyanforh/brightway/actions/runs/52142849761), [frontend](https://github.com/eNyanforh/brightway/actions/runs/52142849597), [combined](https://github.com/eNyanforh/brightway/actions/runs/52142849723). The synchronous rejection test was corrected. PostgreSQL ran 97 tests before and after restore. The browser transferred a normalized image with an in-memory object store. No live meeting provider was contacted. |
+| [#214](https://github.com/eNyanforh/brightway/pull/214) registration at d6a4433 | Tested | [Combined](https://github.com/eNyanforh/brightway/actions/runs/52142881828) learner request → no room access → registrar approval → classroom. [Frontend](https://github.com/eNyanforh/brightway/actions/runs/52142881722). |
+| [#215](https://github.com/eNyanforh/brightway/pull/215) attendance at debd3c1 | Verified for the limited journey | [Two browser runs and populated restore](https://github.com/eNyanforh/brightway/actions/runs/52143107524). Lecturer finalizes, student views attendance and completes lesson, checks classroom with axe, restores six tables and compares every row including audit records. |
+
+All three workflows passed on each of these heads. [Registration PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52142881684) exercised 96 migrations. [Attendance PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52143107430) exercised 97 migrations and replay. Backend tests passed 480 with 55 skipped. The separate PostgreSQL suite passed 97 with zero skips before restore and 97 with zero skips afterward. [Attendance frontend](https://github.com/eNyanforh/brightway/actions/runs/52143107471) passed 504 tests, build and 14 synthetic browser cases. Lint reported zero errors and seven hook warnings across Grade School, TVET and Posts.
+
+Browser testing used a seeded institution, synthetic accounts and cookies, a simulated account shell and actual Express, Prisma and PostgreSQL Campus requests. Staff setup and degree creation used a mix of service, HTTP and UI operations. Two observations from the student dashboard after navigation through seeing the announcement were 880 and 883 ms in the #215 workflow. They do not establish a latency target. Automated axe scope was the learner classroom only.
+
+### Remaining launch gates
+
+- Phase 2 under implementation. Complete profile configuration, admissions mapping, scoped department appointments, registrar delegation review, guardian safeguards, calendar exceptions, returning students, academic history and prerequisite rules. Restrict preview to verified eligible organizations.
+- Phase 3 under implementation. Complete content scheduling and editing, recorded media and document scanning, replies and moderation, reminders and notifications, recurring schedule exceptions, accessible pagination, bulk attendance and full dashboard metrics.
+- Phase 4 blocked by the acceptance gates above. Keep existing Grade School and TVET records intact. Degree assessment, grades and transcripts require separate verification.
+- Before release run a populated pre-upgrade migration, live private storage and object recovery checks, multi-institution and minor privacy review, manual accessibility and load testing, complete platform regression and explicit production approval. Coordinate #190 and #213 shared Prisma changes with Developer A.
+
+## Historical Phase 1 evidence and integration boundary
 
 Main 6bde6f6 (#200). Merged #179 removed mounts, staff permissions and navigation while retaining Prisma data. See docs/virtual-campus-retirement.md for historical decisions. AppRoutes redirects legacy links to Organization. The Campus service rechecks session, account, approved organization and enabled membership. Eligibility requires verified Liberia operation and product availability. Verify university categories before widening eligibility.
 
