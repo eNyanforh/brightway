@@ -1,4 +1,4 @@
-import { approvedReference } from "./degree-policy.js";
+import { validBands, approvedReference } from "./degree-policy.js";
 import { z } from "zod";
 
 const label = z.string().trim().min(1).max(150);
