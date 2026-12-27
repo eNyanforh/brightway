@@ -18,8 +18,8 @@ export function materials(run, storage) {
   async function authorize(ctx, offeringId, lessonId, write) {
     const { instructor } = await ctx.room(campusId(offeringId));
     if (write && !instructor) throw fail(403, "Only the assigned lecturer may change files.");
-    const visible = instructor ? {} : { published: true };
-    await ctx.get("lesson", campusId(lessonId), { ...visible, module: { offeringId, ...visible } });
+    if (instructor) await ctx.get("lesson", campusId(lessonId), {module:{offeringId}});
+    else await ctx.accessibleLesson(offeringId,campusId(lessonId));
     if (!storage) throw fail(503, "Private Campus storage is unavailable.");
   }
   async function find(ctx, route, write) {

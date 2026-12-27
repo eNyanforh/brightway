@@ -180,3 +180,7 @@ Under implementation. Migration 000800 introduces private one-level discussion r
 ### Course controls
 
 Under implementation after #218. Migration 000900 adds prior credit and course dependency records. Academic managers can publish draft courses, set prerequisite or corequisite rules before sections exist and record externally verified credit for another student. Requests, direct registration and approval revalidate eligibility. Prior credit is separate from grades. Automated recognition of completed internal courses depends on published results. Four local policy tests passed including cycle detection.
+
+### Module availability
+
+Under implementation after #219. Migration 001000 adds sequential, archived and releaseAt controls. Instructor forms use degree/editModule and degree/editLesson. Course content, completion and private material retrieval enforce module availability. Sequence edits require a free position. Earlier progress remains intact on edits. Rich text and complete version histories are outstanding.

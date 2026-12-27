@@ -61,3 +61,7 @@ Add a single level of replies using a composite reference to the same campus and
 ### Catalog dependencies and academic credit
 
 Use a tenant-scoped directed edge between two courses for each prerequisite or corequisite. Managers configure requirements before offerings exist. Reject cycles and self references. For a prerequisite require verified completion. For a corequisite allow prior completion or an active enrollment in the same term. Check on request, decision and direct placement and refuse withdrawal that would break an active dependency. Academic managers may record verified prior credit with an external record reference for another account. Capture credit value at award time and disclose only course, credit and date to the learner. This record is distinct from lesson progress and is not a grade. Keep existing enrollments unchanged. No automatic credit backfill.
+
+### Module release
+
+Extend DegreeModule with an optional UTC release instant, sequential switch and archive flag. Defaults preserve all existing behavior. A learner needs both publication and a released, unarchived parent module. In sequential modules expose only completed lessons and the first unfinished published lesson up to the first gap. Gate completion and file retrieval independently on the same rule. Archived modules retain history and can be restored by the assigned instructor. Edits preserve completion records.

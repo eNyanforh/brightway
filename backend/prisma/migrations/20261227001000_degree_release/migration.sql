@@ -1,0 +1,4 @@
+ALTER TABLE "DegreeModule"
+ ADD COLUMN "releaseAt" TIMESTAMP(3),
+ ADD COLUMN sequential BOOLEAN NOT NULL DEFAULT false,
+ ADD COLUMN archived BOOLEAN NOT NULL DEFAULT false;

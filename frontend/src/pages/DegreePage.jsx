@@ -194,15 +194,46 @@ function Threads({ data, busy, save }) {
   </>;
 }
 
+function ContentEdit({row, module=false, offeringId, busy, save}) {
+  const release = row.releaseAt && new Date(row.releaseAt);
+  const local = release ? new Date(release.getTime()-release.getTimezoneOffset()*60000).toISOString().slice(0,16) : "";
+  return <details><summary>Edit {module ? "module" : "lesson"}</summary>
+    <form onSubmit={e => {
+      e.preventDefault();
+      const values = Object.fromEntries(new FormData(e.currentTarget));
+      values.position = Number(values.position);
+      if (module) {
+        values.sequential = values.sequential === "on";
+        values.archived = values.archived === "on";
+        values.releaseAt = values.releaseAt ? new Date(values.releaseAt).toISOString() : null;
+      } else values.minutes = Number(values.minutes);
+      save(module ? "editModule" : "editLesson",{...values,id:row.id,offeringId});
+    }}>
+      <label>Title<input required name="title" defaultValue={row.title} maxLength={150}/></label>
+      <label>Sequence number<input type="number" name="position" required min={1} max={10000} defaultValue={row.position}/></label>
+      {module ? <>
+        <label>Release in device time zone (leave blank for immediate access)<input type="datetime-local" name="releaseAt" defaultValue={local}/></label>
+        <label><input type="checkbox" name="sequential" defaultChecked={row.sequential}/> Require lessons in order</label>
+        <label><input type="checkbox" name="archived" defaultChecked={row.archived}/> Archive and hide module</label>
+      </> : <>
+        <label>Lesson text<textarea required name="body" maxLength={8000} defaultValue={row.body}/></label>
+        <label>Minutes<input required type="number" name="minutes" min={1} max={10000} defaultValue={row.minutes}/></label>
+      </>}
+      <button disabled={busy}>Save changes</button>
+    </form>
+  </details>;
+}
+
 function Classroom({ data, save, busy }) {
   const { modules, instructor, offering, attendance } = data;
   const lessons = modules.flatMap(m => m.degreeLessonRows);
+  const total = modules.reduce((n,m) => n + m.total,0);
   const done = lessons.filter(l => l._count.degreeProgressRows > 0);
   const presence = attendance.filter(r => r.mark !== "EXCUSED");
   const toggle = (type, row) => <button disabled={busy} onClick={() => save("publish", { offeringId: offering.id, type, id: row.id, published: !row.published })}>{row.published ? "Unpublish" : "Publish"} {type}</button>;
   return <>
     <p>{offering.course.objectives}</p>
-    {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress aria-label="Lessons completed" value={done.length} max={lessons.length} /> {done.length} of {lessons.length} lessons
+    {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress aria-label="Lessons completed" value={done.length} max={total} /> {done.length} of {total} lessons
       {done.length < lessons.length && <p><a href={"#lesson-" + lessons.find(l => !l._count.degreeProgressRows).id}>Continue learning</a></p>}</section>}
     {instructor && <section><h2>Teaching tools</h2>{["module","lesson","announcement","attendance","meeting"].map(name =>
       <Editor key={name} {...{name,data,save,busy}} />)}</section>}
@@ -215,11 +246,14 @@ function Classroom({ data, save, busy }) {
       <button onClick={() => window.location.reload()}>Refresh sessions</button>
     </section>}
     <section><h2>Course content</h2>{!modules.length && <p>No modules available yet.</p>}
-      {modules.map(m => <article key={m.id}><h3>{m.title}</h3>{instructor && toggle("module",m)}
+      {modules.map(m => <article key={m.id}><h3>{m.title}</h3>{instructor && <>{toggle("module",m)}
+          <ContentEdit module row={m} offeringId={offering.id} {...{busy,save}}/>
+          {m.archived && <p>Archived</p>}{m.releaseAt && <p>Release · {new Date(m.releaseAt).toLocaleString()}</p>}</>}
+        {!instructor && m.total > m.degreeLessonRows.length && <p>Complete each lesson to unlock the next.</p>}
         {m.degreeLessonRows.map(l => <div key={l.id} id={"lesson-" + l.id}>
           <h4>{l.title} · {l.minutes} min</h4><p>{l.body}</p>
           {data.uploads && <LessonFiles instructor={instructor} lesson={l} offering={offering} />}
-          {instructor ? <>{toggle("lesson",l)} <span>{l._count.degreeProgressRows} completions</span></> :
+          {instructor ? <>{toggle("lesson",l)}<ContentEdit row={l} offeringId={offering.id} {...{busy,save}}/> <span>{l._count.degreeProgressRows} completions</span></> :
             l._count.degreeProgressRows ? <strong>Completed</strong> :
               <button disabled={busy} onClick={() => save("complete",{ offeringId: offering.id, lessonId:l.id })}>Mark complete</button>}
         </div>)}</article>)}
