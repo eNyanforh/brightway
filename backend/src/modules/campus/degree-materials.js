@@ -1,3 +1,4 @@
+import { checkedAttachment, mediaTypes, scanAttachment } from "./degree-media.js";
 import { randomUUID } from "node:crypto";
 import { createR2Storage } from "../photos/photo.storage.js";
 import { processEvidence, EVIDENCE_MAX_BYTES } from "../credentials/evidence.process.js";
@@ -8,7 +9,9 @@ export function privateMaterials(config = process.env) {
   const quota = Number(config.CAMPUS_QUOTA_BYTES || 104857600);
   if (!bucket || config.CAMPUS_PRIVATE_STORAGE !== "true" || !Number.isSafeInteger(quota) || quota < 1 ||
       Object.entries(config).some(([key, value]) => key !== "R2_CAMPUS_BUCKET" && /^R2_.*BUCKET$/.test(key) && value?.trim() === bucket)) return null;
-  return { ...createR2Storage({ config: { ...config, R2_BUCKET: bucket } }), quota };
+  const media = config.CAMPUS_PRIVATE_MEDIA === "true";
+  const scan = media || config.CAMPUS_SCAN_ATTACHMENTS === "true" ? scanAttachment : null;
+  return { media, scan, ...createR2Storage({ config: { ...config, R2_BUCKET: bucket } }), quota };
 }
 
 export function materials(run, storage) {
@@ -31,8 +34,8 @@ export function materials(run, storage) {
       const id = route.organizationId;
       const check = ctx => authorize(ctx, route.section, route.lesson, true);
       await run(actor, id, false, check);
-      if (!["application/pdf","image/png","image/jpeg","image/webp"].includes(type)) throw fail(415, "Use PDF, PNG, JPEG or WebP.");
-      const { bytes, contentType } = await processEvidence(buffer, type);
+      if (!["application/pdf","image/png","image/jpeg","image/webp",...mediaTypes].includes(type)) throw fail(415, "Use PDF, PNG, JPEG or WebP.");
+      const { bytes, contentType } = await checkedAttachment(buffer,type,storage,processEvidence);
       if (bytes.length > EVIDENCE_MAX_BYTES) throw fail(413, "File is too large.");
       const objectKey = "campus/" + id + "/" + randomUUID();
       await storage.put(objectKey, bytes, contentType);
@@ -53,6 +56,7 @@ export function materials(run, storage) {
     async readMaterial(actor, route) {
       const id = route.organizationId;
       const row = await run(actor, id, false, ctx => find(ctx, route, false));
+      if (mediaTypes.includes(row.contentType) && (!storage.media || !storage.scan)) throw fail(503,"Private media unavailable.");
       const bytes = await storage.get(row.objectKey, { maxBytes: row.size });
       if (bytes.length !== row.size) throw fail(503, "Incomplete resource.");
       await run(actor, id, false, async ctx => {

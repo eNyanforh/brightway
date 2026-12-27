@@ -256,3 +256,7 @@ POST degree/rollCall accepts one reviewed selection for every active enrollment 
 ### Delegated duties
 
 Under implementation. Migration 001500 adds membership-bound section duties and examination sittings. Primary administrator manages duty and revokeDuty. propose is restricted to assistant drafts. sitting and cancelSitting require examination authority for that offering and use configured exam windows. Assessment authoring and marks are separate.
+
+### Private media gate
+
+CAMPUS_SCAN_ATTACHMENTS enables local ClamAV checks for documents and images. CAMPUS_PRIVATE_MEDIA additionally requires scanning and FFmpeg normalization of short MP3 and MP4 uploads. Both remain off by default. Local FFmpeg normalization and ffprobe inspection succeeded for a one-second blue video and silent audio. Three simulated scanner policy tests passed. ClamAV binaries, signature updates, isolated deployment and private R2 verification remain blocked here. No public bucket or third-party upload fallback.

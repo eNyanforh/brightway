@@ -197,7 +197,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     const meetings = sessions.map(({ url, ...session }) => ({ ...session,
       ...(!session.cancelled && session.startsAt <= now() && session.endsAt > now() && { url }),
     }));
-    return { offering, instructor, modules, posts, reports, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, uploads: !!materialStorage };
+    return { offering, instructor, modules, posts, reports, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, media: !!(materialStorage?.media && materialStorage?.scan), uploads: !!materialStorage };
   }
 
   async function change(ctx, kind, data) {

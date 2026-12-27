@@ -130,7 +130,7 @@ function LessonReference({lesson,offering,instructor,busy,save}) {
   </>;
 }
 
-function LessonFiles({ lesson, instructor, offering }) {
+function LessonFiles({ lesson, instructor, offering, media }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const url = file => campusApi.material(offering.campusId, offering.id, lesson.id, file);
@@ -150,7 +150,7 @@ function LessonFiles({ lesson, instructor, offering }) {
       <a href={url(resource.id)}>Download {lesson.title} · {i+1} ({resource.contentType}, {Math.ceil(resource.size/1024)} KiB)</a>
       {instructor && <button disabled={busy} onClick={() => change(null,resource.id)}>Remove resource</button>}
     </div>)}
-    {instructor && <label>Add PDF or image (5 MiB maximum)<input disabled={busy} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => change(e.target.files[0])} /></label>}
+    {instructor && <label>Add PDF or image{media && ", MP4 or MP3"} (5 MiB maximum)<input disabled={busy} type="file" accept={"application/pdf,image/jpeg,image/png,image/webp"+(media?",video/mp4,audio/mpeg":"")} onChange={e => change(e.target.files[0])} /></label>}
     {error && <p role="alert">{error}</p>}
   </>;
 }
@@ -311,7 +311,7 @@ function Classroom({ data, save, busy }) {
         {m.degreeLessonRows.map(l => <div key={l.id} id={"lesson-" + l.id}>
           <h4>{l.title} · {l.minutes} min</h4><p>{l.body}</p>
           <LessonReference lesson={l} {...{offering,instructor,busy,save}}/>
-          {data.uploads && <LessonFiles instructor={instructor} lesson={l} offering={offering} />}
+          {data.uploads && <LessonFiles media={data.media} instructor={instructor} lesson={l} offering={offering} />}
           {instructor ? <>{toggle("lesson",l)}<ContentEdit row={l} offeringId={offering.id} {...{busy,save}}/> <span>{l._count.degreeProgressRows} completions</span></> :
             l._count.degreeProgressRows ? <strong>Completed</strong> :
               <button disabled={busy} onClick={() => save("complete",{ offeringId: offering.id, lessonId:l.id })}>Mark complete</button>}
