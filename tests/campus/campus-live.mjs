@@ -58,8 +58,11 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     const { id } = await org(owner, "LR");
     const app = express(), origin = "http://127.0.0.1:4187";
     const sessions = createSessionService({ prisma: db, now });
+    const objects = new Map();
+    const materialStorage = { quota: 5242880, put: async (key, bytes) => objects.set(key, bytes),
+      get: async key => objects.get(key), delete: async key => objects.delete(key) };
     app.use(express.json());
-    app.use("/api/v1", createCampusPreviewRoutes({ prisma: db, sessions, clientUrl: origin, nodeEnv: "test",
+    app.use("/api/v1", createCampusPreviewRoutes({ prisma: db, sessions, materialStorage, clientUrl: origin, nodeEnv: "test",
       config: { VIRTUAL_CAMPUS_PREVIEW_ENABLED: "true", VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS: id } }));
     app.use((e, req, res, next) => res.status(e.status || 500).json({ success: false, message: e.message }));
     server = app.listen(0, "127.0.0.1");
@@ -189,6 +192,12 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await expect(page.getByText("Teaching tools")).toBeVisible();
     const mod = await degree("module",{ offeringId:room.id, title:"Sequences", position:1, published:true });
     await degree("lesson",{ offeringId:room.id, moduleId:mod.id, title:"Lists", body:"A list stores a sequence.", position:1, minutes:15, published:true });
+    await page.reload();
+    const file = page.getByLabel(/Add PDF or image/);
+    await expect(file).toBeVisible();
+    await file.setInputFiles({name:"lesson.png", mimeType:"image/png", buffer:await page.screenshot()});
+    const download = page.getByRole("link", { name:/Download Lists/ });
+    await expect(download).toBeVisible();
     await degree("post",{ offeringId:room.id, kind:"ANNOUNCEMENT", body:"Welcome to the class" });
     await degree("attendance",{ offeringId:room.id, studentId:student.id, heldOn:iso(-1).slice(0,10), mark:"PRESENT" });
     await signIn(learner);
@@ -197,6 +206,9 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.getByText("Open classroom", {exact:true}).click();
     await expect(page.getByText("Welcome to the class")).toBeVisible();
     await expect(page.getByText("Teaching tools")).toHaveCount(0);
+    const [transfer] = await Promise.all([page.waitForEvent("download"), download.click()]);
+    expect(transfer.suggestedFilename()).toBe("lesson.webp");
+    expect(await transfer.failure()).toBeNull();
     await page.getByRole("button",{name:"Mark complete"}).click();
     await expect(page.getByText("Completed",{exact:true})).toBeVisible();
     await expect(page.getByText(/100% attended/)).toBeVisible();

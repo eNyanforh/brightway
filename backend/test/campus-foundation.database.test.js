@@ -327,8 +327,34 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(result.roster.length, 0);
       assert.equal(result.attendance.length, 1);
       assert.equal(result.modules[0].degreeLessonRows[0]._count.degreeProgressRows, 1);
+      const link = { offeringId, url: "https://meet.google.com/abc-defg-hij", startsAt: "2030-02-01T11:55:00Z", endsAt: "2030-02-01T12:40:00Z" };
+      await assert.rejects(issue("meeting", { ...link, url: "https://example.invalid" }), { status: 400 });
+      const meeting = await issue("meeting", link);
+      assert.equal((await room(one.actor)).meetings[0].url, link.url);
+      await issue("cancel", { offeringId, id: meeting.id });
+      assert.equal((await room(one.actor)).meetings[0].url, undefined);
+      const objects = new Map();
+      const storage = { quota: 1048576, put: async (key, bytes) => objects.set(key, bytes), get: async key => objects.get(key), delete: async key => objects.delete(key) };
+      const files = createCampusService({ prisma: db, now, materialStorage: storage });
+      const path = { organizationId: school.id, section: offeringId, lesson: lessonId };
+      const sharp = (await import("sharp")).default;
+      const bytes = await sharp({ create: { width:256, height:256, channels:3, background:"blue" } }).png().toBuffer();
+      await assert.rejects(files.uploadMaterial(one.actor, path, bytes, "image/png"), { status: 403 });
+      await assert.rejects(files.uploadMaterial(owner.actor, path, bytes, "application/pdf"), { status: 415 });
+      const resource = await files.uploadMaterial(owner.actor, path, bytes, "image/png");
+      path.resource = resource.id;
+      assert.equal((await files.readMaterial(one.actor, path)).type, "image/webp");
+      assert.equal(JSON.stringify(await room(one.actor)).includes("objectKey"), false);
+      await assert.rejects(files.readMaterial(two.actor, path));
+      await assert.rejects(files.readMaterial(one.actor, { ...path, organizationId: outside.id }));
+      await issue("publish", { offeringId, id: lessonId, type: "lesson", published: false });
+      await assert.rejects(files.readMaterial(one.actor, path));
+      await issue("publish", { offeringId, id: lessonId, type: "lesson", published: true });
       await issue("status", { studentId, expected: "ACTIVE", status: "SUSPENDED" });
       await assert.rejects(room(one.actor), { status: 403 });
+      await assert.rejects(files.readMaterial(one.actor, path), { status: 403 });
+      await files.removeMaterial(owner.actor, path);
+      assert.equal(objects.size, 0);
     });
     await t.test("fresh staff invitations cannot resurrect previous academic grants", async () => {
       const staff = createOrganizationStaffService({ prisma: db, now });
@@ -355,7 +381,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.organizationInvitation.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
-    for (const entity of ["Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+    for (const entity of ["Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }
     await clearCampusFoundation(db, organizations);

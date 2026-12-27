@@ -1,7 +1,7 @@
 name: Campus browser acceptance
 on:
   pull_request:
-    branches: [main, 'feature/campus-integrated', 'feature/campus-degree', 'feature/campus-teaching']
+    branches: [main, 'feature/campus-integrated', 'feature/campus-degree', 'feature/campus-teaching', 'feature/campus-degree-interface', 'feature/campus-materials']
     paths:
       - 'frontend/**/campus*'
       - 'frontend/**/Campus*'
@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run test --workspace frontend -- campus-student-invitations.test.jsx
+      - run: npm run test --workspace frontend
       - run: npm run lint --workspace frontend
       - run: npm run build
       - run: npx --no-install playwright install --with-deps chromium
