@@ -80,6 +80,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         const offering = await get("offering", offeringId, visible, offeringView);
         const instructor = teacher && offering.teacherId === accountId;
         const enrolled = me && await db.degreeEnrollment.findFirst({ where: { ...members, offeringId, studentId: me.id } });
+        if (instructor && await db.degreeEnrollment.findFirst({where:{...key,offeringId,status:"ACTIVE",student:{accountId}}}))
+          throw denied();
         if (!instructor && !enrolled) throw denied();
         return { offering, instructor, enrolled };
       }
@@ -255,6 +257,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         const pending = await db.degreeEnrollment.findFirst({ where: { ...key, status: "PENDING",
           requestId: data.requestId, ...(self && { studentId: me.id }) } });
         if (!pending) throw stale();
+        if (!self && (await get("student",pending.studentId)).accountId === accountId) throw denied();
         if (self || !data.approve) return patch("enrollment", pending.id, {
           status: self ? "CANCELLED" : "DECLINED", requestId: null });
         data = { offeringId: pending.offeringId, studentId: pending.studentId };
@@ -272,6 +275,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
           if (!admission) throw missing();
           uid = admission.applicantId;
         } else uid = await account(data.username);
+        if (uid === accountId) throw denied();
         let number = data.number;
         if (number && !manager) throw denied();
         if (!number) {
@@ -285,6 +289,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         return create("student", { admissionId:data.admissionId ?? null, curriculumId: curriculum.id, accountId: uid, number, status: "REGISTERED" });
       }
       const student = await get("student", data.studentId);
+      if (!self && student.accountId === accountId) throw denied();
       if (kind === "status") {
         if (student.status !== data.expected || !canTransition(student.status, data.status)) throw stale();
         return patch("student", student.id, { status: data.status });
@@ -303,6 +308,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         if (previous?.status !== "ACTIVE") throw stale();
         return patch("enrollment", previous.id, { status: "WITHDRAWN" });
       }
+      if (offering.teacherId === student.accountId || await db.degreeDuty.findFirst({where:{
+        ...key,offeringId:offering.id,revoked:false,membership:{accountId:student.accountId,enabled:true}}})) throw denied();
       if (student.status !== "ACTIVE" || !await db.degreeRegistration.findFirst({where:{...key,studentId:student.id,
         termId:offering.termId,curriculumId:offering.course.curriculumId}})) throw fail(409,"Register this student for the correct term and curriculum first.");
       if (previous?.status === "ACTIVE") {

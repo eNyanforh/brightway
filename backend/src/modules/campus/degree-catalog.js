@@ -26,6 +26,8 @@ export async function reschedule(ctx,input,active,instant) {
   const lecturer = await db.account.findFirst({where:{username,status:"ACTIVE",emailVerifiedAt:{not:null}},select:{id:true}});
   if (!lecturer || !(await rights(lecturer.id)).includes("organization.campus.teach"))
     throw fail(409,"Select an authorized lecturer.");
+  if (await db.degreeEnrollment.findFirst({where:{...key,offeringId,status:{in:["PENDING","ACTIVE"]},student:{accountId:lecturer.id}}}))
+    throw fail(409,"Choose a lecturer who is not registered in this section.");
   if (lecturer.id!==section.teacherId && await db.degreeMeeting.findFirst({where:{...key,offeringId,cancelled:false,endsAt:{gt:instant}}}))
     throw fail(409,"Cancel future meetings before assigning a different lecturer.");
   const roster = await db.degreeEnrollment.findMany({where:{...key,offeringId,status:"ACTIVE"},select:{studentId:true}});
