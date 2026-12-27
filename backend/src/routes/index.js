@@ -1,3 +1,6 @@
+import { campusPreviewIds } from "../modules/campus/availability-preview.js";
+import { createCampusRoutes } from "../modules/campus/campus.routes.js";
+import { createCampusService } from "../modules/campus/campus.service.js";
 import { createMessagingService } from "../modules/messaging/messaging.service.js";
 import { createMessagingRoutes } from "../modules/messaging/messaging.routes.js";
 import { createMessageStorage } from "../modules/messaging/messaging.storage.js";
@@ -81,6 +84,17 @@ const verification = createSignupEmailService({ prisma });
 router.use("/auth", createSignupEmailRoutes({ verification, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
 const mfa = createMfaService({ prisma });
 const sessions = createSessionService({ prisma, mfa });
+
+const previewIds = campusPreviewIds(process.env.NODE_ENV, process.env);
+if (previewIds.size) {
+  const campusRouter = createCampusRoutes({
+    campus: createCampusService({ prisma }), sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV,
+  });
+  router.get("/organization-workspace/:organizationId/campus", (req, res, next) => {
+    if (!previewIds.has(req.params.organizationId)) return next("route");
+    return campusRouter(req, res, next);
+  });
+}
 router.use(createOpportunityRoutes({ opportunities: createOpportunityService({
   prisma, storage: createApplicationStorage(), imageStorage: createPostMediaStorage(),
 }), sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
