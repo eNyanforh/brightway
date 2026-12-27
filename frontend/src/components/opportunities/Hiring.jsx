@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import AggregateExport from "./AggregateExport";
+import { useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { terms, actions } from "../../../../shared/hiring.mjs";
 import { jobLabels } from "../../../../shared/job-pipeline.mjs";
@@ -311,10 +312,7 @@ function Editor({ action, row, submit, templates, defaultCriteria, cancel, busy 
     </form>
   );
 }
-function Summary({ data }) {
-  const csv = Object.entries(data)
-    .map(([k, v]) => JSON.stringify(k) + "," + v)
-    .join("\r\n");
+function Summary({ data, read, disabled }) {
   return (
     <details>
       <summary>Recruitment report · filtered applicants</summary>
@@ -330,18 +328,16 @@ function Summary({ data }) {
           </div>
         ))}
       </dl>
-      <a download="recruitment.csv" href={"data:text/csv;charset=utf-8," + encodeURIComponent(csv)}>
-        Export aggregate CSV
-      </a>
+      <AggregateExport filename="recruitment.csv" read={read} disabled={disabled} />
     </details>
   );
 }
-export default function Hiring({ org, id, onChange }) {
+export default function Hiring({ org, id, onChange, target, vacancy }) {
   const [rows, setRows] = useState(null),
     [busy, pending] = useState(false),
     [error, fail] = useState(""),
     [notice, say] = useState("");
-  const [job, filter] = useState(""),
+  const [job, filter] = useState(vacancy || ""),
     [start, from] = useState(""),
     [end, to] = useState(""),
     [chosen, pick] = useState(""),
@@ -350,6 +346,31 @@ export default function Hiring({ org, id, onChange }) {
   // Keep the same command identity if a committed response is lost.
   const retry = useRef(null);
   const [result, setResult] = useState({});
+  const [applied, setApplied] = useState({});
+  useEffect(() => {
+    if (!target && !vacancy) return;
+    const controller = new AbortController();
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      pending(true);
+      try {
+        const response = await api.hiringList(org, null, { application: target, job: vacancy }, controller.signal);
+        if (controller.signal.aborted) return;
+        if (target && !response.items.some(item => item.id === target) ||
+            vacancy && !response.jobs.some(item => item.id === vacancy))
+          throw Error("This assignment is no longer available.");
+        setRows(response.items);
+        setResult(response);
+        pick(target || "");
+        setApplied({ job: vacancy });
+      } catch (e) {
+        if (!controller.signal.aborted) fail(e.message);
+      } finally {
+        if (!controller.signal.aborted) pending(false);
+      }
+    });
+    return () => controller.abort();
+  }, [org, target, vacancy]);
   const list = rows || [];
   const row = org ? list.find((r) => r.id === chosen) : rows?.[0];
   const select = (value) => {
@@ -375,6 +396,7 @@ export default function Hiring({ org, id, onChange }) {
         onChange?.();
       }
       const response = await api.hiringList(org, id, {
+        application: target,
         job,
         start,
         end,
@@ -387,7 +409,9 @@ export default function Hiring({ org, id, onChange }) {
         setRows(response.items);
         show(next.tab ?? tab);
         filter(next.job ?? job);
-        if (!params) select("");
+        setApplied({ job: next.job ?? job, start, end });
+        if (!params) select(target || "");
+        if (target && !response.items.length) fail("This assignment is no longer available.");
       } else setRows(response);
     } catch (e) {
       fail(e.message);
@@ -404,7 +428,7 @@ export default function Hiring({ org, id, onChange }) {
       {busy && <p role="status">Updating…</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {rows && org && (
+      {rows && org && !target && (
         <>
           <div className="bw-hiring-line">
             <label>
@@ -437,7 +461,9 @@ export default function Hiring({ org, id, onChange }) {
           </button>
           {result.summary && (
             <>
-              <Summary data={result.summary} />
+              <Summary key={JSON.stringify(applied)} data={result.summary} disabled={busy || Boolean(error) ||
+                start !== (applied.start || "") || end !== (applied.end || "")}
+                read={async signal => (await api.hiringList(org, null, applied, signal)).summary} />
               <button
                 className={button}
                 disabled={busy}

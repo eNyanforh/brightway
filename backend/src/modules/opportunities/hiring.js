@@ -165,7 +165,7 @@ async function alert(db, app, ids, title, key) {
       href:
         recipientId === app.applicantId
           ? "/applications/" + app.id
-          : "/organization-workspace/" + app.opportunity.organizationId + "/applications",
+          : "/organization-workspace/" + app.opportunity.organizationId + "/applications?hiring=" + app.id,
     });
 }
 async function admins(db, app) {

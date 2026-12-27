@@ -231,7 +231,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     await notifications.dismiss(applicant.actor, notice.id);
     await notifications.dismiss(applicant.actor, receipt.id);
     assert.equal((await notifications.list(applicant.actor)).items.length, 0);
-    if (liveJobs) await visitJob({ db, now, service, org, user: reviewer, role: "STAFF", application: app }, async page => {
+    if (liveJobs) await visitJob({ db, now, service, org, user: reviewer, role: "STAFF", signIn: true, application: app }, async page => {
       await page.getByText(/Private recruitment notes/).click();
       await page.getByLabel("Private note").fill("Confidential job note");
       await page.getByText("Add private note").click();
@@ -432,7 +432,11 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal((await service.readFile(reviewer.actor, sa.id, sa.files[0].id, org.id)).bytes.toString(), "synthetic evidence");
     await assert.rejects(service.assignScholarshipReviewers(reviewer.actor, org.id, sa.id, { expectedVersion: sa.version, membershipIds: members }), { status: 403 });
     const assessment = (version, score) => ({ expectedVersion: version, checks: Object.fromEntries(criteria.map(c => [c.id, c.priority === "PREFERRED" ? "NOT_MET" : "CONFIRMED"])), scores: {}, overallScore: score, recommendation: "RECOMMEND", notes: "Internal review evidence" });
-    if (live) await visit({ db, now, service, org, user: reviewer, role: "STAFF", application: sa }, async page => {
+    const reviewNotice = await db.platformNotification.findFirstOrThrow({
+      where: { recipientId: reviewer.id, kind: "SCHOLARSHIP_REVIEW_ASSIGNED" },
+    });
+    assert.equal(reviewNotice.href, "/organization-workspace/" + org.id + "/applications?review=" + sa.id);
+    if (live) await visit({ db, now, service, org, user: reviewer, role: "STAFF", application: sa, destination: reviewNotice.href }, async page => {
       const href = await page.getByText(/Download attachment/).first().getAttribute("href");
       const file = await page.request.get(new URL(href, page.url()).href);
       assert.equal(await file.text(), "synthetic evidence");
@@ -484,6 +488,15 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     sa = await manage(sa, "INVITE", invitation);
     const invitations = (await notifications.list(applicant.actor)).items.filter(n => n.href === "/applications/" + sa.id);
     assert.equal(invitations.length, 4);
+    if (live && process.env.COMPETITION_SHELL === "1")
+      await visit({ db, now, service, org, user: applicant, role: "SHELL", application: sa,
+        destination: "/notifications" }, async page => {
+        const link = page.locator('.bw-notifications a[href="/applications/' + sa.id + '"]').first();
+        await link.click();
+        await page.waitForURL("**/applications/" + sa.id);
+        await page.getByText("Room 204", { exact: false }).first().waitFor();
+        assert.equal(await page.getByText(/Confidential interview evidence/).count(), 0);
+      });
     assert(!JSON.stringify(await service.reviewDetail(reviewer.actor, org.id, sa.id)).includes("Room 204"));
     const interview = { score: 87, notes: "Confidential interview evidence" };
     await assert.rejects(manage(sa, "SCORE", interview), { status: 409 });
@@ -539,6 +552,15 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       await page.getByRole("combobox", { name: "Scholarship", exact: true }).selectOption(scholarship.id);
       await page.getByLabel("Filter by award stage").selectOption("WAITLISTED");
       await page.getByText("Application ranking within this stage").waitFor();
+      await (await import("../test-support/award-report-access.js")).checkReport(page,
+        page.locator(".bw-op-surface").filter({ hasText: "Application ranking within this stage" }).last());
+      const downloaded = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Export aggregate CSV" }).click();
+      const csv = await (await import("node:fs/promises")).readFile(await (await downloaded).path(), "utf8");
+      assert.ok(csv.includes('"Waitlisted",1'));
+      assert.ok(csv.includes('"Remaining awards",1'));
+      assert.ok(csv.includes('"Mean interview score",87'));
+      assert.doesNotMatch(csv, /Synthetic|Internal review|Room 204|@example/);
       await page.getByText("Open application").click();
       await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("SELECTED");
       await page.getByLabel("Message to applicant").fill("A place opened up.");
@@ -575,6 +597,8 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal(metrics.confirmed, 1);
     assert.equal(metrics.declined, 1);
     assert.equal(metrics.average, 87);
+    await service.setStatus(owner.actor, org.id, scholarship.id, { expectedVersion: scholarship.version, status: "CLOSED" });
+    assert.equal((await service.application(alternateActor, promoted.id)).awardStage, "CONFIRMED");
 
     const paused = await service.setStatus(owner.actor, org.id, opp.id, { expectedVersion: opp.version, status: "PAUSED" });
     const { requestKey: ignored, ...editableBody } = body; void ignored;

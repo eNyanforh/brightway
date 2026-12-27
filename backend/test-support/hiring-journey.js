@@ -53,8 +53,15 @@ export async function journey({
     assignments: staff.map((s) => s.assignment),
   });
   const apps = [];
+  const signedIn = new Set();
+  function firstStaffLogin(user) {
+    if (!user.assignment || signedIn.has(user.id)) return false;
+    signedIn.add(user.id);
+    console.log("Testing password and MFA", user.assignment.role);
+    return true;
+  }
   async function workspace(user, app, work) {
-    await visit({ db, now, service, org, user, application: app, role: "HIRING" }, async (page) => {
+    await visit({ db, now, service, org, user, application: app, role: "HIRING", signIn: firstStaffLogin(user) }, async (page) => {
       await page.setViewportSize({ width: Number(process.env.HIRING_WIDTH || 1280), height: 900 });
       await page.getByRole("button", { name: "Interviews and employment offers" }).click();
       const view = page.locator(".bw-hiring").filter({ hasText: "Refresh hiring workspace" }).first();
@@ -131,7 +138,7 @@ export async function journey({
   async function interact(item, action, params = {}, user = owner) {
     const candidate = user === item.user;
     await visit(
-      { db, now, service, org, user, application: item, role: candidate ? undefined : "HIRING" },
+      { db, now, service, org, user, application: item, signIn: firstStaffLogin(user), role: candidate ? undefined : "HIRING" },
       async (page) => {
         await page.setViewportSize({
           width: Number(process.env.HIRING_WIDTH || (candidate ? 390 : 1280)),
@@ -248,14 +255,28 @@ export async function journey({
   };
   const initial = { ...round, panel: [outgoing.id] };
   await race(a, "SCHEDULE", initial);
+  const assignment = await db.platformNotification.findFirstOrThrow({
+    where: { recipientId: outgoing.id, kind: "JOB_HIRING", href: { endsWith: "?hiring=" + a.id } },
+  });
+  const targeted = () => service.hiringList(outgoing.actor, org.id, null, { application: a.id });
+  assert.deepEqual((await targeted()).items.map(item => item.id), [a.id]);
+  if (browser) await visit({ db, now, service, org, user: outgoing, application: a,
+    role: "HIRING", destination: assignment.href }, async page => {
+    await page.getByText("Bring CV", { exact: true }).waitFor();
+  });
   if (visit) {
-    await visit({ db, now, service, org, user: a.user, application: a, role: "INBOX" }, async page => {
+    await visit({ db, now, service, org, user: a.user, application: a, role: process.env.COMPETITION_SHELL === "1" ? "SHELL" : "INBOX",
+      destination: process.env.COMPETITION_SHELL === "1" ? "/notifications" : undefined }, async page => {
       const link = page.getByRole("link", {name: /Interview invitation/});
       assert.equal(await link.getAttribute("href"), "/applications/" + a.id);
       const unread = page.locator("li").filter({has:link}).getByText("Mark read");
       await unread.click();
       await unread.waitFor({state:"detached"});
       await link.click();
+      if (process.env.COMPETITION_SHELL === "1") {
+        await page.waitForURL("**/applications/" + a.id);
+        await page.reload();
+      }
       await page.getByText("Interviews and employment offers", {exact:true}).click();
       await page.getByText("Bring CV", {exact:true}).waitFor();
     });
@@ -269,6 +290,12 @@ export async function journey({
   await service.saveJobTeam(owner.actor, org.id, job.id, {
     expectedVersion: 1,
     assignments: staff.filter(user => user !== outgoing).map(user => user.assignment),
+  });
+  assert.deepEqual((await targeted()).items, []);
+  if (browser) await visit({ db, now, service, org, user: outgoing, application: a,
+    role: "HIRING", destination: assignment.href }, async page => {
+    await page.getByText("This assignment is no longer available.").waitFor();
+    assert.equal(await page.getByText("Bring CV", { exact: true }).count(), 0);
   });
   assert.equal((await service.hiringList(outgoing.actor, org.id)).length, 0);
   await assert.rejects(service.hiringCalendar(outgoing.actor, org.id, a.id, invitation.id), { status: 403 });
@@ -421,6 +448,8 @@ export async function journey({
         .getByText(String(apps.length), { exact: true }).waitFor();
       assert.equal(await vacancy.inputValue(), job.id);
       await view.getByText("Confirmed hires").waitFor();
+      await (await import("./award-report-access.js")).checkReport(page,
+        view.locator("details").filter({ hasText: "Recruitment report" }));
       const download = page.waitForEvent("download");
       await view.getByText("Export aggregate CSV").click();
       const file = await download;
@@ -500,7 +529,7 @@ export async function journey({
   try {
     const { verifyHiringReport } = await import("./hiring-report.js");
     await verifyHiringReport({ service, owner, org, manager, panel, listing, person,
-      payload, move, advance, round, invoke });
+      payload, move, advance, round, invoke, workspace: browser ? workspace : null, application: a });
   } finally {
     advance(checkpoint);
   }

@@ -888,7 +888,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         const admin = await db.organizationMembership.findFirst({ where: { organizationId: orgId, enabled: true, role: "PRIMARY_ADMIN" } });
         if (admin) await notify(db, { recipientId: admin.accountId, eventKey: "award:" + app.id + ":" + app.version,
           kind: "SCHOLARSHIP_RESPONSE", title: "Scholarship offer " + response.toLowerCase() + " for " + app.opportunity.title.slice(0, 150),
-          href: "/organization-workspace/" + orgId + "/applications", actorAccountId: actor.accountId });
+          href: "/organization-workspace/" + orgId + "/applications?review=" + app.id, actorAccountId: actor.accountId });
         await audit(db, actor, orgId, "SCHOLARSHIP_" + response, app.id);
         return ownedApplication(db, actor, app.id);
       });
@@ -971,7 +971,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           if (assigned.accountId !== actor.accountId) await notify(db, { recipientId: assigned.accountId,
             eventKey: `scholarship-review:${app.id}:${app.version + 1}`, kind: "SCHOLARSHIP_REVIEW_ASSIGNED",
             title: "A scholarship application has been assigned to you for review.",
-            href: `/organization-workspace/${orgId}/applications`, actorAccountId: actor.accountId });
+            href: `/organization-workspace/${orgId}/applications?review=${app.id}`, actorAccountId: actor.accountId });
         }
         await audit(db, actor, orgId, "SCHOLARSHIP_REVIEWERS_ASSIGNED", app.id, { membershipIds: data.membershipIds, removed: removed.map(r => r.membershipId) });
         return reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, app.id));

@@ -25,7 +25,7 @@ const cacheDir = mkdtempSync(fileURLToPath(new URL("../../node_modules/.vite-jou
 process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
 // Reuse the integration suite's isolated identities and document store. No intercepted HTTP responses.
-export async function visit({ db, now, service, user, org, role, application, width, signIn = false }, work) {
+export async function visit({ db, now, service, user, org, role, application, destination, width, signIn = false }, work) {
   if (role === "SHELL") {
     assert.equal(process.env.NODE_ENV, "test");
     assert.ok(process.env.TEST_DATABASE_URL);
@@ -76,11 +76,11 @@ export async function visit({ db, now, service, user, org, role, application, wi
     });
     vite = await createServer({ cacheDir, root: fileURLToPath(new URL("../../frontend", import.meta.url)),
       appType: "custom", server: { middlewareMode: true, hmr: false, ws: { server } } });
-    const fixture = { signIn, account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
+    const fixture = { destination, signIn, account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>
       <meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div>
       <script>window.fixture=${JSON.stringify(fixture)}</script><script type="module" src="/test-support/scholarship-live.jsx"></script>`)));
-    if(role==="SHELL") app.get("/explore", async (req,res)=>res.send(await vite.transformIndexHtml("/explore", '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/main.jsx"></script>')));
+    if(role==="SHELL") app.get(["/explore", "/notifications", "/applications/:id", "/organization-workspace/:id/applications"], async (req,res)=>res.send(await vite.transformIndexHtml("/explore", '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/main.jsx"></script>')));
     app.use(vite.middlewares);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
     const context = await browser.newContext({ viewport: { width: width ?? (role === "PRIMARY_ADMIN" ? 1280 : 390), height: 850 } });
@@ -91,7 +91,7 @@ export async function visit({ db, now, service, user, org, role, application, wi
     if (!signIn) await page.context().addCookies([{ url: clientUrl, name: "brightway_session", value: token, httpOnly: true }]);
     page.on("response", res => { if (res.status() >= 400 && !(signIn && res.status() === 401 && res.url() === clientUrl + "/api/v1/auth/me")) errors.push([res.status(), res.url()]); });
     await page.clock.setFixedTime(now());
-    await page.goto(role==="SHELL"?clientUrl+"/explore":clientUrl);
+    await page.goto(role==="SHELL"?clientUrl+(destination || "/explore"):clientUrl);
     try {
       if (signIn) {
         await page.locator("#login-identifier").fill(user.email);
@@ -103,7 +103,8 @@ export async function visit({ db, now, service, user, org, role, application, wi
         assert.ok(!pending.some(c => c.name === "brightway_session"));
         await page.locator("#login-mfa-code").fill(totp(secret, Math.floor(+now() / 30000)));
         await page.getByRole("button", { name: "Verify and log in" }).click();
-        if (role) await page.locator(role==="PUBLISH"?".bw-op-managed-card":".bw-op-application-row").first().waitFor();
+        if (role === "HIRING") await page.locator(".bw-hiring").first().waitFor();
+        else if (role) await page.locator(role==="PUBLISH"?".bw-op-managed-card":".bw-op-application-row").first().waitFor();
         else await page.getByText("Job eligibility").waitFor();
         const cookies = await page.context().cookies();
         assert.ok(!cookies.some(c => c.name === "brightway_mfa"));
@@ -114,7 +115,7 @@ export async function visit({ db, now, service, user, org, role, application, wi
         assert.ok(session.mfaVerifiedAt);
         console.log("Verified sign-in with MFA", role || "applicant");
       }
-      if (role && !["SHELL","COMPACT","PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
+      if (!destination && role && !["SHELL","COMPACT","PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();
       await work(page);
       assert.deepEqual(errors, []);
