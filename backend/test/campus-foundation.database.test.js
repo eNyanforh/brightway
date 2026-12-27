@@ -368,6 +368,11 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal((await room(one.actor)).modules[0].degreeLessonRows.length, 0);
       await assert.rejects(issue("complete", { offeringId, lessonId }, one.actor));
       await issue("publish", { offeringId, id: lessonId, type: "lesson", published: true });
+      const ref = {offeringId,id:lessonId,resourceTitle:"Reading",resourceUrl:"https://openstax.org/details/books/calculus-volume-1"};
+      await assert.rejects(issue("reference",ref,one.actor),{status:403});
+      await assert.rejects(issue("reference",{...ref,resourceUrl:"https://example.invalid"}),{status:400});
+      await issue("reference",ref);
+      assert.equal((await room(one.actor)).modules[0].degreeLessonRows[0].resourceUrl,ref.resourceUrl);
       const release = { offeringId, id:moduleId, title:"Unit", position:1, sequential:true, archived:false, releaseAt:null };
       await assert.rejects(issue("editModule",release,one.actor),{status:403});
       await issue("editModule",release);

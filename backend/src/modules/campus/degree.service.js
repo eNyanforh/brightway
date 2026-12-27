@@ -278,7 +278,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       return previous ? patch("enrollment", previous.id, state) : create("enrollment", { ...data, ...state });
     }
 
-    if (["meeting","cancel","editModule","editLesson","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","attendance","correct","finalize","complete"].includes(kind)) {
+    if (["meeting","cancel","reference","editModule","editLesson","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","attendance","correct","finalize","complete"].includes(kind)) {
       const { offeringId, ...values } = data;
       const { instructor, enrolled, offering } = await room(offeringId);
       if (kind === "post" && (instructor || data.kind === "DISCUSSION")) {
@@ -314,7 +314,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         await get("meeting", data.id, { offeringId, cancelled: false });
         return db.degreeMeeting.update({ where: { id: data.id, ...key, offeringId }, data: { cancelled: true } });
       }
-      if (kind === "editModule" || kind === "editLesson") {
+      if (kind === "editModule" || kind === "editLesson" || kind === "reference") {
         const { id, ...changes } = values;
         const module = kind === "editModule";
         const type = module ? "module" : "lesson";

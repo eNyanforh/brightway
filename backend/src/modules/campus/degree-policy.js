@@ -31,3 +31,15 @@ export function createsCycle(edges, courseId, requiredId) {
   }
   return false;
 }
+
+// Restrict external references to provider-specific content paths. No embeds,
+// tracking arguments, fragments, credentials, custom ports or redirect paths.
+export function approvedReference(value) {
+  if (typeof value !== "string" || value.length > 500 || /\s/.test(value)) return false;
+  return [
+    /^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/,
+    /^https:\/\/vimeo\.com\/[1-9][0-9]{4,11}$/,
+    /^https:\/\/openstax\.org\/details\/books\/[a-z0-9-]+$/,
+    /^https:\/\/www\.khanacademy\.org\/(?:math|science|computing|humanities)(?:\/[a-zA-Z0-9_-]+)+$/,
+  ].some(pattern => pattern.test(value));
+}

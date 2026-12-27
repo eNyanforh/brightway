@@ -102,6 +102,26 @@ function Editor({ name, data, save, busy }) {
     <button disabled={busy}>{title}</button>
   </form></details>;
 }
+function LessonReference({lesson,offering,instructor,busy,save}) {
+  const update = fields => save("reference",{id:lesson.id,offeringId:offering.id,...fields});
+  return <>
+    {lesson.resourceUrl && <p><a target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" href={lesson.resourceUrl}>
+      {lesson.resourceTitle} · {new URL(lesson.resourceUrl).hostname} (opens in new tab)</a></p>}
+    {instructor && <details><summary>External reading or video</summary>
+      <p>Only share approved public educational content. Do not share confidential files or student recordings.</p>
+      <p>Use a YouTube watch link, Vimeo video, OpenStax book or Khan Academy course page without tracking parameters.</p>
+      <form onSubmit={e => {e.preventDefault();update(Object.fromEntries(new FormData(e.currentTarget)));}}>
+        <label>Resource name<input required name="resourceTitle" maxLength={150} defaultValue={lesson.resourceTitle ?? ""}/></label>
+        <label>HTTPS link<input type="url" required name="resourceUrl" maxLength={500} defaultValue={lesson.resourceUrl ?? ""}/></label>
+        <button disabled={busy}>Save reference</button>
+      </form>
+      {lesson.resourceUrl && <button disabled={busy} onClick={()=>{
+        if(window.confirm("Remove the external reference?")) update({resourceTitle:null,resourceUrl:null});
+      }}>Remove reference</button>}
+    </details>}
+  </>;
+}
+
 function LessonFiles({ lesson, instructor, offering }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -257,6 +277,7 @@ function Classroom({ data, save, busy }) {
         {!instructor && m.total > m.degreeLessonRows.length && <p>Complete each lesson to unlock the next.</p>}
         {m.degreeLessonRows.map(l => <div key={l.id} id={"lesson-" + l.id}>
           <h4>{l.title} · {l.minutes} min</h4><p>{l.body}</p>
+          <LessonReference lesson={l} {...{offering,instructor,busy,save}}/>
           {data.uploads && <LessonFiles instructor={instructor} lesson={l} offering={offering} />}
           {instructor ? <>{toggle("lesson",l)}<ContentEdit row={l} offeringId={offering.id} {...{busy,save}}/> <span>{l._count.degreeProgressRows} completions</span></> :
             l._count.degreeProgressRows ? <strong>Completed</strong> :

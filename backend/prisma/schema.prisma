@@ -3326,6 +3326,8 @@ model DegreeModule {
 }
 
 model DegreeLesson {
+  resourceTitle String? @db.VarChar(150)
+  resourceUrl String? @db.VarChar(500)
   resources DegreeResource[]
   id String @id @default(uuid())
   campusId String
