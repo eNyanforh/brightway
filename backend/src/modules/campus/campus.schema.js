@@ -4,9 +4,9 @@ const text = max => z.string().trim().min(1).max(max).refine(value => !/[\u0000-
 const version = z.number().int().min(0).max(2147483646);
 const email = z.string().trim().max(254).nullable().transform(value => value ? value.toLowerCase() : null).refine(value => value === null || z.email().safeParse(value).success);
 const fields = { displayName: text(160), contactEmail: email };
-export const CAMPUS_ENGINES = Object.freeze(["GRADE_SCHOOL", "TVET"]);
+export const CAMPUS_ENGINES = Object.freeze(["GRADE_SCHOOL", "TVET", "HIGHER_EDUCATION"]);
 const engine = z.enum(CAMPUS_ENGINES);
-const selectedEngines = z.array(engine).min(1).max(2).refine(values => new Set(values).size === values.length);
+const selectedEngines = z.array(engine).min(1).max(3).refine(values => new Set(values).size === values.length);
 // Accept the historical single-engine payload without ambiguously accepting both
 // forms. Responses always include the complete authoritative enabledEngines list.
 export const setupInput = z.union([
@@ -25,6 +25,7 @@ export const CAMPUS_PERMISSIONS = Object.freeze({
   "organization.campus.manage": "Manage Virtual Campus settings",
   "organization.campus.announcements.manage": "Publish Campus announcements",
   "organization.campus.academics.manage": "Manage Campus academic operations",
+  "organization.campus.register": "Manage degree enrollment",
   "organization.campus.teach": "Teach assigned Campus subjects",
   "organization.campus.billing.manage": "Manage Campus billing",
 });
@@ -38,7 +39,7 @@ export function campusParse(schema, input) {
   if (!result.success) throw campusError(400, "Check the Campus fields. Unknown or incomplete fields are not accepted.");
   return result.data;
 }
-export const allowedEngines = organization => organization.type === "SCHOOL" || organization.offersTraining === true ? [...CAMPUS_ENGINES] : [];
+export const allowedEngines = organization => organization.type === "SCHOOL" ? [...CAMPUS_ENGINES] : organization.offersTraining === true ? ["GRADE_SCHOOL", "TVET"] : [];
 export const configuredEngines = campus => campus?.enabledEngines ?? (campus?.engine ? [campus.engine] : []);
 export const enginesEligible = (campus, eligibility) => {
   const engines = configuredEngines(campus);
@@ -61,7 +62,7 @@ export function assessEligibility(organization, product) {
 
 export const enableEngineInput = z.strictObject({ engine, expectedVersion: version.min(1) });
 export const engineConfigurationInput = z.strictObject({ expectedVersion: version.min(1), expectedEngineVersion: version.min(1), status: z.enum(["CONFIGURING", "READY"]) });
-export const permissionGrantInput = z.strictObject({ expectedVersion: version.min(1), expectedGrantVersion: version, scope: z.enum(["CAMPUS", "GRADE_SCHOOL", "TVET"]), permission: z.enum(Object.keys(CAMPUS_PERMISSIONS)), enabled: z.boolean() });
+export const permissionGrantInput = z.strictObject({ expectedVersion: version.min(1), expectedGrantVersion: version, scope: z.enum(["CAMPUS", ...CAMPUS_ENGINES]), permission: z.enum(Object.keys(CAMPUS_PERMISSIONS)), enabled: z.boolean() });
 
-export const onboardingInput = z.strictObject({ requestKey: z.uuid(), expectedVersion: version, step: z.int().min(1).max(4), displayName: z.string().trim().max(160).refine(v => !/[\u0000-\u001f\u007f]/.test(v)), enabledEngines: z.array(engine).max(2).refine(v => new Set(v).size === v.length) });
+export const onboardingInput = z.strictObject({ requestKey: z.uuid(), expectedVersion: version, step: z.int().min(1).max(4), displayName: z.string().trim().max(160).refine(v => !/[\u0000-\u001f\u007f]/.test(v)), enabledEngines: z.array(engine).max(3).refine(v => new Set(v).size === v.length) });
 export const onboardingCompleteInput = z.strictObject({ expectedVersion: version.min(1), administratorMembershipId: z.uuid(), confirmed: z.literal(true) });
