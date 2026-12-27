@@ -103,6 +103,9 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       orderBy:{start:"asc"},take:100});
     data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], take: 200 });
     if (me) {
+      data.history = await db.degreeRegistration.findMany({where:{...key,studentId:me.id},
+        select:{id:true,termId:true,curriculumId:true,term:{select:{name:true,start:true,end:true,gradingBands:true,year:{select:{name:true}}}},
+          curriculum:{select:{level:true,revision:true}}},orderBy:{term:{start:"desc"}}});
       data.credits = await db.degreePriorCredit.findMany({ where:{ ...key, studentId:me.id },
         select:{ credits:true, createdAt:true, course:{select:{code:true,name:true}} }, orderBy:{createdAt:"desc"} });
       const own = await db.degreeEnrollment.findMany({ where: { ...key, studentId: me.id, status: { in: ["ACTIVE","PENDING"] } },
@@ -112,7 +115,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const instant = now();
       const available = await db.degreeOffering.findMany({ where: { ...key, ...active,
         term: { closed:false, OR:[{ opens:{lte:instant}, closes:{gt:instant} },{ windows:{some:addDrop(instant)} }] },
-        course: { ...active.course, curriculumId: me.curriculumId },
+        OR:data.history.map(r => ({termId:r.termId,course:{ ...active.course,curriculumId:r.curriculumId }})),
         degreeEnrollmentRows: { none: { studentId: me.id, status: "ACTIVE" } } },
         select: { id: true, course: { select: { code: true, name: true, credits: true } },
           section: true, term: { select: { name: true } }, weekday: true, startMinute: true, endMinute: true },
@@ -198,6 +201,23 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
     if (kind === "appoint" || kind === "revokeAppointment") return changeAppointment(ctx,kind,data);
     if (!settings) throw fail(409, "Configure the institution before continuing.");
+    if (kind === "grading" || kind === "registerTerm") {
+      if (!registrar || (kind === "grading" && !manager)) throw denied();
+      const term = await get("term",data.termId,{closed:false});
+      if (kind === "grading") {
+        if (await db.degreeRegistration.findFirst({where:{...key,termId:term.id}}))
+          throw fail(409,"Grading rules are frozen after registration begins.");
+        return patch("term",term.id,{gradingBands:data.gradingBands});
+      }
+      const student = await get("student",data.studentId,{status:"ACTIVE"},{include:{curriculum:true}});
+      if (student.accountId === accountId) throw denied();
+      await get("curriculum",data.curriculumId,{programId:student.curriculum.programId,program:{archived:false}});
+      const instant = now();
+      if ((instant < term.opens || instant >= term.closes) &&
+          !await db.degreeWindow.findFirst({where:{...key,termId:term.id,...addDrop(instant)}}))
+        throw fail(409,"Registration is closed.");
+      return create("registration",data);
+    }
     const self = kind === "request" || kind === "retract";
     if (self || ["place","student","status","enroll","withdraw","decide"].includes(kind)) {
       if (self ? !me : !registrar) throw denied();
@@ -254,7 +274,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         if (previous?.status !== "ACTIVE") throw stale();
         return patch("enrollment", previous.id, { status: "WITHDRAWN" });
       }
-      if (student.status !== "ACTIVE" || student.curriculumId !== offering.course.curriculumId) throw stale();
+      if (student.status !== "ACTIVE" || !await db.degreeRegistration.findFirst({where:{...key,studentId:student.id,
+        termId:offering.termId,curriculumId:offering.course.curriculumId}})) throw fail(409,"Register this student for the correct term and curriculum first.");
       if (previous?.status === "ACTIVE") {
         if (self) throw stale();
         return previous;

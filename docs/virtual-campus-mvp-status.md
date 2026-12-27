@@ -244,3 +244,7 @@ The PostgreSQL workflow now stages only migrations through 000600 from the curre
 ### Approved external references
 
 Under implementation after #225. Migration 001300 adds nullable lesson metadata. POST degree/reference requires assigned teaching authority and an approved provider path. No third-party embeds. Private Office, audio and video uploads remain blocked on provider validation, scanning, storage verification and privacy review. Five local policy tests passed.
+
+### Period registration after #227
+
+Under implementation. Migration 001400 adds term grading bands and DegreeRegistration with composite scoped foreign keys and one placement per student per term. Existing course enrollments supply backfill data. POST degree/grading and degree/registerTerm separate policy configuration from placement and course enrollment. Six local policy tests passed. Shared schema notice posted on #213. Do not enable production access.
