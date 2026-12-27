@@ -9,7 +9,10 @@ import { seedOrganizationProfile, clearOrganizationProfiles } from "../test-supp
 const skip = !process.env.TEST_DATABASE_URL && "Set TEST_DATABASE_URL to a migrated isolated test database";
 test("opportunities isolate tenants and private files, enforce completion, serialize submissions/reviews and preserve history", { skip }, async () => {
   const { PrismaClient } = await import("@prisma/client"), { PrismaPg } = await import("@prisma/adapter-pg");
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.TEST_DATABASE_URL }), transactionOptions: { timeout: 15000, maxWait: 10000 } });
+  const measure = process.env.HIRING_WIDTH === "1280" && process.env.JOBS_LIVE === "1";
+  let queries = 0;
+  const db = new PrismaClient({ log: measure ? [{ emit: "event", level: "query" }] : [], adapter: new PrismaPg({ connectionString: process.env.TEST_DATABASE_URL }), transactionOptions: { timeout: 15000, maxWait: 10000 } });
+  if (measure) db.$on("query", () => queries++);
   let timestamp = new Date("2030-01-15T12:00:00Z"); const now = () => timestamp;
   const accounts = [], organizations = [], requests = [], photos = [], objects = new Map();
   const storage = { check() {}, async put(k, b) { objects.set(k, b); }, async get(k) { return objects.get(k); }, async delete(k) { objects.delete(k); } };
@@ -488,6 +491,9 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     sa = await manage(sa, "INVITE", invitation);
     const invitations = (await notifications.list(applicant.actor)).items.filter(n => n.href === "/applications/" + sa.id);
     assert.equal(invitations.length, 4);
+    const inviteVersion = sa.version;
+    const confirmAttendance = user => service.confirmScholarshipInterview(user.actor, sa.id, { expectedVersion: inviteVersion });
+    await assert.rejects(confirmAttendance(outsider), { status: 404 });
     if (live && process.env.COMPETITION_SHELL === "1")
       await visit({ db, now, service, org, user: applicant, role: "SHELL", application: sa,
         destination: "/notifications" }, async page => {
@@ -495,8 +501,20 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         await link.click();
         await page.waitForURL("**/applications/" + sa.id);
         await page.getByText("Room 204", { exact: false }).first().waitFor();
+        await page.getByRole("button", { name: "Confirm interview attendance" }).click();
+        await page.getByText("Interview confirmation sent.").waitFor();
         assert.equal(await page.getByText(/Confidential interview evidence/).count(), 0);
       });
+    else {
+      const decisions = await Promise.allSettled([confirmAttendance(applicant), confirmAttendance(applicant)]);
+      assert.equal(decisions.filter(r => r.status === "fulfilled").length, 1);
+      assert.equal(decisions.find(r => r.status === "rejected").reason.status, 409);
+    }
+    sa = await service.reviewDetail(owner.actor, org.id, sa.id);
+    assert.ok(sa.interview.confirmedAt);
+    await assert.rejects(confirmAttendance(applicant), { status: 409 });
+    assert.equal(await db.platformNotification.count({ where: { recipientId: owner.id,
+      eventKey: "interview-confirmed:" + sa.id + ":" + inviteVersion } }), 1);
     assert(!JSON.stringify(await service.reviewDetail(reviewer.actor, org.id, sa.id)).includes("Room 204"));
     const interview = { score: 87, notes: "Confidential interview evidence" };
     await assert.rejects(manage(sa, "SCORE", interview), { status: 409 });
@@ -811,6 +829,9 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     }
     await (await import("../test-support/hiring-journey.js")).journey({db,person,listing,owner,org,service,payload,move,now,advance:iso=>{timestamp=new Date(iso);},visit:visitJob});
     await (await import("../test-support/competition-journey.js")).competitionJourney({db,org,foreign,owner,otherOwner,outsider,applicant,reviewer,listing,service,payload,now});
+    if (measure) await (await import("../test-support/opportunity-metrics.js")).measureReports({
+      db, service, org, owner, accounts, job: opp, scholarship, now, queries: () => queries, notifications,
+    });
     timestamp = new Date("2030-02-01T12:00:00Z");
     assert.equal((await service.browse(applicant.actor, {})).items.filter(o => o.organizationId === org.id).length, 0);
     await assert.rejects(service.saveApplication(otherOwner.actor, otherListings[2].id, payload(otherListings[2])), { status: 409 });

@@ -26,6 +26,8 @@ export const opportunitiesApi = {
   application: (id, signal) => request(app(id), { signal }),
   acceptCompetition:(id,body,signal)=>request(app(id)+"/competition-consent",{method:"POST",body,signal}),
   save: (id, body, signal) => request("/opportunities/" + encodeURIComponent(id) + "/application", { method: "PUT", body, signal }),
+  confirmScholarshipInterview: (id, expectedVersion, signal) =>
+    request(app(id) + "/interview-confirmation", { method: "POST", body: { expectedVersion }, signal }),
   respondToOffer: (id, body, signal) => request(app(id) + "/offer", { method: "POST", body, signal }),
   manageAward: (id, applicationId, body, signal) => request(org(id) + "/applications/" + encodeURIComponent(applicationId) + "/award", { method: "POST", body, signal }),
   withdraw: (id, expectedVersion, signal) => request(app(id) + "/withdraw", { method: "POST", body: { expectedVersion }, signal }),

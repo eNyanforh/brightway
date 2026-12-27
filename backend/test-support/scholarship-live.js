@@ -24,6 +24,9 @@ import { createOpportunityRoutes } from "../src/modules/opportunities/opportunit
 const cacheDir = mkdtempSync(fileURLToPath(new URL("../../node_modules/.vite-journey-", import.meta.url)));
 process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
+// The application router captures CLIENT_URL on first import. Reuse this
+// process's loopback origin across sequential shell visits, including heartbeat.
+let shellPort = 0;
 // Reuse the integration suite's isolated identities and document store. No intercepted HTTP responses.
 export async function visit({ db, now, service, user, org, role, application, destination, width, signIn = false }, work) {
   if (role === "SHELL") {
@@ -33,8 +36,9 @@ export async function visit({ db, now, service, user, org, role, application, de
   }
   const previousClient = process.env.CLIENT_URL;
   const app = express();
-  const server = app.listen(0, "127.0.0.1");
+  const server = app.listen(role === "SHELL" ? shellPort : 0, "127.0.0.1");
   await once(server, "listening");
+  if (role === "SHELL") shellPort = server.address().port;
   const clientUrl = "http://127.0.0.1:" + server.address().port;
   let vite, browser;
   try {
@@ -132,7 +136,9 @@ export async function visit({ db, now, service, user, org, role, application, de
       else process.env.CLIENT_URL = previousClient;
     }
     await vite?.close();
+    const closed = once(server, "close");
     server.close();
     server.closeAllConnections();
+    await closed;
   }
 }

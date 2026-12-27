@@ -236,7 +236,8 @@ export const scholarshipAssessmentInput = z.strictObject({ expectedVersion: vers
   recommendation: z.enum(["RECOMMEND", "DO_NOT_RECOMMEND"]),
   notes: text(2000).min(1) });
 export const scholarshipRankingInput = z.strictObject({ stage: z.enum(["WAITLISTED", "OFFERED", "ACCEPTED", "CONFIRMED", "DECLINED"]).optional(), offset: z.coerce.number().int().min(0).max(1000000).default(0) });
-export const withdrawInput = z.strictObject({ expectedVersion: version });
+export const versionInput = z.strictObject({ expectedVersion: version });
+export const withdrawInput = versionInput;
 export const decisionInput = z.strictObject({ expectedVersion: version,
   status: z.enum(["UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED"]), feedback: text(1000).default("") });
 export const uploadInput = z.strictObject({ expectedVersion: z.coerce.number().pipe(version), questionId: identifier });
