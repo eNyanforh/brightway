@@ -75,13 +75,15 @@ export async function journey({
     );
     let app;
     if (browser) {
-      app = await service.saveApplication(user.actor, job.id, payload(job, {}, 0, "SAVE"));
-      await visit({ db, now, service, org, user, application: app }, async (page) => {
+      await visit({ db, now, service, org, user, role: "JOB_DETAIL", application: job }, async (page) => {
         const saved = page.waitForResponse(
           (r) => r.request().method() === "PUT" && r.url().endsWith("/application"),
         );
         await page.getByRole("button", { name: "Save draft" }).click();
         assert.ok((await saved).ok());
+        await page.getByText("Draft saved.", { exact: true }).waitFor();
+        app = (await service.detail(user.actor, job.id)).application;
+        assert.equal(app.status, "DRAFT");
         await page.reload();
         await page.getByLabel(/Share my answers/).check();
         await page.getByRole("button", { name: "Submit application" }).click();

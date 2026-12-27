@@ -5,7 +5,7 @@ import { ThemeProvider } from "styled-components";
 import { theme } from "../src/styles/theme";
 import { GlobalStyles } from "../src/styles/GlobalStyles";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import AuthProvider from "../src/auth/AuthProvider";
 import NotificationsPage from "../src/pages/NotificationsPage";
 import LoginPage from "../src/pages/LoginPage";
@@ -19,7 +19,8 @@ createRoot(document.getElementById("root")).render(window.fixture.signIn ? (
   <ThemeProvider theme={theme}><GlobalStyles /><MemoryRouter initialEntries={["/login"]}>
     <AuthProvider><Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/explore" element={role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : <OrganizationApplications organization={org} role={role} />} />
+      <Route path="/explore" element={!role ? <Navigate to={"/applications/" + application} replace /> : role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : <OrganizationApplications organization={org} role={role} />} />
+      <Route path="/applications/:id" element={<OpportunityDetailPage application />} />
     </Routes></AuthProvider>
   </MemoryRouter></ThemeProvider>
 ) :

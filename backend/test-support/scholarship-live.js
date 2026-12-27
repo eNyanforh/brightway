@@ -25,7 +25,7 @@ const cacheDir = mkdtempSync(fileURLToPath(new URL("../../node_modules/.vite-jou
 process.once("exit", () => rmSync(cacheDir, { recursive: true, force: true }));
 
 // Reuse the integration suite's isolated identities and document store. No intercepted HTTP responses.
-export async function visit({ db, now, service, user, org, role, application, signIn = false }, work) {
+export async function visit({ db, now, service, user, org, role, application, width, signIn = false }, work) {
   if (role === "SHELL") {
     assert.equal(process.env.NODE_ENV, "test");
     assert.ok(process.env.TEST_DATABASE_URL);
@@ -83,7 +83,7 @@ export async function visit({ db, now, service, user, org, role, application, si
     if(role==="SHELL") app.get("/explore", async (req,res)=>res.send(await vite.transformIndexHtml("/explore", '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="/src/main.jsx"></script>')));
     app.use(vite.middlewares);
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-    const context = await browser.newContext({ viewport: { width: role === "PRIMARY_ADMIN" ? 1280 : 390, height: 850 } });
+    const context = await browser.newContext({ viewport: { width: width ?? (role === "PRIMARY_ADMIN" ? 1280 : 390), height: 850 } });
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
@@ -103,7 +103,8 @@ export async function visit({ db, now, service, user, org, role, application, si
         assert.ok(!pending.some(c => c.name === "brightway_session"));
         await page.locator("#login-mfa-code").fill(totp(secret, Math.floor(+now() / 30000)));
         await page.getByRole("button", { name: "Verify and log in" }).click();
-        await page.locator(role==="PUBLISH"?".bw-op-managed-card":".bw-op-application-row").first().waitFor();
+        if (role) await page.locator(role==="PUBLISH"?".bw-op-managed-card":".bw-op-application-row").first().waitFor();
+        else await page.getByText("Job eligibility").waitFor();
         const cookies = await page.context().cookies();
         assert.ok(!cookies.some(c => c.name === "brightway_mfa"));
         const authenticated = cookies.find(c => c.name === "brightway_session" && c.httpOnly);
@@ -111,7 +112,7 @@ export async function visit({ db, now, service, user, org, role, application, si
         const session = await db.session.findUniqueOrThrow({where:{tokenHash: tokenHash(authenticated.value)}});
         assert.equal(session.accountId, user.id);
         assert.ok(session.mfaVerifiedAt);
-        console.log("Verified administrator sign-in with MFA");
+        console.log("Verified sign-in with MFA", role || "applicant");
       }
       if (role && !["SHELL","COMPACT","PUBLISH","DISCOVER","HIRING","JOB_DETAIL","INBOX"].includes(role)) await page.locator(".bw-op-application-row").filter({ hasText: application.profileSnapshot.name })
         .filter({ hasText: application.opportunitySnapshot.title }).first().click();

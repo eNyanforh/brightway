@@ -13,9 +13,11 @@ test("opportunities isolate tenants and private files, enforce completion, seria
   let timestamp = new Date("2030-01-15T12:00:00Z"); const now = () => timestamp;
   const accounts = [], organizations = [], requests = [], photos = [], objects = new Map();
   const storage = { check() {}, async put(k, b) { objects.set(k, b); }, async get(k) { return objects.get(k); }, async delete(k) { objects.delete(k); } };
+  const stores = process.env.COMPETITION_LOCAL_S3 === "1"
+    ? (await import("../test-support/competition-storage.js")).isolatedStorage()
+    : { storage, imageStorage: storage };
   const service = createOpportunityService({
-    prisma: db, storage, imageStorage: storage, now,
-    ...(process.env.COMPETITION_LOCAL_S3 === "1" ? (await import("../test-support/competition-storage.js")).isolatedStorage() : {}),
+    prisma: db, ...stores, now,
     processFile: async bytes => ({ bytes, contentType: "application/pdf" }),
     processImage: async bytes => ({ bytes }),
     processBackground: async bytes => ({ bytes }),
@@ -742,22 +744,8 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       });
       const vacancy=(await service.browse(applicant.actor,{type:"JOB",region:"Margibi",q:"Kakata"})).items[0];
       assert.equal(vacancy.details.vacancies,2);
-      const draft=await service.saveApplication(applicant.actor,vacancy.id,payload(vacancy,{},0,"SAVE"));
-      await visitJob({db,now,service,org,user:applicant,application:draft},async page=>{
-        await page.getByText("Job eligibility").waitFor();
-        const selects=page.locator(".bw-job-review select");
-        assert.equal(await selects.count(),4);
-        for(const item of await selects.all()) await item.selectOption("MEETS");
-        await page.locator('input[type="file"]').setInputFiles({name:"cv.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4 synthetic")});
-        await page.getByText(/Download attachment/).waitFor();
-        const download=page.waitForEvent("download");
-        await page.getByText(/Download attachment/).click();
-        assert.equal(await (await download).failure(),null);
-        await page.getByLabel(/Share my answers/).check();
-        await page.getByRole("button",{name:"Submit application"}).click();
-        await page.getByText(/Your application has been submitted/).waitFor();
-      });
-      assert.equal((await service.application(applicant.actor,draft.id)).jobStage,"RECEIVED");
+      const { jobCVJourney } = await import("../test-support/job-cv-journey.js");
+      await jobCVJourney({ db, now, org, owner, applicant, vacancy, person, storage: stores.storage });
     }
     {
       const other=await person("second",true), applicant=await person("third",true);
