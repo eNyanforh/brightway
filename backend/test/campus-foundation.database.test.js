@@ -333,7 +333,17 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("post", { offeringId, kind: "DISCUSSION", body: "Question" }, one.actor);
       const attendance = { offeringId, studentId, mark: "PRESENT", heldOn: "2030-01-29" };
       await assert.rejects(issue("attendance", attendance, one.actor), { status: 403 });
-      await issue("attendance", attendance);
+      const mark = await issue("attendance", attendance);
+      assert.equal((await room(one.actor)).attendance.length, 0);
+      const decision = { offeringId, id: mark.id, revision: 1 };
+      await assert.rejects(issue("finalize", decision, one.actor), { status: 403 });
+      await issue("finalize", decision);
+      const correction = { ...decision, mark: "LATE", reason: "Roll call confirmed" };
+      await assert.rejects(issue("correct", correction), { status: 409 });
+      await issue("correct", { ...correction, revision: 2 });
+      assert.equal((await room(owner.actor)).history[0].data.before, "PRESENT");
+      assert.equal((await room(one.actor)).history.length, 0);
+      assert.equal((await room(one.actor)).attendance[0].mark, "LATE");
       const result = await room(one.actor);
       assert.equal(result.roster.length, 0);
       assert.equal(result.attendance.length, 1);

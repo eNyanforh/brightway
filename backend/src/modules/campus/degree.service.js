@@ -105,7 +105,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     return data;
   }
 
-  async function classroom({ db, key, room, me, members }, offeringId) {
+  async function classroom({ db, key, room, me, members, registrar }, offeringId) {
     const { offering, instructor } = await room(campusId(offeringId));
     const scope = { ...key, offeringId };
     const published = instructor ? {} : { published: true };
@@ -116,14 +116,18 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       } } } });
     const posts = await db.degreePost.findMany({ where: { ...scope, hidden: false }, orderBy: { createdAt: "desc" }, take: 50,
       select: { id: true, kind: true, body: true, createdAt: true, author: accountView } });
-    const attendance = await db.degreeAttendance.findMany({ where: { ...scope, ...(!instructor && { studentId: me.id }) }, orderBy: { heldOn: "desc" }, take: 500 });
+    const attendance = await db.degreeAttendance.findMany({ where: { ...scope, ...(!instructor && { studentId: me.id, finalizedAt: { not: null } }) },
+      ...(instructor && { include: { student: { select: { number: true } } } }), orderBy: [{ heldOn: "desc" },{ id: "asc" }], take: 501 });
+    const history = instructor ? await db.virtualCampusAudit.findMany({ where: { ...key, action: "ATTENDANCE_REVIEW",
+      data: { path: ["offeringId"], equals: offeringId } }, select: { data: true, createdAt: true },
+      orderBy: { createdAt: "desc" }, take: 100 }) : [];
     const roster = instructor ? await db.degreeEnrollment.findMany({ where: { ...members, offeringId }, take: 500,
       select: { student: { select: { id: true, number: true, account: accountView } } } }) : [];
     const sessions = await db.degreeMeeting.findMany({ where: scope, orderBy: { startsAt: "desc" }, take: 100 });
     const meetings = sessions.map(({ url, ...session }) => ({ ...session,
       ...(!session.cancelled && session.startsAt <= now() && session.endsAt > now() && { url }),
     }));
-    return { offering, instructor, modules, posts, attendance, roster, meetings, uploads: !!materialStorage };
+    return { offering, instructor, modules, posts, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, uploads: !!materialStorage };
   }
 
   async function change(ctx, kind, data) {
@@ -195,7 +199,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       return previous ? patch("enrollment", previous.id, state) : create("enrollment", { ...data, ...state });
     }
 
-    if (["meeting","cancel","module","lesson","publish","post","hide","attendance","complete"].includes(kind)) {
+    if (["meeting","cancel","module","lesson","publish","post","hide","attendance","correct","finalize","complete"].includes(kind)) {
       const { offeringId, ...values } = data;
       const { instructor, enrolled, offering } = await room(offeringId);
       if (kind === "post" && (instructor || data.kind === "DISCUSSION")) {
@@ -230,6 +234,18 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       if (kind === "hide") {
         await get("post", data.id, { offeringId });
         return patch("post", data.id, { hidden: true });
+      }
+      if (kind === "finalize" || kind === "correct") {
+        const row = await get("attendance", data.id, { offeringId });
+        if (row.revision !== data.revision) throw stale();
+        if (row.finalizedAt && (kind === "finalize" || !registrar)) throw denied();
+        if (kind === "correct" && row.mark === data.mark) throw fail(400, "Select a different mark.");
+        const result = await patch("attendance", row.id, { revision: { increment: 1 },
+          ...(kind === "finalize" ? { finalizedAt: now() } : { mark: data.mark }) });
+        await db.virtualCampusAudit.create({ data: { ...key, actorId: accountId, action: "ATTENDANCE_REVIEW",
+          data: { offeringId, recordId: row.id, before: row.mark, after: result.mark, revision: result.revision,
+            finalized: !!result.finalizedAt, reason: data.reason ?? "Finalized" } } });
+        return result;
       }
       if (kind === "attendance") {
         const date = new Date(data.heldOn);

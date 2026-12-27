@@ -45,6 +45,8 @@ export const degreeInputs = Object.freeze({
   publish: form({ offeringId: id, type: z.enum(["module","lesson"]), id, published: z.boolean() }),
   post: form({ offeringId: id, kind: z.enum(["DISCUSSION","ANNOUNCEMENT"]), body }),
   hide: form({ offeringId: id, id }),
+  finalize: form({ offeringId: id, id, revision: count }),
+  correct: form({ offeringId: id, id, revision: count, reason: label, mark: z.enum(["PRESENT","ABSENT","LATE","EXCUSED"]) }),
   attendance: form({ offeringId: id, studentId: id, heldOn: z.iso.date(), mark: z.enum(["PRESENT","ABSENT","LATE","EXCUSED"]) }),
   complete: form({ offeringId: id, lessonId: id }),
 });
