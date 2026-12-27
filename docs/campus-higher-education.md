@@ -73,3 +73,7 @@ Keep term.opens and term.closes for normal registration. Add tenant-bound Degree
 ### Scoped appointments
 
 Primary administrators can appoint an enabled BrightWay staff membership as a dean for one faculty, department head for one department, or academic director for the institution. A membership revision change invalidates appointments, including suspension and rehire. Reappointment is explicit. Appointment scope grants access only to non-confidential program summaries under that unit, never to rosters, grades, teaching, registrar functions, appointments or the application inbox. Continue to check independent engine permissions. Keep the primary administrator and existing Campus grants authoritative. Retain revoked appointments for audit.
+
+### Notification contract
+
+Reuse PlatformNotification with the existing CAMPUS kind and generic Learning destination. Do not include names, room identifiers, course titles, attendance marks, links, discussion content or grades in the notification title or destination. A notification does not confer access. Create rows inside the academic transaction, deduplicate events and suppress self-notifications. Only active enrolled learners or a currently authorized topic author may receive a classroom notice. This change needs no central notification service change.

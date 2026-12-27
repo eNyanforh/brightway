@@ -411,6 +411,13 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(learnerView.teaching,undefined);
       assert.deepEqual(learnerView.offerings[0].progress,{total:2,completed:1,present:1,marked:1});
       assert.equal((await campus.degreeDashboard(owner.actor,school.id)).teaching.students,1);
+      const announcement = await issue("post",{offeringId,kind:"ANNOUNCEMENT",body:"Private course message"});
+      const notices = await db.platformNotification.findMany({where:{eventKey:"degree:post:" + announcement.id + ":0"}});
+      assert.deepEqual(notices.map(n => n.recipientId),[one.id]);
+      assert.equal(notices[0].actorAccountId,null);
+      assert.equal(notices[0].href,"/learning?view=campus");
+      assert.equal(notices[0].title.includes("Private course message"),false);
+      assert.equal(await db.platformNotification.count({where:{recipientId:one.id,eventKey:{startsWith:"degree:reply:"}}}),1);
       const result = await room(one.actor);
       assert.equal(result.roster.length, 0);
       assert.equal(result.attendance.length, 1);
@@ -453,6 +460,8 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("publish", { offeringId, id: lessonId, type: "lesson", published: true });
       await issue("status", { studentId, expected: "ACTIVE", status: "SUSPENDED" });
       await assert.rejects(room(one.actor), { status: 403 });
+      const afterSuspension = await issue("post",{offeringId,kind:"ANNOUNCEMENT",body:"Later message"});
+      assert.equal(await db.platformNotification.count({where:{eventKey:"degree:post:"+afterSuspension.id+":0"}}),0);
       await assert.rejects(files.readMaterial(one.actor, path), { status: 403 });
       await files.removeMaterial(owner.actor, path);
       assert.equal(objects.size, 0);
