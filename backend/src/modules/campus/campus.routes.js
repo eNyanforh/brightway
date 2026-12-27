@@ -41,6 +41,12 @@ export function createCampusRoutes({ campus, sessions, clientUrl, nodeEnv, isEna
   router.post(path + "/onboarding/complete", write, handle((r, a) => campus.completeOnboarding(a, r.params.organizationId, r.body)));
   // Academic, learner, announcement and billing APIs are not part of Stage 1.
   if (lifecycleOnly) return router;
+  const invites = path + "/student-invitations";
+  router.post(invites, write, handle((r, a) => campus.inviteStudent(a, r.params.organizationId, r.body), 201));
+  router.get(invites, read, handle((r, a) => campus.studentInvitations(a, r.params.organizationId, r.query)));
+  router.get(invites + "/mine", read, handle((r, a) => campus.personalInvitations(a, r.params.organizationId)));
+  router.post(invites + "/:id/respond", write, handle((r, a) => campus.decideInvitation(a, r.params.organizationId, r.params.id, r.body)));
+  router.post(invites + "/:id/revoke", write, handle((r, a) => campus.decideInvitation(a, r.params.organizationId, r.params.id, {}, true)));
   router.get(path + "/announcements", read, handle((r, a) => campus.announcements(a, r.params.organizationId, r.query)));
   router.post(path + "/announcements", write, handle((r, a) => campus.publish(a, r.params.organizationId, r.body), 201));
   router.post(path + "/announcements/:announcementId/withdraw", write, handle((r, a) => campus.withdraw(a, r.params.organizationId, r.params.announcementId, r.body)));

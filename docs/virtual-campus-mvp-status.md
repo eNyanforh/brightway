@@ -75,3 +75,33 @@ The Organization staff response transaction reuses disabled membership IDs. On a
 #203 proposes an isolated read-only Actions workflow for desktop, mobile and keyboard checks using synthetic responses. These checks do not establish API authorization.
 
 #203 at f4fd7bf, Actions job 161108522632: 14 Playwright checks passed across desktop and mobile, including keyboard skip focus. Fixtures simulate API responses. This does not verify a live institution.
+
+### Phase 2 test evidence and dependent drafts
+
+Authoritative evidence for the branches listed below only. No merge or production approval.
+
+| PR / revision | Test evidence | Limit |
+|---|---|---|
+| #202 067bb88 | BrightWay checks passed. Actions job 161109253514 reported 476 backend passes, 55 skips in the ordinary run, 95 isolated PostgreSQL passes without skips, 91 migrations and clean replay. The stale grant regression passed. | No frontend integration on this branch |
+| #203 f4fd7bf | Job 161108631022 reported 495 frontend passes, including 8 activation and 4 management checks. Production build passed. Browser job 161108522632 passed 14 desktop/mobile fixtures. | Browser uses synthetic APIs |
+| #204 4be4587 | Job 161110405255 passed 96 PostgreSQL tests without skips, 92 migrations and clean replay. Adds student invitation migration and scoped API. | Recovery job added separately. See campus-student-invitations.md |
+| #205 166fe07 | Learning and enrollment controls depend on #203 and #204. | Verify in one combined build after branch reconciliation |
+
+Journey ledger, numbered against the Phase 2 brief. Tested means individual automated checks, not production acceptance.
+
+- 1–3 tested separately through HTTP onboarding, settings and Grade School calendar tests. Full institution registration through browser pending.
+- 4 partial. TVET programs exist. Faculties, departments and degree programs need an approved model.
+- 5 partial. Subject offerings and training modules have database tests. No university course catalog or credits.
+- 6–8 partial. Staff invite acceptance, revoked or stale grants and assigned teaching have separate tests. Lecturer onboarding through the browser remains open.
+- 9 tested at service/database level. Student invitation, decline/accept controls, cancellation and expiry are distinct from staff grants.
+- 10–13 partial. Learner registration, eligibility, section capacity and roster checks exist. End-to-end course enrollment and student dashboard acceptance remain open.
+- 14–19 tested in parts with assigned staff, cross-campus, guardian, duplicate, disabled membership and invitation scenarios. Require live browser proof for each role.
+- 20 BrightWay regression and Jobs browser checks passed separately on #202 and #203. Check management and combined revision before release.
+
+Next decision: preserve SCHOOL/NGO/COMPANY organization categories and add an institution-specific degree structure, or extend shared organization classification. Approval is needed before changing the shared taxonomy. Registrar-only access, student numbers, full academic history, degree progression, manual accessibility and live end-to-end acceptance remain outstanding.
+
+Recovery run 52104048670 restored the archive, then failed a comparison of deparsed CHECK expressions (PostgreSQL rewrote parentheses and casts). Compare constraint identity, validation, relationships and non-CHECK definitions and rerun the PostgreSQL behavior suite on the restored copy. Do not claim recovery until that passes.
+
+#205 initial job 161110974751 passed 3 invitation UI tests and 14 browser checks, lint (7 warnings, 0 errors) and build. A separate paired run tests the frontend with the #204 backend and seeded session cookies.
+
+Job 161112619508 returned the same 465 changed lines on each side of the restore comparison, in different physical relation ID order. Compare by relation name instead. The combined job 161112081295 passed activation, invitation acceptance and denial of staff access on desktop and mobile with actual Express Campus routes and PostgreSQL. Session cookies were seeded and the unrelated application shell was stubbed. All #202 and #203 workflows passed. No main integration or deployment.

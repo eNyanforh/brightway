@@ -257,6 +257,33 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(failing.settings(owner.actor, school.id, { displayName: "Must roll back", contactEmail: null, expectedVersion: version }), /synthetic audit failure/);
       assert.deepEqual(await current(), before);
     });
+    await t.test("student invitations are private, revocable, expiring and never confer school access", async () => {
+      const learner = await account("invitee");
+      const { username } = await db.account.findUnique({ where: { id: learner.id } });
+      const input = { engine: "GRADE_SCHOOL", username };
+      const invite = () => campus.inviteStudent(owner.actor, school.id, input);
+      const accept = (row, actor = learner.actor, id = school.id) =>
+        campus.decideInvitation(actor, id, row.id, { decision: "ACCEPT" });
+      await assert.rejects(campus.inviteStudent(worker.actor, school.id, input), { status: 403 });
+      const first = await invite();
+      await assert.rejects(invite(), { status: 409 });
+      await assert.rejects(accept(first, other.actor), { status: 404 });
+      await assert.rejects(accept(first, learner.actor, outside.id), { status: 404 });
+      await campus.decideInvitation(owner.actor, school.id, first.id, {}, true);
+      await assert.rejects(accept(first), { status: 409 });
+      const expired = await invite();
+      await db.campusStudentInvitation.update({ where: { id: expired.id }, data: {
+        createdAt: new Date(now().getTime() - 2000), expiresAt: new Date(now().getTime() - 1000),
+      } });
+      await assert.rejects(accept(expired), { status: 409 });
+      const currentInvite = await invite();
+      assert.equal((await campus.personalInvitations(learner.actor, school.id))[0].id, currentInvite.id);
+      const race = await Promise.allSettled([accept(currentInvite), accept(currentInvite)]);
+      assert.equal(race.filter(result => result.status === "fulfilled").length, 1);
+      assert.equal((await campus.studentInvitations(owner.actor, school.id, { engine: input.engine })).find(row => row.id === currentInvite.id).state, "ACCEPTED");
+      assert.equal(await db.gradeSchoolStudent.count({ where: { accountId: learner.id } }), 0);
+      await assert.rejects(campus.workspace(learner.actor, school.id), { status: 403 });
+    });
     await t.test("fresh staff invitations cannot resurrect previous academic grants", async () => {
       const staff = createOrganizationStaffService({ prisma: db, now });
       await db.organizationMembership.update({ where: { id: member.id }, data: { enabled: false } });
@@ -281,6 +308,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
   } finally {
     await db.organizationInvitation.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } });
+    await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
     await clearCampusFoundation(db, organizations);
     await db.gradeSchoolSubject.deleteMany({ where: { campusId: { in: organizations } } });
     if (oldProduct) await db.productAvailability.update({ where: productWhere, data: { enabled: oldProduct.enabled } });

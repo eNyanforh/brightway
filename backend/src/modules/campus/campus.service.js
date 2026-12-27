@@ -1,3 +1,4 @@
+import { studentInvitations } from "./student-invitations.js";
 import { campusAreas } from "../../../../shared/campus-workspace.mjs";
 import { campusMemberPermissions, scopePermissions } from "./campus-permissions.js";
 import { onboardingInput, onboardingCompleteInput, enableEngineInput, engineConfigurationInput, permissionGrantInput } from "./campus.schema.js";
@@ -167,6 +168,7 @@ export function createCampusService({ prisma, now = () => new Date() }) {
     },
     // Internal service boundary, never exposed as an HTTP response.
     authorize: access,
+    ...studentInvitations({ transaction, access, now }),
     async workspace(actor, organizationId, section = "overview") {
       return transaction(async db => {
         const ctx = await access(db, actor, organizationId, { requireActive: true });
