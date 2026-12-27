@@ -90,3 +90,22 @@ Scope: route-level navigation alignment, role/engine visibility, and preserving 
 - Original Campus implementation at `0d0c58695f0f5aff90d9b35e3ba940a4a65e3434` passed GitHub Actions: [browser acceptance (228 cases, 218 passed, 10 skipped)](https://github.com/eNyanforh/brightway/actions/runs/44073984264), [Node 22/24 regressions, PostgreSQL, lint/build](https://github.com/eNyanforh/brightway/actions/runs/44073984356), and [private staging packaging](https://github.com/eNyanforh/brightway/actions/runs/44073984273).
 - Since those checks, `main` gained approved opportunity editor changes (through PR #173) that conflicted with old browser test selectors. This integration brings all main production changes into the Campus feature branch. Latest main versions of opportunity-facing tests are retained; the Campus and TVET navigation tests retain PR #167's engine-specific selectors and permission coverage.
 - **Evidence gate:** CI for the new merged branch head must pass independently before the founder reviews the PR. Production data-flow pilot and access-revocation tests remain mandatory release gates. This branch merge does not deploy or merge into `main`.
+
+
+## December 27, 2026 — Developer 1 / Developer 2 coordination
+
+Source: [Developer 1 response on PR #237](https://github.com/eNyanforh/brightway/pull/237#issuecomment-8128698485).
+
+### Confirmed working decisions (not release approval)
+
+- Pinned parallel development baseline: feature/campus-class-agenda at c8569782d5c88f276b4b288aabdea015b6040c69. Main at 89d6b58adeecd58539b4b12ea2dc937d3560c6b6; 34 ahead, zero behind. Combined, browser and PostgreSQL Campus acceptance workflows report success for the pinned SHA.
+- Developer 1 owns institutional administration, admissions, enrollment activation, relationships, appointments/duties, academic calendar and timetable, official records/publication, institutional finance and migration coordination. Developer 2 owns classroom workflows, materials, attendance capture, assessments, progress and learner UX within approved scope.
+- Dedicated institutional workspace and learner-only My Campus remain separate. Developer 1 delivers server-resolved staff navigation for authorized current appointments/duties in the selected institution, without broadening grants. Developer 2 then restricts personal degree discovery to active student relationships, preserving campusId and pre-enrollment course selection. Retain mixed entry until replacement is verified.
+- Coordinate campus-preview.routes.js, campus.service.js, shared/campus-workspace.mjs and organization entry before edits (D1 lead). degree.service.js and DegreePage.jsx require coordinated hunks; LearningPage.jsx learner discovery is D2-led after staff entry acceptance. Existing API paths and response shapes remain stable; any additive capability field requires agreement. Server-authoritative enrollment, assignments, roster, session changes and published results are consumed rather than duplicated. Preserve tenant scope, membership version and revocation checks.
+- No navigation schema or global routing change. Test learner-only, staff-only, dual-role, two institutions, inactive relationships, copied links and revocation. Developer 2 may continue isolated classroom fixes, accessibility and regression coverage without removing staff access or changing shared schema.
+
+### Open integration and owner gates
+
+- PR #228 head d93dcda06cc1107edbed09aab964436e05f4d3ae diverges from candidate (11 ahead/1 behind; common ancestor 54752430148a32c8de3952da178ffe35a618bc04). Reverse comparison reports no files; verify exact tree and validBands semantics before reconciliation. PR #237 depends on #236 and the earlier stack through #207. Reconcile #190 scholarship schema/migrations and coordinate #213. Preserve migration order/checksums, run clean replay and populated upgrade; no confirmed SQL collision yet.
+- The existing approved dedicated workspace decision does not authorize online delivery or AI expansion. Original MVP boundaries remain until owner amendment; keep private media and expanded delivery gated. Owner approval required for scope expansion, final integration/merge order, academic policy or billing changes, production migration, rollout and deployment. Live institutional UAT and storage/privacy verification remain outstanding.
+- This documentation-only record does not implement navigation, approve a merge or change the pinned baseline. Developer 2 acknowledgment and exact additive capability contract remain pending.
