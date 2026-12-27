@@ -105,3 +105,18 @@ Recovery run 52104048670 restored the archive, then failed a comparison of depar
 #205 initial job 161110974751 passed 3 invitation UI tests and 14 browser checks, lint (7 warnings, 0 errors) and build. A separate paired run tests the frontend with the #204 backend and seeded session cookies.
 
 Job 161112619508 returned the same 465 changed lines on each side of the restore comparison, in different physical relation ID order. Compare by relation name instead. The combined job 161112081295 passed activation, invitation acceptance and denial of staff access on desktop and mobile with actual Express Campus routes and PostgreSQL. Session cookies were seeded and the unrelated application shell was stubbed. All #202 and #203 workflows passed. No main integration or deployment.
+
+## Acceptance snapshot · 27 December 2026
+
+Latest evidence supersedes earlier pending and failed run entries. All four implementation branches are drafts. Main remained 6bde6f6. Do not merge #201 separately. Review #204 against #202 and #205 against #203. Coordinate shared staff authorization, schema, navigation and CI before integration. Retire the branch-specific paired checks or move them to the final integrated revision. The two root PRs intentionally share the same campus-workspace module.
+
+| Change | Status | Evidence |
+|---|---|---|
+| [#202](https://github.com/eNyanforh/brightway/pull/202) | Tested | All four workflows passed on 067bb88, including [regression](https://github.com/eNyanforh/brightway/actions/runs/52103331781) |
+| [#203](https://github.com/eNyanforh/brightway/pull/203) | Tested | All five workflows passed on f4fd7bf. [14 synthetic browser checks](https://github.com/eNyanforh/brightway/actions/runs/52103133712) |
+| [#204](https://github.com/eNyanforh/brightway/pull/204) | Verified in isolated PostgreSQL | [Recovery run](https://github.com/eNyanforh/brightway/actions/runs/52104711753) on 2be7740 passed 96 tests before and 96 after custom archive restore, no skips or failures. Clean migration replay, marker row, counts and constraint metadata matched. This is a synthetic database, not a production backup. |
+| [#205](https://github.com/eNyanforh/brightway/pull/205) | Verified for the limited journeys below | [Paired test](https://github.com/eNyanforh/brightway/actions/runs/52104570939) on 534d3ea with #204 code e2bbe96 passed desktop and mobile. Only recovery workflow and documentation changed afterward on #204. [UI checks](https://github.com/eNyanforh/brightway/actions/runs/52104570967) passed. |
+
+The paired check uses a seeded verified institution, synthetic users and authenticated session cookies. Browser steps activate the institution, send a student invitation, accept it in Learning and confirm no implicit enrollment or staff access. The existing organization service handles teacher invitation and acceptance. The HTTP portion grants scoped teaching, creates a year, semester, class, section, subject and offering, denies an unassigned teacher, assigns the teacher, checks duplicate registration and activates the learner. It verifies one roster entry and denial after suspension. The account shell is simulated. Registration and teacher assignment forms were not exercised end to end.
+
+Release remains blocked. Still required are degree, department and credit modeling, registrar-specific access, institutional student numbers, end-to-end verification from institution registration to learner dashboard and results, manual accessibility and minor privacy review, performance measurements and a reviewed rollout. Do not treat internal billing side effects as approved for production. No deployment, live credentials or production migration.
