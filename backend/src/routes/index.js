@@ -82,9 +82,9 @@ const verification = createSignupEmailService({ prisma });
 router.use("/auth", createSignupEmailRoutes({ verification, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
 const mfa = createMfaService({ prisma });
 const sessions = createSessionService({ prisma, mfa });
-if (["development", "test"].includes(process.env.NODE_ENV) && env.VIRTUAL_CAMPUS_PREVIEW_ENABLED === "true") {
-router.use(createCampusPreviewRoutes({ prisma, sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV, config: env }));
-}
+// Keep the guard mounted so disabled Campus URLs never fall through to generic workspace auth.
+router.use(createCampusPreviewRoutes({ prisma, sessions, clientUrl: env.CLIENT_URL,
+  nodeEnv: process.env.NODE_ENV, config: env }));
 router.use(createOpportunityRoutes({ opportunities: createOpportunityService({
   prisma, storage: createApplicationStorage(), imageStorage: createPostMediaStorage(),
 }), sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));

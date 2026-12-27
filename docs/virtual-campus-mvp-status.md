@@ -62,3 +62,8 @@ Grade School handles class/section/period schooling. TVET handles training progr
 Migrations in order: enabled_engines, domain_foundation, onboarding. Before staging take a consistent pg_dump -Fc snapshot and restore with pg_restore --exit-on-error into a new isolated database. Compare campus IDs, enrollments, grades, grants and Opportunities counts before and after migrate deploy. Replay migrations and run isolation tests. On failure stop writes, preserve evidence, restore into a separate database and validate counts and relationships before any approved cutover. Do not reset or drop source records.
 
 Remaining gates include all 20 journey checks, invitations and enrollment lifecycle, course-scoped lecturer access, student/guardian privacy, suspension, duplicates, browser/mobile accessibility, real backup recovery and regression evidence. No production sign-off.
+
+### PR evidence
+
+- #202 backend and shared permissions. First Actions run 52102808675 failed the disabled-path assertion on both Node versions. Keep the preview guard mounted even when disabled to return 404 before unrelated workspace authentication. Explicit raw NODE_ENV prevents the development default from enabling access. Rerun required.
+- #203 frontend. Depends on #202 and shares the identical navigation module. Organization, Learning and authenticated routes expose preview entry only in non-production builds. Primary administrator pause and resume use the current version. Browser and accessibility evidence pending.
