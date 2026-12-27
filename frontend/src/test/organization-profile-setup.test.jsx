@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -34,6 +34,7 @@ function mount(handler, path = `/organization-workspace/${id}`) {
   render(<AuthContext.Provider value={{ account: { id: "owner", username: "owner" } }}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/organization-workspace/:id" element={<OrganizationSetupGate><h1>Private organization Dashboard</h1></OrganizationSetupGate>} />
     <Route path="/organization-workspace/:organizationId/credentials" element={<OrganizationSetupGate><h1>Private credential queue</h1></OrganizationSetupGate>} />
+    <Route path="/organization-workspace/:id/applications" element={<OrganizationSetupGate><h1>Private application review</h1></OrganizationSetupGate>} />
     <Route path="/work" element={<h1>My Workspace</h1>} />
   </Routes></MemoryRouter></AuthContext.Provider>);
   return { fetch, user: userEvent.setup() };
@@ -93,7 +94,10 @@ it("saves optional phone, email and website without sending personal-account own
 });
 it("skipping retains a saved optional value while clearing and continuing explicitly removes it", async () => {
   const f = mount(server({ ...initial, username: "saved_school", photo, version: 2, nextStep: 3, phoneNumber: "+231771234567", contactEmail: "old@example.com" }));
-  await f.user.clear(await screen.findByLabelText(/Organization phone number/)); await f.user.type(screen.getByLabelText(/Organization phone number/), "bad draft"); await f.user.click(screen.getByRole("button", { name: "Skip for now" }));
+  const dialog = await screen.findByRole("dialog", { name: "Organization Setup" });
+  const phone = within(dialog).getByLabelText(/Organization phone number/);
+  await waitFor(() => expect(document.activeElement).toBe(phone));
+  await f.user.clear(phone); await f.user.type(phone, "bad draft"); await f.user.click(screen.getByRole("button", { name: "Skip for now" }));
   await f.user.clear(await screen.findByLabelText(/Organization email/)); await f.user.click(screen.getByRole("button", { name: "Save and continue" }));
   const requests = f.fetch.mock.calls.filter(([, o]) => o?.method === "PATCH").map(([, o]) => JSON.parse(o.body)); expect(requests[0].value).toBe("+231771234567"); expect(requests[1].value).toBeNull();
 });
@@ -127,4 +131,14 @@ it("closing an optional editor refreshes changes already saved on an earlier ste
   await user.click(await screen.findByRole("button", { name: "Edit Profile" })); await user.clear(await screen.findByLabelText("Organization username")); await user.type(screen.getByLabelText("Organization username"), "saved_school");
   await user.click(screen.getByRole("button", { name: "Save and continue" })); await screen.findByLabelText("Organization profile picture");
   await user.click(screen.getByRole("button", { name: "Close editor" })); await screen.findByText("@saved_school"); expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("keeps a staff review link behind required setup until the last step is saved", async () => {
+  const f = mount(server({ ...initial, username: "saved_school", photo, nextStep: 5, version: 4 }),
+    `/organization-workspace/${id}/applications?review=98261ad1-0daa-4444-befd-128a8d4da04b`);
+  const dialog = await screen.findByRole("dialog", { name: "Organization Setup" });
+  expect(screen.queryByText("Private application review")).toBeNull();
+  await f.user.click(within(dialog).getByRole("button", { name: "Skip and finish" }));
+  await screen.findByRole("heading", { name: "Private application review" });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
