@@ -149,6 +149,47 @@ function AttendanceReview({ data, save, busy }) {
   </>;
 }
 
+function Threads({ data, busy, save }) {
+  const { instructor, reports, posts } = data;
+  const send = (kind,fields) => save(kind,{...fields,offeringId:data.offering.id});
+  const remove = post => !post.hidden && <button disabled={busy} onClick={() => {
+    if (window.confirm("Hide this message and its replies?")) send("hide",{id:post.id});
+  }}>Hide post</button>;
+  const message = post => <>
+    <strong>{post.pinned && "Pinned · "}{post.kind} · @{post.author.username}</strong>
+    <p>{post.body}</p>
+    {instructor ? remove(post) : <details><summary>Report message</summary>
+      <form onSubmit={e => {e.preventDefault(); send("report",{postId:post.id,category:new FormData(e.currentTarget).get("category")});}}>
+        <label>Reason<select name="category">{["HARASSMENT","PRIVACY","SPAM","OTHER"].map(v => <option key={v}>{v}</option>)}</select></label>
+        <button disabled={busy}>Send report</button>
+      </form></details>}
+  </>;
+  return <>
+    {instructor && reports.length > 0 && <section><h3>Reports awaiting review</h3>
+      {reports.map(r => <article key={r.id}><strong>{r.category}</strong><p>{r.post.body}</p>
+        {remove(r.post)}<button disabled={busy} onClick={() => send("review",{id:r.id})}>Mark reviewed</button></article>)}
+    </section>}
+    {posts.map(post => <article key={post.id}>
+      {message(post)}
+      {post.kind === "ANNOUNCEMENT" ? instructor && <>
+        <button disabled={busy} onClick={() => send("pin",{id:post.id,pinned:!post.pinned})}>{post.pinned ? "Unpin" : "Pin"} announcement</button>
+        <details><summary>Edit announcement</summary>
+          <form onSubmit={e => {e.preventDefault(); send("revise",{id:post.id,body:new FormData(e.currentTarget).get("body")});}}>
+            <label>Announcement<textarea required name="body" maxLength={8000} defaultValue={post.body} /></label>
+            <button disabled={busy}>Save announcement</button>
+          </form></details></> : <>
+        {instructor && <button disabled={busy} onClick={() => send("lock",{id:post.id,locked:!post.locked})}>{post.locked ? "Unlock" : "Lock"} discussion</button>}
+        {post.replies.map(reply => <article key={reply.id}>{message(reply)}</article>)}
+        {post.locked ? <p>Replies closed</p> : <details><summary>Reply</summary>
+          <form onSubmit={e => {e.preventDefault(); send("reply",{parentId:post.id,body:new FormData(e.currentTarget).get("body")});}}>
+            <label>Your reply<textarea required maxLength={8000} name="body" /></label>
+            <button disabled={busy}>Post reply</button>
+          </form></details>}
+      </>}
+    </article>)}
+  </>;
+}
+
 function Classroom({ data, save, busy }) {
   const { modules, instructor, offering, attendance } = data;
   const lessons = modules.flatMap(m => m.degreeLessonRows);
@@ -180,8 +221,7 @@ function Classroom({ data, save, busy }) {
         </div>)}</article>)}
     </section>
     <section><h2>Class conversations</h2><Editor name="discussion" {...{data,save,busy}} />
-      {data.posts.map(post => <article key={post.id}><strong>{post.kind} · @{post.author.username}</strong><p>{post.body}</p>
-        {instructor && <button disabled={busy} onClick={() => save("hide",{offeringId:offering.id,id:post.id})}>Hide post</button>}</article>)}</section>
+      <Threads {...{data,busy,save}} /></section>
     <section><h2>Attendance</h2>{!attendance.length && <p>No attendance recorded yet.</p>}
       {!instructor && !data.truncated && presence.length > 0 && <p>{Math.round(100 * presence.filter(r => r.mark !== "ABSENT").length / presence.length)}% attended, excluding excused sessions</p>}
       <AttendanceReview {...{data,save,busy}} /></section>

@@ -53,3 +53,7 @@ The #211 tree includes 89d6b58 (#212) unchanged. Do not discard its login, notif
 ### Admission placement contract
 
 A manager can map a new DegreeProgram to a published Program owned by the same organization. The mapping is optional and immutable. A registrar selects a matching accepted application and curriculum. Resolve identity on the server, retain only the admission reference and issue a REGISTERED profile. Activation and course registration remain separate. Return no application answers, contact data, documents or decisions for other programs. Serialize use of one admission across academic engines. Add nullable references only. Rollback disables conversion without deleting historical links.
+
+### Private classroom conversations
+
+Add a single level of replies using a composite reference to the same campus and offering. Assigned instructors control topic locks, announcement pins and removal. Preserve removed messages for review and hide the entire thread when the parent is hidden. Collect one private report per reporter per post with a category and review status. Reviewers must be assigned instructors. Do not include reporter identities in the classroom payload. Keep content and reports outside public posts, feeds, search and email. Use existing audit events for moderation actions.

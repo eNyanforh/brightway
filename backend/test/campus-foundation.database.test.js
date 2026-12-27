@@ -343,7 +343,22 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(issue("complete", { offeringId, lessonId }, one.actor));
       await issue("publish", { offeringId, id: lessonId, type: "lesson", published: true });
       await issue("complete", { offeringId, lessonId }, one.actor);
-      await issue("post", { offeringId, kind: "DISCUSSION", body: "Question" }, one.actor);
+      const topic = await issue("post", { offeringId, kind: "DISCUSSION", body: "Question" }, one.actor);
+      const reply = { offeringId, parentId:topic.id, body:"Response" };
+      const answer = await issue("reply",reply);
+      await assert.rejects(issue("reply",reply,two.actor));
+      const lock = { offeringId, id:topic.id, locked:true };
+      await assert.rejects(issue("lock",lock,one.actor),{status:403});
+      await issue("lock",lock);
+      await assert.rejects(issue("reply",reply,one.actor),{status:404});
+      const report = await issue("report",{offeringId,postId:answer.id,category:"SPAM"},one.actor);
+      assert.equal((await room(one.actor)).reports.length,0);
+      const alerts = (await room(owner.actor)).reports;
+      assert.equal(alerts.length,1);
+      assert.equal("reporterId" in alerts[0],false);
+      await issue("review",{offeringId,id:report.id});
+      await issue("hide",{offeringId,id:topic.id});
+      assert.equal((await room(one.actor)).posts.length,0);
       const attendance = { offeringId, studentId, mark: "PRESENT", heldOn: "2030-01-29" };
       await assert.rejects(issue("attendance", attendance, one.actor), { status: 403 });
       const mark = await issue("attendance", attendance);
@@ -415,6 +430,8 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.organizationInvitation.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
+    await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
+    await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
     for (const entity of ["Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }

@@ -126,8 +126,13 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         resources: { where: { archived: false }, select: { id: true, contentType: true, size: true } },
         _count: { select: { degreeProgressRows: instructor ? true : { where: { studentId: me.id } } } },
       } } } });
-    const posts = await db.degreePost.findMany({ where: { ...scope, hidden: false }, orderBy: { createdAt: "desc" }, take: 50,
-      select: { id: true, kind: true, body: true, createdAt: true, author: accountView } });
+    const fields = { id:true, kind:true, body:true, createdAt:true, author:accountView };
+    const posts = await db.degreePost.findMany({ where: { ...scope, hidden:false, parentId:null },
+      orderBy: [{pinned:"desc"},{createdAt:"desc"},{id:"asc"}], take:50,
+      select:{ ...fields, pinned:true, locked:true, replies:{ where:{hidden:false},
+        orderBy:[{createdAt:"desc"},{id:"asc"}], take:20, select:fields } } });
+    const reports = instructor ? await db.degreeReport.findMany({ where:{ ...key, reviewed:false, post:{ offeringId } },
+      orderBy:{createdAt:"asc"}, take:100, select:{id:true,category:true,post:{select:{id:true,body:true,hidden:true}}} }) : [];
     const attendance = await db.degreeAttendance.findMany({ where: { ...scope, ...(!instructor && { studentId: me.id, finalizedAt: { not: null } }) },
       ...(instructor && { include: { student: { select: { number: true } } } }), orderBy: [{ heldOn: "desc" },{ id: "asc" }], take: 501 });
     const history = instructor ? await db.virtualCampusAudit.findMany({ where: { ...key, action: "ATTENDANCE_REVIEW",
@@ -139,7 +144,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     const meetings = sessions.map(({ url, ...session }) => ({ ...session,
       ...(!session.cancelled && session.startsAt <= now() && session.endsAt > now() && { url }),
     }));
-    return { offering, instructor, modules, posts, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, uploads: !!materialStorage };
+    return { offering, instructor, modules, posts, reports, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, uploads: !!materialStorage };
   }
 
   async function change(ctx, kind, data) {
@@ -221,11 +226,23 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       return previous ? patch("enrollment", previous.id, state) : create("enrollment", { ...data, ...state });
     }
 
-    if (["meeting","cancel","module","lesson","publish","post","hide","attendance","correct","finalize","complete"].includes(kind)) {
+    if (["meeting","cancel","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","attendance","correct","finalize","complete"].includes(kind)) {
       const { offeringId, ...values } = data;
       const { instructor, enrolled, offering } = await room(offeringId);
       if (kind === "post" && (instructor || data.kind === "DISCUSSION")) {
         return create("post", { ...data, authorId: accountId, hidden: false });
+      }
+      if (kind === "reply") {
+        await get("post",data.parentId,{ offeringId, kind:"DISCUSSION", hidden:false, locked:false, parentId:null });
+        return create("post",{ ...data, authorId:accountId, kind:"DISCUSSION", hidden:false });
+      }
+      if (kind === "report") {
+        const post = await get("post",data.postId,{ offeringId, hidden:false });
+        if (post.parentId) await get("post",post.parentId,{ offeringId, hidden:false });
+        if (post.authorId === accountId) throw denied();
+        const identity = { ...key, postId:post.id, reporterId:accountId };
+        return db.degreeReport.upsert({ where:{ campusId_postId_reporterId:identity },
+          create:{ ...identity, category:data.category }, update:{} });
       }
       if (kind === "complete") {
         if (!enrolled) throw denied();
@@ -252,6 +269,18 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       if (kind === "publish") {
         await get(data.type, data.id, data.type === "module" ? { offeringId } : { module: { offeringId } });
         return patch(data.type, data.id, { published: data.published });
+      }
+      if (kind === "review") {
+        const report = await db.degreeReport.findFirst({ where:{ ...key, id:data.id, reviewed:false, post:{ offeringId } } });
+        if (!report) throw missing();
+        return db.degreeReport.update({ where:{id:report.id}, data:{reviewed:true} });
+      }
+      if (["lock","pin","revise"].includes(kind)) {
+        const post = await get("post",data.id,{ offeringId, hidden:false, parentId:null,
+          kind:kind === "lock" ? "DISCUSSION" : "ANNOUNCEMENT" });
+        if (kind === "revise" && post.authorId !== accountId) throw denied();
+        const field = { lock:"locked", pin:"pinned", revise:"body" }[kind];
+        return patch("post",post.id,{ [field]:data[field] });
       }
       if (kind === "hide") {
         await get("post", data.id, { offeringId });
