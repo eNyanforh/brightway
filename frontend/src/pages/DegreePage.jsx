@@ -149,6 +149,31 @@ function LessonFiles({ lesson, instructor, offering }) {
     {error && <p role="alert">{error}</p>}
   </>;
 }
+function RollCall({data,busy,save}) {
+  if (!data.roster.length) return <p>No active students on the roster.</p>;
+  const submit = event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const heldOn = form.get("heldOn");
+    const finalize = form.has("finalize");
+    const marks = data.roster.map(({student}) => ({studentId:student.id,mark:form.get(student.id)}));
+    if (window.confirm((finalize ? "Publish " : "Save as drafts · ") + marks.length + " marks for " + heldOn + "?"))
+      save("rollCall",{offeringId:data.offering.id,heldOn,finalize,marks});
+  };
+  return <details><summary>Take roll call</summary>
+    <form onSubmit={submit}>
+      <p>For a new class date only. Existing marks cannot be overwritten.</p>
+      <label>Class date<input name="heldOn" type="date" required /></label>
+      {data.roster.map(({student}) => <label key={student.id}>{describe(student)}
+        <select name={student.id} required defaultValue="">
+          <option value="">Choose mark</option>{options.mark.map(m => <option key={m}>{m}</option>)}
+        </select></label>)}
+      <label><input type="checkbox" name="finalize" /> Finalize and notify the full roster</label>
+      <button disabled={busy}>Save roll call</button>
+    </form>
+  </details>;
+}
+
 function AttendanceReview({ data, save, busy }) {
   const { attendance, instructor, offering, history, amend, truncated } = data;
   const rows = attendance.filter(a => a.finalizedAt);
@@ -263,7 +288,7 @@ function Classroom({ data, save, busy }) {
     <p>{offering.course.objectives}</p>
     {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress aria-label="Lessons completed" value={done.length} max={total} /> {done.length} of {total} lessons
       {done.length < lessons.length && <p><a href={"#lesson-" + lessons.find(l => !l._count.degreeProgressRows).id}>Continue learning</a></p>}</section>}
-    {instructor && <section><h2>Teaching tools</h2>{["module","lesson","announcement","attendance","meeting"].map(name =>
+    {instructor && <section><h2>Teaching tools</h2><RollCall {...{data,busy,save}} />{["module","lesson","announcement","attendance","meeting"].map(name =>
       <Editor key={name} {...{name,data,save,busy}} />)}</section>}
     {data.meetings.length > 0 && <section><h2>Live classes</h2>
       {data.meetings.map(session => <article key={session.id}>

@@ -70,6 +70,8 @@ export const degreeInputs = Object.freeze({
   hide: form({ offeringId: id, id }),
   finalize: form({ offeringId: id, id, revision: count }),
   correct: form({ offeringId: id, id, revision: count, reason: label, mark: z.enum(["PRESENT","ABSENT","LATE","EXCUSED"]) }),
+  rollCall: form({offeringId:id,heldOn:z.iso.date(),finalize:z.boolean(),marks:z.array(form({studentId:id,mark:z.enum(["PRESENT","ABSENT","LATE","EXCUSED"])})).min(1).max(500)})
+    .refine(r => new Set(r.marks.map(m=>m.studentId)).size===r.marks.length),
   attendance: form({ offeringId: id, studentId: id, heldOn: z.iso.date(), mark: z.enum(["PRESENT","ABSENT","LATE","EXCUSED"]) }),
   complete: form({ offeringId: id, lessonId: id }),
 });

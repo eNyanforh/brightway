@@ -1,3 +1,4 @@
+import { recordRollCall } from "./degree-roll-call.js";
 import { notifyClass } from "./degree-notices.js";
 import { appointments, changeAppointment, leadership } from "./degree-appointments.js";
 import { addDrop, changeCalendar, checkClassDate } from "./degree-calendar.js";
@@ -299,7 +300,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       return previous ? patch("enrollment", previous.id, state) : create("enrollment", { ...data, ...state });
     }
 
-    if (["meeting","cancel","reference","editModule","editLesson","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","attendance","correct","finalize","complete"].includes(kind)) {
+    if (["meeting","cancel","reference","editModule","editLesson","module","lesson","publish","post","reply","lock","pin","report","review","revise","hide","rollCall","attendance","correct","finalize","complete"].includes(kind)) {
       const { offeringId, ...values } = data;
       const { instructor, enrolled, offering } = await room(offeringId);
       if (kind === "post" && (instructor || data.kind === "DISCUSSION")) {
@@ -380,9 +381,10 @@ export function degreeService({ transaction, now, materialStorage = privateMater
             finalized: !!result.finalizedAt, reason: data.reason ?? "Finalized" } } });
         return result;
       }
-      if (kind === "attendance") {
+      if (kind === "attendance" || kind === "rollCall") {
         const date = new Date(data.heldOn);
         if (date < offering.term.start || date >= offering.term.end || date > now()) throw fail(400, "Select an elapsed class date in this term.");
+        if (kind === "rollCall") return recordRollCall(ctx,data,now());
         if (!await db.degreeEnrollment.findFirst({ where: { ...ctx.members, offeringId, studentId: data.studentId } })) throw missing();
         return create("attendance", data);
       }
