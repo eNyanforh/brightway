@@ -268,3 +268,7 @@ Migration 001600 adds draft snapshots and revision checks. POST degree/editCours
 ### Record navigation
 
 GET degree accepts separate positive page numbers for faculty, department, program, curriculum, year, term, course, student, offerings, available, admission, requests and source. Pages contain up to 50 items with deterministic secondary sorting. Dashboard controls also update form selection lists. Search filters only the displayed page. Classroom replies, attendance exports and dashboard activity summaries retain independent limits.
+
+### Separation of duties
+
+Registrars who also study cannot create their own academic profiles, approve or decline their own requests, change their own status or bypass student selection. Section teachers and staff with assessment duties cannot be active or pending learners in the same section. Dual-role database tests exercise these restrictions. No schema changes.

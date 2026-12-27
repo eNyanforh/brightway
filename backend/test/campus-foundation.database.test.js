@@ -340,6 +340,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const offer = { termId, courseId, section: "A", capacity: 1, username: await username(owner), room: "101", weekday: 2, mode: "PHYSICAL", startMinute: 480, endMinute: 540 };
       const { id: offeringId } = await issue("offering", offer);
       await assert.rejects(issue("offering", { ...offer, section: "B" }), { status: 409 });
+      await assert.rejects(issue("student",{curriculumId,username:await username(owner)}),{status:403});
       const students = await Promise.all([one,two].map(async a => issue("student", { curriculumId, username: await username(a) })));
       assert.deepEqual(students.map(r => r.number).sort(), ["BWU-2030-000001","BWU-2030-000002"]);
       for (const row of students) await issue("status", { studentId: row.id, expected: "REGISTERED", status: "ACTIVE" });
@@ -385,7 +386,15 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("retract", { requestId }, one.actor);
       await issue("request", { offeringId }, one.actor);
       await assert.rejects(issue("decide", { requestId, approve:true }), { status: 409 });
-      await issue("decide", { requestId:(await queue())[0].requestId, approve:true });
+      const dual = await db.organizationMembership.create({data:{organizationId:school.id,accountId:one.id,role:"STAFF"}});
+      const grantRow = await db.campusPermissionGrant.create({data:{campusId:school.id,membershipId:dual.id,
+        scope:"HIGHER_EDUCATION",permission:"organization.campus.register",enabled:true}});
+      const decisionInput = {requestId:(await queue())[0].requestId,approve:true};
+      await assert.rejects(issue("decide",decisionInput,one.actor),{status:403});
+      await assert.rejects(issue("status",{studentId,expected:"ACTIVE",status:"DEFERRED"},one.actor),{status:403});
+      await assert.rejects(issue("duty",{offeringId,username:await username(one),duty:"EXAM_OFFICER"}),{status:409});
+      await db.campusPermissionGrant.updateMany({where:{campusId:school.id,membershipId:dual.id,permission:grantRow.permission},data:{enabled:false,version:{increment:1}}});
+      await issue("decide",decisionInput);
       assert.equal((await queue()).length,0);
       await assert.rejects(issue("enroll", { studentId: students[1].id, offeringId }), { status: 409 });
       const room = actor => campus.degreeRoom(actor, school.id, offeringId);

@@ -12,6 +12,9 @@ export async function changeDuty(ctx,kind,data,active,instant) {
     const member = await db.organizationMembership.findFirst({where:{organizationId:key.campusId,enabled:true,role:"STAFF",
       account:{username:data.username,status:"ACTIVE",emailVerifiedAt:{not:null}}}});
     if (!member) throw fail(404,"Choose active staff.");
+    if (await db.degreeEnrollment.findFirst({where:{...key,offeringId:data.offeringId,
+      status:{in:["PENDING","ACTIVE"]},student:{accountId:member.accountId}}}))
+      throw fail(409,"Choose staff who are not registered in this section.");
     return db.degreeDuty.create({data:{...key,membershipId:member.id,memberVersion:member.version,role:data.duty,offeringId:data.offeringId}});
   }
   const {offeringId} = data;
