@@ -1,0 +1,64 @@
+# Virtual Campus MVP acceptance tracker
+
+Developer B · 2026-12-27 · target 2027-01-31 · release blocked
+
+## Phase 1 evidence and integration boundary
+
+Main 6bde6f6 (#200). Merged #179 removed mounts, staff permissions and navigation while retaining Prisma data. See docs/virtual-campus-retirement.md for historical decisions. AppRoutes redirects legacy links to Organization. The Campus service rechecks session, account, approved organization and enabled membership. Eligibility requires verified Liberia operation and product availability. Verify university categories before widening eligibility.
+
+Open #184–187 overlap. #187 at ff5cee1 contains cumulative workspace work including three migrations. Its enabledEngines backfill assumes the legacy engine. Reconcile migration order, permissions and route ownership before importing any of them. Do not merge duplicate mounts. Review #177 separately. Keep billing dormant.
+
+Shared change proposed here only in backend/src/routes/index.js. Restore GET /organization-workspace/:organizationId/campus via the existing authenticated router in development/test only. Set VIRTUAL_CAMPUS_PREVIEW_ENABLED=true and VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS to comma-separated UUIDs. Unset to roll back. No writes, schema, Opportunities, navigation or authentication changes. Coordinate with Developer A before integration.
+
+## Acceptance matrix
+
+Source evidence is provisional. Record commit and command for implemented code, result for tested code, journey evidence for verified behavior and recovery plus release approval for production readiness. No journey verified yet.
+
+| Area | Evidence on main | Pending acceptance |
+|---|---|---|
+| A | Dormant setup, eligibility and audit service | Register and verify all institution types, configure admins, departments, programs, years and terms |
+| B | GradeSchoolRegistration and TvetEnrolment | Invite, admit, enroll existing account, change status and verify learner profile and progress. Admission alone grants nothing |
+| C | Teaching permission referenced but absent from active staff path | Invite lecturer, restrict roster and grading by assignment, revoke access |
+| D | TVET modules and Learning service | Publish objectives, lessons, private documents and recordings. Confirm enrolled access, announcements and progress |
+| E | Both engines retain schedules and attendance | Verify participation, discussions, resources and attendance edits. Native live video unverified and optional |
+| F | Submission workflow unverified | Test deadline boundaries, late policy, text/file history, feedback and notification |
+| G | Assessment and score models retained | Schedule quiz and exam, protect keys, enforce attempts, grade choice and written responses, publish |
+| H | Scores and results retained | Check gradebook, semester totals, personal results and scoped exports |
+| I | Campus entry retired | Verify dashboards, deadlines, errors, empty/loading states, keyboard and mobile navigation |
+| J | Sprint 7 excludes admissions from AI entitlement | No Campus AI route enabled here. Locate provider and verify disabled flag, active enrollment, minor privacy, retention, token and spend limits before exposure |
+
+## Release evidence required
+
+1. Use two institutions and distinct admin, lecturer, learner and outsider sessions. Verify registration, setup, program creation, invitations and course enrollment.
+2. Publish and access a lesson, assign work, submit, grade and receive feedback. Verify notifications and search never leak unpublished records.
+3. Deny outsider, revoked staff and cross-institution reads, writes, files and exports. Verify audit records, origin checks, rate limits and private storage.
+4. Run backend/frontend suites, PostgreSQL migration from populated and empty databases, backup restore and record comparisons, browser journeys, accessibility, mobile, load and Opportunities regressions. Capture CI links and failures.
+
+Next gate is authenticated preview integration against PostgreSQL. No production verification or migration performed.
+
+
+## Restoration decision log · 27 December 2026
+
+This entry supersedes the read-only preview plan above. Under implementation, isolated development/test data only. No production activation. Base 6bde6f6. No review threads or conversation comments returned for the seven reviewed PRs.
+
+| PR | Decision |
+|---|---|
+| #177 | Port serial registration reads to avoid concurrent queries on one transaction. Defer shared error middleware. |
+| #179 | Retain data preservation, dormant worker and production closure. Replace retirement behavior only in preview. |
+| #184 | Recover the dual-engine backfill through #187 once. Reject empty allowlist entries. |
+| #185 | Use cumulative tenant constraints, scoped grants and engine configuration. Stop migration on inconsistent data. |
+| #186 | Use cumulative versioned onboarding and resume flow. |
+| #187 | Port selected snapshot ff5cee1, 12 commits behind main. Preserve Job relations and models at all three schema conflicts and current organization page changes. Do not merge earlier branches on top. |
+| #201 | Superseded by this router. All four Actions succeeded on 13608c4. Do not mount both. |
+
+### Phase 2 review boundaries
+
+Coordinate schema, route registration, configuration, shared navigation and Organization workspace before merging. No changes to account authentication or Opportunities logic. Preview requires explicit NODE_ENV development or test, VIRTUAL_CAMPUS_PREVIEW_ENABLED=true and VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS set to comma-separated organization UUIDs. Use disposable data only. Academic registrations may invoke existing internal billing logic. Never connect preview to production services.
+
+Implemented for review under /organization-workspace/:organizationId/campus are onboarding, completion, setup, activate, pause, resume, settings, workspace sections, engines, configuration, membership grants, history, announcements and academic APIs. Learner access uses /my-campus. No claim of end-to-end verification. Reuse existing membership invitations. Verify suspension, replay and revocation before acceptance.
+
+Grade School handles class/section/period schooling. TVET handles training programs and intakes. Neither establishes degree credits, faculties or university semester progression. Keep degree enrollment blocked pending a separate higher education model with institution-scoped departments, catalog, course offerings and credit records. Never map a university degree silently to training.
+
+Migrations in order: enabled_engines, domain_foundation, onboarding. Before staging take a consistent pg_dump -Fc snapshot and restore with pg_restore --exit-on-error into a new isolated database. Compare campus IDs, enrollments, grades, grants and Opportunities counts before and after migrate deploy. Replay migrations and run isolation tests. On failure stop writes, preserve evidence, restore into a separate database and validate counts and relationships before any approved cutover. Do not reset or drop source records.
+
+Remaining gates include all 20 journey checks, invitations and enrollment lifecycle, course-scoped lecturer access, student/guardian privacy, suspension, duplicates, browser/mobile accessibility, real backup recovery and regression evidence. No production sign-off.
