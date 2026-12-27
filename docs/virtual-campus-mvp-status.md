@@ -188,3 +188,7 @@ Under implementation after #219. Migration 001000 adds sequential, archived and 
 ### Role dashboard activity
 
 Under implementation after #220. GET degree derives current academic period, pending course approvals and a manager-only event summary. Instructor totals include active enrollment across the visible timetable. Learners receive released lesson progress and finalized attendance. Announcements and upcoming external sessions are limited to enrolled or assigned sections without meeting URLs. Counts for timetable activity use the existing 200-section page. Full pagination, reminders and load profiling remain outstanding.
+
+### Calendar and institutional details
+
+Under implementation after #221. Migration 001100 adds calendar windows. POST degree/window, degree/cancelWindow and degree/closeTerm are manager-only. Add/drop extensions apply to course registration and withdrawal. Holidays block new scheduled external meetings and conflict with existing meetings. Contact and verified address fields use Organization. Weekly recurrence exceptions, cover art and notification delivery remain outstanding.

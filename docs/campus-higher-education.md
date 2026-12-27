@@ -65,3 +65,7 @@ Use a tenant-scoped directed edge between two courses for each prerequisite or c
 ### Module release
 
 Extend DegreeModule with an optional UTC release instant, sequential switch and archive flag. Defaults preserve all existing behavior. A learner needs both publication and a released, unarchived parent module. In sequential modules expose only completed lessons and the first unfinished published lesson up to the first gap. Gate completion and file retrieval independently on the same rule. Archived modules retain history and can be restored by the assigned instructor. Edits preserve completion records.
+
+### Academic calendar boundaries
+
+Keep term.opens and term.closes for normal registration. Add tenant-bound DegreeWindow rows for add/drop, teaching, holidays, examinations and results with half-open UTC bounds inside a term. Require manager authorization for scheduling and term closure. Reject overlapping windows of the same type, teaching/exam overlap and holiday/exam overlap. Block meeting placement on holidays and reject holidays overlapping existing non-cancelled meetings. Closed terms retain enrollment and attendance history. Display verified organization contact and location details without duplicating them.

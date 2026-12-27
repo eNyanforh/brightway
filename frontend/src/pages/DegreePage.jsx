@@ -14,6 +14,7 @@ const flags = ["concurrent", "includeYear", "elective", "published"];
 const numeric = ["width", "maxCredits", "credits", "revision", "hours", "capacity", "weekday", "position", "minutes"];
 const dates = ["start", "end", "opens", "closes"];
 const options = {
+  category:["ADD_DROP","TEACHING","EXAM","HOLIDAY","RESULTS"],
   subtype: ["UNIVERSITY", "COLLEGE", "COMMUNITY_COLLEGE", "PROFESSIONAL"],
   kind: ["SEMESTER", "TRIMESTER", "TERM"], mode: ["PHYSICAL", "ONLINE", "HYBRID"],
   mark: ["PRESENT", "ABSENT", "LATE", "EXCUSED"],
@@ -25,6 +26,7 @@ const forms = {
   department: ["Create department", "facultyId code name"],
   program: ["Create program", "sourceId departmentId code name qualification duration credits description requirements graduation"],
   curriculum: ["Add curriculum level", "programId revision level"],
+  window:["Add calendar event","termId category name start end"],
   year: ["Create academic year", "name start end"],
   term: ["Create academic period", "yearId name kind start end opens closes"],
   course: ["Create course", "curriculumId code name description objectives credits hours elective published"],
@@ -70,7 +72,7 @@ function Editor({ name, data, save, busy }) {
     } else save(name, input);
   };
   return <details><summary>{title}</summary><form onSubmit={submit}>
-    {["year","term"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
+    {["year","term","window"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
     {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
     {name === "place" && <p>Choose a curriculum mapped to the accepted program. Placement requires separate activation.</p>}
     {name === "attendance" && <p>Check the mark before saving. Finalize a mark to share it with the student.</p>}
@@ -270,6 +272,21 @@ function Dashboard({ data, id, busy, save }) {
   const section = sectionId => describe(data.offerings.find(row => row.id === sectionId));
   const filter = row => describe(row).toLowerCase().includes(query.toLowerCase());
   return <>
+    <details><summary>Institution and contact details</summary>
+      <p>{data.institution} · Verified {new Date(data.contact.verifiedAt).toLocaleDateString()}</p>
+      <p>{[data.contact.email,data.contact.phone,data.contact.website,data.contact.address].filter(Boolean).join(" · ")}</p>
+    </details>
+    <details><summary>Academic calendar</summary>
+      {!data.calendar.length && <p>No upcoming calendar events.</p>}
+      {data.calendar.map(event => <article key={event.id}>
+        <strong>{event.name} · {event.category.replaceAll("_"," ")}</strong>
+        <p>{event.start.slice(0,10)} until {event.end.slice(0,10)} (exclusive, UTC)</p>
+        {data.manager && <button disabled={busy} onClick={()=>{if(window.confirm("Cancel this event?")) save("cancelWindow",{id:event.id});}}>Cancel event</button>}
+      </article>)}
+      {data.manager && data.term.filter(t => !t.closed).map(t => <button key={t.id} disabled={busy} onClick={()=>{
+        if(window.confirm("Close " + t.name + " permanently? This ends registration and classroom access.")) save("closeTerm",{id:t.id});
+      }}>Close period · {t.name}</button>)}
+    </details>
     {data.current && <p>Current period · {data.current.year.name} · {data.current.name}</p>}
     {data.teaching && <p>Teaching · {data.teaching.sections} sections · {data.teaching.students} distinct students</p>}
     {data.sessions?.length > 0 && <section><h2>Live class schedule</h2>
@@ -292,7 +309,7 @@ function Dashboard({ data, id, busy, save }) {
     {data.registrar && <section><h2>Academic administration</h2>
       {data.manager && <Editor name="settings" {...{data,busy,save}} />}
       {!data.settings ? <p>Set the institution type, time zone and student numbering rules first.</p> :
-        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","course","requirement","releaseCourse","priorCredit","offering"] : []),...(data.admission.length ? ["place"] : []),"student","status","enroll","withdraw"].map(name =>
+        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","window","course","requirement","releaseCourse","priorCredit","offering"] : []),...(data.admission.length ? ["place"] : []),"student","status","enroll","withdraw"].map(name =>
           <Editor key={name} {...{name,data,busy,save}} />)}</div>}
     </section>}
     <label>Search this page<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>

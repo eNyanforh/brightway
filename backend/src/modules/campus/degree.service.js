@@ -1,3 +1,4 @@
+import { addDrop, changeCalendar, checkClassDate } from "./degree-calendar.js";
 import { degreeActivity } from "./degree-activity.js";
 import { randomUUID } from "node:crypto";
 import { campusError as fail, campusId, campusParse, assessEligibility, enginesEligible } from "./campus.schema.js";
@@ -89,6 +90,12 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     const data = { manager, registrar, teacher, me, institution: org.name, settings: settings && {
       timezone: settings.timezone, subtype: settings.subtype, maxCredits: settings.maxCredits, ...(manager && settings),
     } };
+    const location = org.locations.find(row => row.primary && row.verifiedAt);
+    data.contact = { website:org.website, email:org.contactEmail, phone:org.phoneNumber,
+      address:location && [location.address,location.city,location.region,location.countryCode].filter(Boolean).join(", "),
+      verifiedAt:org.verifiedAt };
+    data.calendar = await db.degreeWindow.findMany({where:{...key,cancelled:false,term:{closed:false},end:{gt:now()}},
+      orderBy:{start:"asc"},take:100});
     data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], take: 200 });
     if (me) {
       data.credits = await db.degreePriorCredit.findMany({ where:{ ...key, studentId:me.id },
@@ -99,7 +106,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       data.offerings = data.offerings.map(row => ({ ...row, enrolled: mine.get(row.id)?.status === "ACTIVE" }));
       const instant = now();
       const available = await db.degreeOffering.findMany({ where: { ...key, ...active,
-        term: { closed: false, opens: { lte: instant }, closes: { gt: instant } },
+        term: { closed:false, OR:[{ opens:{lte:instant}, closes:{gt:instant} },{ windows:{some:addDrop(instant)} }] },
         course: { ...active.course, curriculumId: me.curriculumId },
         degreeEnrollmentRows: { none: { studentId: me.id, status: "ACTIVE" } } },
         select: { id: true, course: { select: { code: true, name: true, credits: true } },
@@ -228,7 +235,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       }
       const previous = await db.degreeEnrollment.findFirst({ where: { ...key, ...data } });
       const offering = await get("offering", data.offeringId, active, offeringView);
-      if (now() < offering.term.opens || now() >= offering.term.closes) throw fail(409, "Registration is closed.");
+      if ((now() < offering.term.opens || now() >= offering.term.closes) &&
+          !await db.degreeWindow.findFirst({where:{...key,termId:offering.termId,...addDrop(now())}})) throw fail(409, "Registration is closed.");
       const credits = new Set((await db.degreePriorCredit.findMany({
         where:{ ...key, studentId:student.id }, select:{courseId:true} })).map(row => row.courseId));
       if (kind === "withdraw") {
@@ -289,6 +297,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       }
       if (!instructor) throw denied();
       if (kind === "meeting") {
+        await checkClassDate(ctx,offering.termId,data.startsAt,data.endsAt);
         if (data.startsAt < offering.term.start || data.endsAt > offering.term.end || data.endsAt <= now()) throw fail(400, "Schedule within the current period.");
         if (await db.degreeMeeting.findFirst({ where: { ...key, cancelled: false, startsAt: { lt: data.endsAt },
           endsAt: { gt: data.startsAt }, offering: { archived: false, teacherId: accountId } } })) throw fail(409, "Lecturer meeting conflict.");
@@ -353,6 +362,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
 
     if (!manager) throw denied();
+    if (["window","cancelWindow","closeTerm"].includes(kind)) return changeCalendar(ctx,kind,data,now());
     if (["requirement","priorCredit","releaseCourse"].includes(kind)) {
       const course = await get("course",data.courseId,{archived:false,curriculum:{program:{archived:false}}});
       if (kind === "releaseCourse") return patch("course",course.id,{published:true});
