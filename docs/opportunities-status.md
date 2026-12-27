@@ -8,7 +8,9 @@
 
 Staff return follow-up on opportunities-staff-return fixes login falling back to Explore for review, vacancy, hiring and hiringJob links. Only the exact applications route and one supported UUID parameter survive login. Access still requires current server authorization. Local checks passed 21 focused tests and a 360px Chromium reviewer journey from expired cookie through password and TOTP to the assigned assessment. A separate supplemental applicant check confirmed HTTP 401, login and recovery of the interview after MFA. These checks do not cover every hosted destination.
 
-On resume verify the staff return PR and its main push. If green, use isolated provider credentials for private storage and hosted recovery. If unavailable, continue the hosted permission and accessibility matrix where possible. Keep Scholarship offer expiry blocked pending an approved deadline and release policy.
+[PR 212](https://github.com/eNyanforh/brightway/pull/212) also preserves an open Jobs report when a new date filter arrives. Only the export control resets so the prior request cannot be reused. The regression opens the report before applying dates and verifies the resulting count and CSV. An earlier organization setup test tried to edit before focus was established. It now verifies dialog focus, and a separate test checks that the private review stays behind required setup. All 33 focused login, redirect and setup tests passed locally.
+
+On resume verify PR 212 and its main push. If green, use isolated provider credentials for private storage and hosted recovery. If unavailable, continue the hosted permission and accessibility matrix where possible. Keep Scholarship offer expiry blocked pending an approved deadline and release policy.
 
 ## Verified baseline
 

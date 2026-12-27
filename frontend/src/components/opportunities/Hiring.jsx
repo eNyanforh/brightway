@@ -312,7 +312,7 @@ function Editor({ action, row, submit, templates, defaultCriteria, cancel, busy 
     </form>
   );
 }
-function Summary({ data, read, disabled }) {
+function Summary({ data, read, disabled, exportKey }) {
   return (
     <details>
       <summary>Recruitment report · filtered applicants</summary>
@@ -328,7 +328,7 @@ function Summary({ data, read, disabled }) {
           </div>
         ))}
       </dl>
-      <AggregateExport filename="recruitment.csv" read={read} disabled={disabled} />
+      <AggregateExport key={exportKey} filename="recruitment.csv" read={read} disabled={disabled} />
     </details>
   );
 }
@@ -461,7 +461,7 @@ export default function Hiring({ org, id, onChange, target, vacancy }) {
           </button>
           {result.summary && (
             <>
-              <Summary key={JSON.stringify(applied)} data={result.summary} disabled={busy || Boolean(error) ||
+              <Summary exportKey={JSON.stringify(applied)} data={result.summary} disabled={busy || Boolean(error) ||
                 start !== (applied.start || "") || end !== (applied.end || "")}
                 read={async signal => (await api.hiringList(org, null, applied, signal)).summary} />
               <button

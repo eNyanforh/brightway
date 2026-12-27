@@ -56,10 +56,11 @@ export async function verifyHiringReport({ service, owner, org, manager, panel, 
   };
   for (const [key, value] of Object.entries(expected)) assert.equal(combined[key], value, key);
   if (workspace) await workspace(owner, application, async (view, page) => {
+    // Applying a new cohort must not collapse a report already being read.
+    await view.getByText(/Recruitment report/).click();
     await view.getByLabel("Submitted from").fill(date);
     await view.getByLabel("Through", { exact: true }).fill(date);
     await view.getByRole("button", { name: "Apply dates" }).click();
-    await view.getByText(/Recruitment report/).click();
     await view.locator("dl > div").filter({ has: page.getByText("Applications", { exact: true }) })
       .getByText("3", { exact: true }).waitFor();
     const download = page.waitForEvent("download");
