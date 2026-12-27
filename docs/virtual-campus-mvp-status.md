@@ -264,3 +264,7 @@ CAMPUS_SCAN_ATTACHMENTS enables local ClamAV checks for documents and images. CA
 ### Course lifecycle and weekly scheduling
 
 Migration 001600 adds draft snapshots and revision checks. POST degree/editCourse, duplicateCourse and reschedule are academic manager operations. Copies preserve course requirements without copying enrollment, private content or instructor assignments. Existing publication history remains intact. Changes to recurring schedules check teacher, room and student conflicts and notify active students. One-off exceptions and automated reminder delivery remain outstanding.
+
+### Record navigation
+
+GET degree accepts separate positive page numbers for faculty, department, program, curriculum, year, term, course, student, offerings, available, admission, requests and source. Pages contain up to 50 items with deterministic secondary sorting. Dashboard controls also update form selection lists. Search filters only the displayed page. Classroom replies, attendance exports and dashboard activity summaries retain independent limits.

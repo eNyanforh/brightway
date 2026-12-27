@@ -296,6 +296,13 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const department = await issue("department", { code: "CSE", name: "Computer Science", facultyId: faculty.id });
       const dean = await account("academic");
       const staffRow = await db.organizationMembership.create({data:{organizationId:school.id,accountId:dean.id,role:"STAFF"}});
+      await db.degreeFaculty.createMany({data:Array.from({length:50},(_,i)=>({campusId:school.id,name:"Test "+i,code:"F"+i,archived:false}))});
+      const first = await campus.degreeDashboard(owner.actor,school.id);
+      const last = await campus.degreeDashboard(owner.actor,school.id,{faculty:"2"});
+      assert.equal(first.faculty.length,50);
+      assert.equal(last.faculty.length,1);
+      assert.equal(first.faculty.some(r=>r.id===last.faculty[0].id),false);
+      await assert.rejects(campus.degreeDashboard(owner.actor,school.id,{faculty:"-1"}),{status:400});
       const candidate = await account("degree3");
       const source = await db.program.create({ data: { organizationId: school.id, authorId: owner.id, requestKey: randomUUID(), inputHash: "c".repeat(64), title: "Synthetic admission", description: "Synthetic", type: "SECONDARY", duration: "One year", field: "Education", studyMode: "ON_CAMPUS", countryCode: "LR", location: "Monrovia", requirements: "Synthetic", status: "PUBLISHED" } });
       const cycle = await db.admissionCycle.create({ data: { organizationId: school.id, programId: source.id, authorId: owner.id, requestKey: randomUUID(), inputHash: "d".repeat(64), title: "Synthetic cycle", opensAt: new Date("2029-11-01"), deadline: new Date("2030-04-01"), questions: [], status: "OPEN" } });

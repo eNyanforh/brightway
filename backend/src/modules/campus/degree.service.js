@@ -11,7 +11,7 @@ import { campusMemberPermissions } from "./campus-permissions.js";
 import { assertMfaSession } from "../auth/mfa.service.js";
 import { createsCycle, studentNumber, overlaps, canTransition } from "./degree-policy.js";
 import { materials, privateMaterials } from "./degree-materials.js";
-import { degreeInputs } from "./degree.schema.js";
+import { degreeInputs, degreePages } from "./degree.schema.js";
 
 const engine = "HIGHER_EDUCATION";
 const MANAGE = "organization.campus.academics.manage";
@@ -96,9 +96,18 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     });
   }
 
-  async function dashboard(ctx) {
+  async function dashboard(ctx,pages) {
+    const size = 50;
+    const slice = name => ({skip:((pages[name] ?? 1)-1)*size,take:size+1});
+    const pagination = {};
+    function trim(data,name) {
+      const current = pages[name] ?? 1;
+      const more = data[name].length > size;
+      if (more) data[name].pop();
+      if (more || current>1) pagination[name] = {current,more};
+    }
     const { db, key, org, manager, registrar, teacher, me, settings, visible, accountId } = ctx;
-    const data = { primary:ctx.primary, manager, registrar, teacher, me, institution: org.name, settings: settings && {
+    const data = { pagination,primary:ctx.primary, manager, registrar, teacher, me, institution: org.name, settings: settings && {
       timezone: settings.timezone, subtype: settings.subtype, maxCredits: settings.maxCredits, ...(manager && settings),
     } };
     const location = org.locations.find(row => row.primary && row.verifiedAt);
@@ -107,7 +116,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       verifiedAt:org.verifiedAt };
     data.calendar = await db.degreeWindow.findMany({where:{...key,cancelled:false,term:{closed:false},end:{gt:now()}},
       orderBy:{start:"asc"},take:100});
-    data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], take: 200 });
+    data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" },{id:"asc"}], ...slice("offerings") });
+    trim(data,"offerings");
     data.duties = ctx.duties;
     if (ctx.primary) data.delegations = await db.degreeDuty.findMany({where:{...key,revoked:false},select:{
       id:true,role:true,offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}},
@@ -134,22 +144,25 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         degreeEnrollmentRows: { none: { studentId: me.id, status: "ACTIVE" } } },
         select: { id: true, course: { select: { code: true, name: true, credits: true } },
           section: true, term: { select: { name: true } }, weekday: true, startMinute: true, endMinute: true },
-        orderBy: { id: "asc" }, take: 200 });
+        orderBy: { id: "asc" }, ...slice("available") });
       data.available = available.map(o => ({ ...o, requestId: mine.get(o.id)?.requestId }));
+      trim(data,"available");
     }
     if (registrar) {
       data.source = manager ? await db.program.findMany({ where: { organizationId:key.campusId, status:"PUBLISHED" },
-        select:{id:true,title:true}, orderBy:{title:"asc"}, take:200 }) : [];
+        select:{id:true,title:true}, orderBy:[{title:"asc"},{id:"asc"}], ...slice("source") }) : [];
       const eligible = accepted(key.campusId);
       data.admission = await db.admissionApplication.findMany({
         where: { ...eligible, cycle: { ...eligible.cycle, program: { degreePrograms: { some: { ...key, archived:false } } } } },
         select: { id:true, applicant:{ select:{username:true} }, cycle:{ select:{title:true, programId:true} } },
-        orderBy:{ id:"asc" }, take:200 });
-      data.requests = await db.degreeEnrollment.findMany({ where: { ...key, status: "PENDING" }, take: 200,
-        orderBy: { createdAt: "asc" }, select: { requestId: true, student: { select: { number: true, status: true } },
+        orderBy:{ id:"asc" }, ...slice("admission") });
+      data.requests = await db.degreeEnrollment.findMany({ where: { ...key, status: "PENDING" }, ...slice("requests"),
+        orderBy: [{ createdAt: "asc" },{id:"asc"}], select: { requestId: true, student: { select: { number: true, status: true } },
           offering: { select: { section: true, course: { select: { code: true } }, term: { select: { name: true } } } } } });
+      for (const name of ["admission","requests","source"]) trim(data,name);
       for (const name of ["faculty","department","program","curriculum","year","term","course","student"]) {
-        data[name] = await db[model(name)].findMany({ where: key, ...(name === "student" && studentView), orderBy: { createdAt: "desc" }, take: 200 });
+        data[name] = await db[model(name)].findMany({ where: key, ...(name === "student" && studentView), orderBy: [{ createdAt: "desc" },{id:"asc"}], ...slice(name) });
+        trim(data,name);
       }
       data.requirements = await db.degreeRequirement.findMany({where:key, take:500, select:{
         id:true, concurrent:true, course:{select:{code:true}}, required:{select:{code:true}} }});
@@ -465,7 +478,10 @@ export function degreeService({ transaction, now, materialStorage = privateMater
   }
   return {
     ...materials(run, materialStorage),
-    degreeDashboard: (actor, id) => run(actor, id, false, dashboard),
+    degreeDashboard: async (actor,id,input={}) => {
+      const pages = campusParse(degreePages,input);
+      return run(actor,id,false,ctx=>dashboard(ctx,pages));
+    },
     degreeRoom: (actor, id, section) => run(actor, id, false, ctx => classroom(ctx, section)),
     degreeChange(actor, id, kind, input) {
       if (!Object.hasOwn(degreeInputs, kind)) throw missing();

@@ -84,3 +84,9 @@ export const degreeInputs = Object.freeze({
   attendance: form({ offeringId: id, studentId: id, heldOn: z.iso.date(), mark: z.enum(["PRESENT","ABSENT","LATE","EXCUSED"]) }),
   complete: form({ offeringId: id, lessonId: id }),
 });
+
+const page = z.string().regex(/^[1-9][0-9]{0,4}$/).transform(Number).optional();
+export const degreePages = form({
+  faculty:page, department:page, program:page, curriculum:page, year:page, term:page,
+  course:page, student:page, offerings:page, available:page, admission:page, requests:page, source:page,
+});

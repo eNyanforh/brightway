@@ -43,7 +43,7 @@ export function createCampusRoutes({ campus, sessions, clientUrl, nodeEnv, isEna
   // Academic, learner, announcement and billing APIs are not part of Stage 1.
   if (lifecycleOnly) return router;
   const degree = path + "/degree";
-  router.get(degree, [...read, limiter], handle((r, a) => campus.degreeDashboard(a, r.params.organizationId)));
+  router.get(degree, [...read, limiter], handle((r, a) => campus.degreeDashboard(a, r.params.organizationId, r.query)));
   router.get(degree + "/rooms/:section", [...read, limiter], handle((r, a) => campus.degreeRoom(a, r.params.organizationId, r.params.section)));
   router.post(degree + "/:kind", write, handle((r, a) => campus.degreeChange(a, r.params.organizationId, r.params.kind, r.body)));
   const files = degree + "/rooms/:section/lessons/:lesson/files";

@@ -335,11 +335,19 @@ function Classroom({ data, save, busy }) {
       <AttendanceReview {...{data,save,busy}} /></section>
   </>;
 }
-function Dashboard({ data, id, busy, save }) {
+function Dashboard({ data, id, busy, save, changePage }) {
   const [query,setQuery] = useState("");
   const section = sectionId => describe(data.offerings.find(row => row.id === sectionId));
   const filter = row => describe(row).toLowerCase().includes(query.toLowerCase());
   return <>
+    {Object.keys(data.pagination).length>0 && <section aria-label="Record pages"><h2>Record pages</h2>
+      <p>Each list shows up to 50 records. Changing pages updates form choices and clears unsaved edits.</p>
+      {Object.entries(data.pagination).map(([name,{current,more}])=><nav key={name} aria-label={label(name)+" pages"}>
+        <button disabled={busy || current===1} onClick={()=>changePage(name,current-1)}>Previous {label(name)}</button>
+        <span>{label(name)} · Page {current}</span>
+        <button disabled={busy || !more} onClick={()=>changePage(name,current+1)}>Next {label(name)}</button>
+      </nav>)}
+    </section>}
     <details><summary>Institution and contact details</summary>
       <p>{data.institution} · Verified {new Date(data.contact.verifiedAt).toLocaleDateString()}</p>
       <p>{[data.contact.email,data.contact.phone,data.contact.website,data.contact.address].filter(Boolean).join(" · ")}</p>
@@ -386,7 +394,7 @@ function Dashboard({ data, id, busy, save }) {
         <p>{r.department?.name} · {r.qualification} · {r.credits} credits</p></article>)}
     </section>}
     {data.current && <p>Current period · {data.current.year.name} · {data.current.name}</p>}
-    {data.teaching && <p>Teaching · {data.teaching.sections} sections · {data.teaching.students} distinct students</p>}
+    {data.teaching && <p>Teaching on this page · {data.teaching.sections} sections · {data.teaching.students} distinct students</p>}
     {data.sessions?.length > 0 && <section><h2>Live class schedule</h2>
       {data.sessions.map(session => <article key={session.id}>
         <Link to={`/campus/${id}/degree/${session.offeringId}`}>{section(session.offeringId)}</Link>
@@ -470,14 +478,19 @@ export default function DegreePage() {
 }
 function Workspace({ id, room }) {
   const [data,setData] = useState(null), [busy,setBusy] = useState(false), [error,setError] = useState("");
+  const [pages,setPages] = useState({});
+  function changePage(name,value) {
+    setData(null); setMessage(label(name)+" · Page "+value); setError("");
+    setPages(old=>({...old,[name]:String(value)}));
+  }
   const [revision,setRevision] = useState(0), [message,setMessage] = useState("");
   function reload() { setData(null); setError(""); setRevision(v => v + 1); }
   useEffect(() => {
     const c = new AbortController();
-    campusApi.degree(id,room,c.signal).then(v => { if (!c.signal.aborted) setData(v); }).catch(e => { if (!c.signal.aborted) setError(e.message); });
+    campusApi.degree(id,room,c.signal,pages).then(v => { if (!c.signal.aborted) setData(v); }).catch(e => { if (!c.signal.aborted) setError(e.message); });
     window.addEventListener("focus",reload);
     return () => { c.abort(); window.removeEventListener("focus",reload); };
-  },[id,room,revision]);
+  },[id,room,revision,pages]);
   async function save(kind, body) {
     if (busy) return;
     setBusy(true); setError(""); setMessage("");
@@ -495,6 +508,6 @@ function Workspace({ id, room }) {
     <header><span>HIGHER EDUCATION</span><h1>{data?.offering?.course.name || data?.institution || "Academic workspace"}</h1></header>
     {error && <p role="alert">{error} <button onClick={reload}>Reload</button></p>}
     <p role="status">{busy ? "Saving…" : !data && !error ? "Loading…" : message}</p>
-    {data && (room ? <Classroom {...{data,busy,save}} /> : <Dashboard {...{data,id,busy,save}} />)}
+    {data && (room ? <Classroom {...{data,busy,save}} /> : <Dashboard {...{data,id,busy,save,changePage}} />)}
   </main>;
 }
