@@ -248,3 +248,7 @@ Under implementation after #225. Migration 001300 adds nullable lesson metadata.
 ### Period registration after #227
 
 Under implementation. Migration 001400 adds term grading bands and DegreeRegistration with composite scoped foreign keys and one placement per student per term. Existing course enrollments supply backfill data. POST degree/grading and degree/registerTerm separate policy configuration from placement and course enrollment. Six local policy tests passed. Shared schema notice posted on #213. Do not enable production access.
+
+### Bulk classroom attendance
+
+POST degree/rollCall accepts one reviewed selection for every active enrollment on a class date, up to 500 learners. The assigned lecturer may save drafts or finalize and notify. Reject stale rosters and duplicate marks. No new migration. Under implementation with database and browser coverage.

@@ -440,6 +440,14 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const result = await room(one.actor);
       assert.equal(result.roster.length, 0);
       assert.equal(result.attendance.length, 1);
+      const roll = {offeringId,heldOn:"2030-01-30",finalize:true,marks:[{studentId,mark:"PRESENT"}]};
+      await assert.rejects(issue("rollCall",roll,one.actor),{status:403});
+      await assert.rejects(issue("rollCall",{...roll,marks:[...roll.marks,...roll.marks]}),{status:400});
+      await assert.rejects(issue("rollCall",{...roll,marks:[...roll.marks,{studentId:students[1].id,mark:"LATE"}]}),{status:409});
+      const batch = await issue("rollCall",roll);
+      await assert.rejects(issue("rollCall",roll),{status:409});
+      assert.equal((await room(one.actor)).attendance.length,2);
+      assert.equal(await db.platformNotification.count({where:{eventKey:"degree:roll-call:"+batch.id}}),1);
       assert.equal(result.modules[0].degreeLessonRows[0]._count.degreeProgressRows, 1);
       const link = { offeringId, url: "https://meet.google.com/abc-defg-hij", startsAt: "2030-02-01T11:55:00Z", endsAt: "2030-02-01T12:40:00Z" };
       await assert.rejects(issue("meeting", { ...link, url: "https://example.invalid" }), { status: 400 });

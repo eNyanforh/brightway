@@ -217,6 +217,13 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.getByRole("button",{name:"Finalize mark"}).click();
     await expect(page.getByText("Finalized", {exact:true}).first()).toBeVisible();
     await expect(page.getByRole("button",{name:"Correct mark"})).toHaveCount(0);
+    await page.getByText("Take roll call",{exact:true}).click();
+    await page.getByLabel("Class date",{exact:true}).fill(iso(-2).slice(0,10));
+    await page.locator('select[name="' + student.id + '"]').selectOption("PRESENT");
+    await page.getByLabel("Finalize and notify the full roster").check();
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"Save roll call"}).click();
+    await expect(page.getByText("Finalized",{exact:true})).toHaveCount(2);
     await signIn(learner);
     await page.goto(`/campus/${id}/degree`);
     const started = performance.now();
