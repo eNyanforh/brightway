@@ -1,7 +1,7 @@
 name: Campus browser acceptance
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/campus-workspace-recovery']
     paths:
       - 'frontend/**/campus*'
       - 'frontend/**/Campus*'
@@ -24,6 +24,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: npm run test --workspace frontend -- campus-student-invitations.test.jsx
+      - run: npm run lint --workspace frontend
+      - run: npm run build
       - run: npx --no-install playwright install --with-deps chromium
       - name: Check synthetic activation and workspace flows on desktop and mobile
         run: npm run test:browser --workspace frontend -- campus-activation.spec.mjs campus-workspace.spec.mjs
