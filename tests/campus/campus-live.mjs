@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { randomUUID, randomBytes } from "node:crypto";
+import { createOrganizationStaffService } from "../../backend/src/modules/organizations/organization-staff.service.js";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -8,6 +9,7 @@ import { createCampusPreviewRoutes } from "../../backend/src/modules/campus/camp
 import { seedOrganizationProfile } from "../../backend/test-support/organization-profile-seed.js";
 
 test("activate campus, invite a learner and accept without acquiring staff access", async ({ page, context }) => {
+  test.setTimeout(60000);
   const connectionString = process.env.TEST_DATABASE_URL;
   const target = new URL(connectionString);
   if (process.env.GITHUB_ACTIONS !== "true" || target.hostname !== "127.0.0.1" || target.pathname !== "/brightway_campus_browser_test") throw Error("Isolated Actions database required");
@@ -46,11 +48,13 @@ test("activate campus, invite a learner and accept without acquiring staff acces
           verifiedAt: now(), primary: false }] : [])] } } });
     organizations.push(row.id);
     return seedOrganizationProfile(db, row.id, now());
-  }  let server;
+  }
+  let server;
   try {
     await db.productAvailability.upsert({ where: productWhere, create: { product: "VIRTUAL_CAMPUS", countryCode: "LR", enabled: true }, update: { enabled: true } });
     const owner = await account("owner"), learner = await account("learner");
     await account("reviewer");
+    const teacher = await account("teacher");
     const { id } = await org(owner, "LR");
     const app = express(), origin = "http://127.0.0.1:4187";
     const sessions = createSessionService({ prisma: db, now });
@@ -99,6 +103,52 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     expect(await db.gradeSchoolStudent.count({ where: { campusId: id, accountId: learner.id } })).toBe(0);
     await page.goto(`/campus/${id}`);
     await expect(page.getByRole("alert")).toContainText("membership");
+
+    // Continue through the API with the same browser cookie jar. No synthetic
+    // campus responses are used for the grade book or the roster.
+    const root = `http://127.0.0.1:${server.address().port}/api/v1/organization-workspace/${id}/campus`;
+    const api = async (path, data, method = "POST", denied = false) => {
+      const response = await page.request.fetch(root + path, { method, headers: { Origin: origin }, data });
+      const result = await response.json();
+      if (denied) {
+        expect(response.status(), path).toBe(403);
+        return;
+      }
+      expect(response.ok(), path + ": " + result.message).toBe(true);
+      return result.data;
+    };
+    await signIn(owner);
+    const staff = createOrganizationStaffService({ prisma: db, now });
+    const { staffVersion } = await db.organization.findUnique({ where: { id } });
+    const invitation = await staff.invite(owner.id, owner.sessionId, id, {
+      username: teacher.username, expectedStaffVersion: staffVersion, permissions: [], idempotencyKey: randomUUID(),
+    });
+    await staff.respond(teacher.id, teacher.sessionId, invitation.id, { expectedVersion: invitation.version, decision: "ACCEPT" });
+    const member = await db.organizationMembership.findFirstOrThrow({ where: { accountId: teacher.id, organizationId: id } });
+    const campus = await db.virtualCampus.findUniqueOrThrow({ where: { organizationId: id } });
+    await api("/permissions/" + member.id, { expectedVersion: campus.version, expectedGrantVersion: 0,
+      scope: "GRADE_SCHOOL", permission: "organization.campus.teach", enabled: true }, "PUT");
+    const school = (path, ...rest) => api("/grade-school/" + path, ...rest);
+    const year = await school("years", { name: "2029–2030", startsOn: "2029-08-01", endsOn: "2030-07-31" });
+    const semester = await school("periods", { yearId: year.id, kind: "SEMESTER", name: "First semester", startsOn: "2030-01-01", endsOn: "2030-03-31" });
+    const grade = await school("classes", { name: "Grade 10" });
+    const section = await school("sections", { classId: grade.id, name: "A", capacity: 2 });
+    const subject = await school("subjects", { name: "Mathematics", passingMark: 50 });
+    const placement = { periodId: semester.id, sectionId: section.id };
+    const offering = await school("offerings", { ...placement, subjectId: subject.id, mode: "COMPULSORY" });
+    const roster = "offerings/" + offering.id;
+    await signIn(teacher);
+    await school(roster, undefined, "GET", true);
+    await signIn(owner);
+    await school(roster + "/teacher", { username: teacher.username, expectedVersion: 1 }, "PUT");
+    const input = { ...placement, username: learner.username, source: "DIRECT", electiveIds: [] };
+    const registration = await school("registrations", input);
+    expect((await school("registrations", input)).id).toBe(registration.id);
+    await school("registrations/" + registration.id + "/status", { status: "ACTIVE", expectedVersion: 1 }, "PUT");
+    await signIn(teacher);
+    expect((await school(roster, undefined, "GET")).students).toHaveLength(1);
+    await db.organizationMembership.update({ where: { id: member.id }, data: { enabled: false } });
+    await school(roster, undefined, "GET", true);
   } finally {
     if (server) server.close();
     await db.$disconnect();
