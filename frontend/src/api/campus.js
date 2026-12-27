@@ -22,7 +22,7 @@ export const campusApi = {
   material: (id, offering, lesson, file) => base + path(id) + "/degree/rooms/" + encodeURIComponent(offering) +
     "/lessons/" + encodeURIComponent(lesson) + "/files" + (file ? "/" + encodeURIComponent(file) : ""),
   degrees: signal => request("/my-campus/degrees", "GET", undefined, signal),
-  degree: (id, room, signal) => request(path(id) + "/degree" + (room ? "/rooms/" + encodeURIComponent(room) : ""), "GET", undefined, signal),
+  degree: (id, room, signal, pages={}) => request(path(id) + "/degree" + (room ? "/rooms/" + encodeURIComponent(room) : Object.keys(pages).length ? "?" + new URLSearchParams(pages) : ""), "GET", undefined, signal),
   degreeChange: (id, kind, data) => request(path(id) + "/degree/" + kind, "POST", data),
   invitations: (id, engine, signal) => request(invitations(id) + (engine ? "?engine=" + encodeURIComponent(engine) : "/mine"), "GET", undefined, signal),
   inviteStudent: (id, engine, username) => request(invitations(id), "POST", { engine, username }),
