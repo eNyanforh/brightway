@@ -1,7 +1,7 @@
 name: Campus browser acceptance
 on:
   pull_request:
-    branches: [main, 'feature/campus-integrated', 'feature/campus-degree', 'feature/campus-teaching', 'feature/campus-degree-interface', 'feature/campus-materials', 'feature/campus-registration-review', 'feature/campus-attendance-review']
+    branches: [main, 'feature/campus-**', 'fix/campus-**']
     paths:
       - 'frontend/**/campus*'
       - 'frontend/**/Campus*'

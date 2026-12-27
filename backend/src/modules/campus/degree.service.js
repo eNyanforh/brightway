@@ -17,6 +17,11 @@ const model = name => "degree" + name[0].toUpperCase() + name.slice(1);
 const accountView = { select: { username: true, person: { select: { firstName: true, lastName: true } } } };
 const studentView = { include: { account: accountView } };
 const offeringView = { include: { course: true, term: true, teacher: accountView } };
+const accepted = campusId => ({
+  status: "ACCEPTED", withdrawnAt: null, schoolRegistration: null, tvetEnrolment: null, degreeStudent: null,
+  applicant: { status: "ACTIVE", emailVerifiedAt: { not: null } },
+  cycle: { organizationId: campusId, status: { not: "CANCELLED" } },
+});
 const active = { archived: false, term: { closed: false }, course: { archived: false, published: true, curriculum: { program: { archived: false } } } };
 
 export function degreeService({ transaction, now, materialStorage = privateMaterials() }) {
@@ -89,6 +94,13 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       data.available = available.map(o => ({ ...o, requestId: mine.get(o.id)?.requestId }));
     }
     if (registrar) {
+      data.source = manager ? await db.program.findMany({ where: { organizationId:key.campusId, status:"PUBLISHED" },
+        select:{id:true,title:true}, orderBy:{title:"asc"}, take:200 }) : [];
+      const eligible = accepted(key.campusId);
+      data.admission = await db.admissionApplication.findMany({
+        where: { ...eligible, cycle: { ...eligible.cycle, program: { degreePrograms: { some: { ...key, archived:false } } } } },
+        select: { id:true, applicant:{ select:{username:true} }, cycle:{ select:{title:true, programId:true} } },
+        orderBy:{ id:"asc" }, take:200 });
       data.requests = await db.degreeEnrollment.findMany({ where: { ...key, status: "PENDING" }, take: 200,
         orderBy: { createdAt: "asc" }, select: { requestId: true, student: { select: { number: true, status: true } },
           offering: { select: { section: true, course: { select: { code: true } }, term: { select: { name: true } } } } } });
@@ -145,7 +157,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
     if (!settings) throw fail(409, "Configure the institution before continuing.");
     const self = kind === "request" || kind === "retract";
-    if (self || ["student","status","enroll","withdraw","decide"].includes(kind)) {
+    if (self || ["place","student","status","enroll","withdraw","decide"].includes(kind)) {
       if (self ? !me : !registrar) throw denied();
       if (kind === "request") data = { offeringId: data.offeringId, studentId: me.id };
       if (kind === "decide" || kind === "retract") {
@@ -156,9 +168,19 @@ export function degreeService({ transaction, now, materialStorage = privateMater
           status: self ? "CANCELLED" : "DECLINED", requestId: null });
         data = { offeringId: pending.offeringId, studentId: pending.studentId };
       }
-      if (kind === "student") {
+      if (kind === "student" || kind === "place") {
         const curriculum = await get("curriculum", data.curriculumId, { program: { archived: false } });
-        const uid = await account(data.username);
+        let uid;
+        if (kind === "place") {
+          const program = await get("program", curriculum.programId, { archived:false });
+          if (!program.sourceId) throw stale();
+          const eligible = accepted(key.campusId);
+          const admission = await db.admissionApplication.findFirst({
+            where:{ ...eligible, id:data.admissionId, cycle:{ ...eligible.cycle, programId:program.sourceId } },
+            select:{ applicantId:true } });
+          if (!admission) throw missing();
+          uid = admission.applicantId;
+        } else uid = await account(data.username);
         let number = data.number;
         if (number && !manager) throw denied();
         if (!number) {
@@ -169,7 +191,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
           } while (await db.degreeStudent.findFirst({ where: { ...key, number } }));
           await db.degreeSettings.update({ where: key, data: { sequence: counter.sequence } });
         }
-        return create("student", { curriculumId: curriculum.id, accountId: uid, number, status: "REGISTERED" });
+        return create("student", { admissionId:data.admissionId ?? null, curriculumId: curriculum.id, accountId: uid, number, status: "REGISTERED" });
       }
       const student = await get("student", data.studentId);
       if (kind === "status") {
@@ -262,6 +284,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       return patch(data.type, data.id, { archived: true });
     }
     if (kind === "department" && data.facultyId) await get("faculty", data.facultyId, { archived: false });
+    if (kind === "program" && data.sourceId && !await db.program.findFirst({
+      where:{ id:data.sourceId, organizationId:key.campusId, status:"PUBLISHED" }, select:{id:true} })) throw missing();
     if (kind === "program" && data.departmentId) await get("department", data.departmentId, { archived: false });
     if (kind === "curriculum") await get("program", data.programId, { archived: false });
     if (kind === "course") await get("curriculum", data.curriculumId, { program: { archived: false } });

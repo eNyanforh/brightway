@@ -1926,6 +1926,7 @@ enum AdmissionApplicationStatus {
   WITHDRAWN
 }
 model Program {
+  degreePrograms DegreeProgram[]
   @@unique([organizationId, id])
   tvetPrograms TvetProgram[]
   id String @id @default(uuid())
@@ -1979,6 +1980,7 @@ model AdmissionCycle {
   @@index([programId, createdAt, id])
 }
 model AdmissionApplication {
+  degreeStudent DegreeStudent?
   tvetEnrolment TvetEnrolment?
   schoolRegistration GradeSchoolRegistration?
   id String @id @default(uuid())
@@ -3129,6 +3131,9 @@ model DegreeDepartment {
 }
 
 model DegreeProgram {
+  sourceId String?
+  source Program? @relation(fields:[campusId,sourceId], references:[organizationId,id], onUpdate:Restrict, onDelete:Restrict)
+  @@index([campusId,sourceId])
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3223,6 +3228,8 @@ model DegreeCourse {
 }
 
 model DegreeStudent {
+  admissionId String? @unique
+  admission AdmissionApplication? @relation(fields:[admissionId], references:[id], onUpdate:Restrict, onDelete:Restrict)
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
