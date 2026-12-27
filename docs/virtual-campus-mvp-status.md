@@ -67,3 +67,11 @@ Remaining gates include all 20 journey checks, invitations and enrollment lifecy
 
 - #202 backend and shared permissions. First Actions run 52102808675 failed the disabled-path assertion on both Node versions. Keep the preview guard mounted even when disabled to return 404 before unrelated workspace authentication. Explicit raw NODE_ENV prevents the development default from enabling access. Rerun required.
 - #203 frontend. Depends on #202 and shares the identical navigation module. Organization, Learning and authenticated routes expose preview entry only in non-production builds. Primary administrator pause and resume use the current version. Browser and accessibility evidence pending.
+
+### Shared authorization review
+
+The Organization staff response transaction reuses disabled membership IDs. On accepting a fresh invitation, revoke old enabled Campus grants for that membership and institution and log the count. New academic responsibilities require a separate grant. Temporary suspension still blocks access and intentional reactivation retains the assignment. Review with the Organization owner before merging. No invitation payload or Opportunities permission changes. PostgreSQL regression covers expiration, cancellation, wrong recipient, replay and stale access.
+
+#203 proposes an isolated read-only Actions workflow for desktop, mobile and keyboard checks using synthetic responses. These checks do not establish API authorization.
+
+#203 at f4fd7bf, Actions job 161108522632: 14 Playwright checks passed across desktop and mobile, including keyboard skip focus. Fixtures simulate API responses. This does not verify a live institution.

@@ -1,4 +1,5 @@
 import { clearCampusFoundation } from "../test-support/campus-cleanup.js";
+import { createOrganizationStaffService } from "../src/modules/organizations/organization-staff.service.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -256,7 +257,30 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(failing.settings(owner.actor, school.id, { displayName: "Must roll back", contactEmail: null, expectedVersion: version }), /synthetic audit failure/);
       assert.deepEqual(await current(), before);
     });
+    await t.test("fresh staff invitations cannot resurrect previous academic grants", async () => {
+      const staff = createOrganizationStaffService({ prisma: db, now });
+      await db.organizationMembership.update({ where: { id: member.id }, data: { enabled: false } });
+      const invite = async (expiresAt, state = "PENDING") => db.organizationInvitation.create({ data: {
+        organizationId: school.id, senderId: owner.id, recipientId: worker.id,
+        permissions: ["organization.posts.publish"], idempotencyKey: randomUUID(),
+        inputHash: "a".repeat(64), expiresAt, state,
+      } });
+      const respond = row => staff.respond(worker.id, worker.sessionId, row.id, { decision: "ACCEPT", expectedVersion: row.version });
+      const future = new Date(now().getTime() + 60000);
+      await assert.rejects(respond(await invite(now())), { status: 409 });
+      await db.organizationInvitation.deleteMany({ where: { organizationId: school.id, recipientId: worker.id } });
+      await assert.rejects(respond(await invite(future, "CANCELLED")), { status: 409 });
+      const fresh = await invite(future);
+      await assert.rejects(staff.respond(other.id, other.sessionId, fresh.id, { decision: "ACCEPT", expectedVersion: fresh.version }), { status: 404 });
+      assert.equal((await respond(fresh)).state, "ACCEPTED");
+      await assert.rejects(respond(fresh), { status: 409 });
+      assert.equal(await db.campusPermissionGrant.count({ where: { campusId: school.id, membershipId: member.id, enabled: true } }), 0);
+      await assert.rejects(campus.publish(worker.actor, school.id, { requestKey: randomUUID(), title: "Denied", body: "Previous appointment" }), { status: 403 });
+      assert.equal(await db.organizationStaffAudit.count({ where: { organizationId: school.id, entityId: member.id, action: "CAMPUS_GRANTS_REVOKED" } }), 1);
+    });
   } finally {
+    await db.organizationInvitation.deleteMany({ where: { organizationId: { in: organizations } } });
+    await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } });
     await clearCampusFoundation(db, organizations);
     await db.gradeSchoolSubject.deleteMany({ where: { campusId: { in: organizations } } });
     if (oldProduct) await db.productAvailability.update({ where: productWhere, data: { enabled: oldProduct.enabled } });
