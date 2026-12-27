@@ -1,4 +1,4 @@
-import { changeSession } from "./degree-exceptions.js";
+import { changeSession, checkMovedClasses } from "./degree-exceptions.js";
 import { reviseCatalog, reschedule } from "./degree-catalog.js";
 import { changeDuty } from "./degree-duties.js";
 import { recordRollCall } from "./degree-roll-call.js";
@@ -335,6 +335,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         throw fail(409, (edge.concurrent ? "Register first or show credit for " : "Verified credit required for ") + edge.required.code);
       }
       if (registrations.some(r => r.offering.courseId === offering.courseId || overlaps(r.offering, offering))) throw fail(409, "Course already selected or timetable conflict.");
+      await checkMovedClasses(ctx,offering,registrations.map(r=>r.offering),now());
       if (registrations.reduce((n, r) => n + r.offering.course.credits, offering.course.credits) > settings.maxCredits) throw fail(409, "Credit limit exceeded.");
       const size = await db.degreeEnrollment.count({ where: { ...key, offeringId: offering.id, status: "ACTIVE" } });
       if (size >= offering.capacity) throw fail(409, "Section is full.");

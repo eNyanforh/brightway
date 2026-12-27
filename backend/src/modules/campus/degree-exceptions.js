@@ -1,4 +1,4 @@
-import { academicClock } from "./degree-policy.js";
+import { academicClock, movedClassConflict } from "./degree-policy.js";
 import { campusError as fail } from "./campus.schema.js";
 import { checkClassDate } from "./degree-calendar.js";
 
@@ -31,4 +31,19 @@ export async function changeSession(ctx,input,active,instant) {
       await db.degreeMeeting.findFirst({where:{...key,cancelled:false,startsAt:{lt:end},endsAt:{gt:start},offering:{...active,OR:participants}}}))
     throw fail(409,"A lecturer, student or room is unavailable at this time.");
   return db.degreeException.create({data:{...key,offeringId,originalDate,start,end,room}});
+}
+
+export async function checkMovedClasses({db,key,settings},incoming,current,instant) {
+  if (!current.length) return;
+  const scope = {...key,offeringId:{in:[incoming.id,...current.map(r=>r.id)]}};
+  const changes = await db.degreeException.findMany({where:{...scope,OR:[
+    {end:{gt:instant}},{originalDate:{gte:academicClock(instant,settings.timezone).date}}
+  ]}});
+  if (!changes.some(c=>c.start)) return;
+  const exams = await db.degreeSitting.findMany({where:{...scope,cancelled:false,end:{gt:instant}}});
+  const live = await db.degreeMeeting.findMany({where:{...scope,cancelled:false,endsAt:{gt:instant}},
+    select:{offeringId:true,startsAt:true,endsAt:true}});
+  const events = exams.concat(live.map(m=>({offeringId:m.offeringId,start:m.startsAt,end:m.endsAt})));
+  if (movedClassConflict(incoming,current,changes,events,settings.timezone))
+    throw fail(409,"Rescheduled class conflict.");
 }

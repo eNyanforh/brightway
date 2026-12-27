@@ -71,3 +71,16 @@ export function academicClock(instant,timeZone) {
   const date = [fields.year,fields.month,fields.day].join("-");
   return {date,weekday:new Date(date).getUTCDay() || 7,minute:Number(fields.hour)*60+Number(fields.minute)};
 }
+
+// Test both directions. A cancellation removes only its original weekly slot.
+export function movedClassConflict(incoming,current,changes,events,timezone) {
+  const opposite = (a,b) => (a === incoming.id) !== (b === incoming.id);
+  const moves = changes.filter(c => c.start);
+  return moves.some(move => {
+    const from = academicClock(move.start,timezone);
+    const slot = { weekday:from.weekday, startMinute:from.minute, endMinute:academicClock(move.end,timezone).minute };
+    return [incoming,...current].some(row => opposite(move.offeringId,row.id) && overlaps(row,slot) &&
+      !changes.some(c => c.offeringId === row.id && c.originalDate === from.date)) ||
+      [...moves,...events].some(e => opposite(move.offeringId,e.offeringId) && move.start < e.end && e.start < move.end);
+  });
+}

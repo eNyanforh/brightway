@@ -276,3 +276,5 @@ Registrars who also study cannot create their own academic profiles, approve or 
 ### One-off class scheduling
 
 Under implementation. Migration 001700 stores one override per local date and section. POST degree/moveClass and cancelClass check the manager grant, term, weekday and conflicts. Timetable changes are visible on the corresponding section and notify enrolled students. Seven local policy tests passed, including date rollover and seasonal time zone changes.
+
+Both registration and approval recheck one-off moves against existing sections, including uncancelled exams and meetings. Local policy and media tests passed 11 of 11.

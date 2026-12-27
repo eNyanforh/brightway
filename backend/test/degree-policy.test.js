@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { academicClock, validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
+import { movedClassConflict, academicClock, validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
 
 test("institutional numbering uses local year without truncating the sequence", () => {
   const settings = { prefix: "BWU", timezone: "Africa/Monrovia", width: 6, includeYear: true, sequence: 1 };
@@ -45,4 +45,16 @@ test("class dates follow the institution across midnight and seasonal offsets",(
   assert.deepEqual(academicClock(new Date("2027-01-04T00:00:00Z"),"Africa/Monrovia"),{date:"2027-01-04",weekday:1,minute:0});
   assert.deepEqual(academicClock(new Date("2027-01-04T00:00:00Z"),"America/New_York"),{date:"2027-01-03",weekday:7,minute:1140});
   assert.equal(academicClock(new Date("2027-07-04T00:00:00Z"),"America/New_York").minute,1200);
+});
+
+test("late registrations respect moves on either section and exact-date cancellations", () => {
+  const a = {id:"a",weekday:3,startMinute:480,endMinute:540};
+  const b = {id:"b",weekday:5,startMinute:720,endMinute:780};
+  const move = {offeringId:"a",originalDate:"2030-02-13",start:new Date("2030-02-15T12:00Z"),end:new Date("2030-02-15T13:00Z")};
+  const cancel = {offeringId:"b",originalDate:"2030-02-15"};
+  assert.ok(movedClassConflict(a,[b],[move],[],"UTC"));
+  assert.ok(movedClassConflict(b,[a],[move],[],"UTC"));
+  assert.ok(!movedClassConflict(a,[b],[move,cancel],[],"UTC"));
+  assert.ok(movedClassConflict(a,[b],[move,cancel],[{...move,offeringId:"b"}],"UTC"));
+  assert.ok(!movedClassConflict(a,[b],[move,cancel],[{offeringId:"b",start:move.end,end:new Date("2030-02-15T14:00Z")}],"UTC"));
 });
