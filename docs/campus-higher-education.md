@@ -11,3 +11,17 @@ Review shared enum, organization staff response, navigation, workflow triggers a
 ## Integration sequence
 
 The single-revision integration candidate takes #202 then #204 then #206, plus #203 then #205. It supersedes standalone #201 and the earlier cumulative drafts. Do not merge both histories. Run CI against the current checkout. No pinned second checkout or branch pairing. Keep release disabled pending live authorization and user acceptance.
+
+## Application contract
+
+All paths use the existing session. Under /organization-workspace/:organizationId/campus/degree, GET returns the role-filtered workspace and GET /rooms/:section the assigned or enrolled room. POST /:kind accepts only the strict schemas in degree.schema.js and returns the affected ID. Use the trusted client origin for POST. No caches. Personal institution discovery uses /my-campus/degrees. First-page limits are 200 catalog entries, 50 posts and 500 attendance records. Pagination is outstanding.
+
+| Authority | Operations |
+|---|---|
+| Primary administrator | Assign the engine-scoped grants and perform academic operations |
+| Academic manager | Settings, academic hierarchy, timetable, enrollment and manual student numbers |
+| Registrar | Register, change status, place or withdraw students. No course authoring |
+| Assigned lecturer | Modules, lessons, discussions, announcements, attendance for assigned sections |
+| Enrolled student | View published content, post discussions and mark lessons complete |
+
+All other titles confer no additional authority. Do not assume dean, assistant or examinations permissions. Dates use ISO UTC instants, teaching minutes use the institutional timezone. Intervals are half open. Current services cover compulsory and elective classification but lack prerequisite history, self-service selection and full review workflow. Attendance records are unique and cannot be overwritten in the UI. Content is plain text. Do not advertise file uploads or live conferencing here.
