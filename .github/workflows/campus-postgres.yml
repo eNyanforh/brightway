@@ -1,0 +1,52 @@
+name: Campus PostgreSQL acceptance
+on:
+  pull_request:
+    branches: ['feature/campus-academic-foundation']
+permissions:
+  contents: read
+jobs:
+  campus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Placeholder application destinations are never contacted by these jobs.
+      # Keeping them distinct lets the existing test-destination guard run.
+      DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      NODE_ENV: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: brightway
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: brightway_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brightway -d brightway_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate schema and generate client
+        working-directory: backend
+        run: |
+          npx --no-install prisma validate
+          npx --no-install prisma generate
+      - name: Clean isolated PostgreSQL migrations and integration tests
+        env:
+          TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_test
+        run: npm run test:database --workspace backend -- --migrate
+      - name: Confirm migration replay has no pending changes
+        working-directory: backend
+        env:
+          DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_test
+        run: npx --no-install prisma migrate deploy

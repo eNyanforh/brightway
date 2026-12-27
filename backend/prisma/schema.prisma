@@ -38,6 +38,8 @@ enum PersonGender {
 }
 
 model Account {
+  studentInvitations CampusStudentInvitation[] @relation("StudentRecipient")
+  sentStudentInvitations CampusStudentInvitation[] @relation("StudentSender")
   jobEditorDrafts JobEditorDraft[]
   jobSearches JobSearch[]
   campusCharges BillingCharge[]
@@ -2235,6 +2237,7 @@ enum CampusPermissionScope {
 }
 
 model CampusEngineConfiguration {
+  invitations CampusStudentInvitation[]
   campusId String
   campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
   engine CampusEngine
@@ -3039,4 +3042,20 @@ model CompetitionBuffer {
   payload Json?
   updatedAt DateTime @updatedAt
   @@id([organizationId, authorId])
+}
+
+model CampusStudentInvitation {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine
+  configuration CampusEngineConfiguration @relation(fields: [campusId,engine], references: [campusId,engine], onDelete: Restrict)
+  senderId String
+  sender Account @relation("StudentSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipientId String
+  recipient Account @relation("StudentRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  state OrganizationInvitationState @default(PENDING)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@index([recipientId,campusId,state])
+  @@index([campusId,engine,createdAt])
 }
