@@ -448,6 +448,11 @@ export async function journey({
   assert.equal(report.summary["Confirmed hires"], 2);
   assert.equal(report.summary.Expired, 1);
   assert.equal(report.summary.Attended, 2);
+  assert.equal(report.summary["Attendance rate"], "100%");
+  assert.equal(report.summary["No-shows"], 0);
+  assert.equal(report.summary["Recruitment completion"], "100%");
+  // Two hires on Jan 19 at 02:00 UTC, submitted Jan 15 just after noon.
+  assert.equal(report.summary["Average days to hire"], 3.58);
   assert.equal(report.summary["Interview to offer"], "100%");
   assert.equal(report.summary["Offers issued"], 4);
   assert.equal(report.summary.Accepted, 2);
@@ -491,4 +496,12 @@ export async function journey({
     await db.hiringRecord.count({ where: { action: "HIRE", applicationId: { in: apps.map((a) => a.id) } } }),
     2,
   );
+  const checkpoint = now();
+  try {
+    const { verifyHiringReport } = await import("./hiring-report.js");
+    await verifyHiringReport({ service, owner, org, manager, panel, listing, person,
+      payload, move, advance, round, invoke });
+  } finally {
+    advance(checkpoint);
+  }
 }
