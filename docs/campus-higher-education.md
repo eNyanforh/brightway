@@ -110,3 +110,7 @@ Bind a duty to one existing organization staff membership revision and one secti
 ### Private media processing
 
 The R2 classroom bucket remains isolated. Enable short MP4 and MP3 attachments only when a host supplies ClamAV and FFmpeg with current signatures and restricted execution. Invoke fixed binaries without a shell using standard input only. Reject missing tools, timeouts, scanner failures, type mismatches and oversized output. Scan the original and normalized files. Do not send private files to external scanning providers. Retain the existing 5 MiB limit and attachment-only access. No production enablement until operations verifies isolation, resource limits, signature refresh, R2 backup and deletion. Office uploads remain unavailable pending a validated document sanitization path.
+
+### Catalog revisions and timetable changes
+
+Draft course descriptions and credit values are editable with optimistic revision checks. Preserve published history by copying the catalog fields and dependency edges to a new unpublished code within the same curriculum. Never copy participants or content from a classroom. Keep prior draft values in a separate scoped revision table. Changes to the weekly lecturer, room or time require an academic manager and must be checked against active students, authorized teachers and room use. Avoid reassigning an existing live meeting link to a different lecturer.

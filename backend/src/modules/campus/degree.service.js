@@ -1,3 +1,4 @@
+import { reviseCatalog, reschedule } from "./degree-catalog.js";
 import { changeDuty } from "./degree-duties.js";
 import { recordRollCall } from "./degree-roll-call.js";
 import { notifyClass } from "./degree-notices.js";
@@ -410,6 +411,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
 
     if (!manager) throw denied();
+    if (kind === "reschedule") return reschedule(ctx,data,active,now());
+    if (["editCourse","duplicateCourse"].includes(kind)) return reviseCatalog(ctx,kind,data);
     if (["window","cancelWindow","closeTerm"].includes(kind)) return changeCalendar(ctx,kind,data,now());
     if (["requirement","priorCredit","releaseCourse"].includes(kind)) {
       const course = await get("course",data.courseId,{archived:false,curriculum:{program:{archived:false}}});

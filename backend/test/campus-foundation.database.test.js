@@ -323,6 +323,13 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("releaseCourse",{courseId:intro.id});
       await issue("requirement",{courseId,requiredId:intro.id,concurrent:false});
       await assert.rejects(issue("requirement",{courseId:intro.id,requiredId:courseId,concurrent:true}),{status:409});
+      const copy = await issue("duplicateCourse",{courseId,code:"CS2"});
+      const edit = {courseId:copy.id,name:"Systems",description:"Systems",objectives:"Develop",credits:4,hours:40,elective:true,revision:1};
+      await issue("editCourse",edit);
+      await assert.rejects(issue("editCourse",edit),{status:409});
+      await assert.rejects(issue("editCourse",{...edit,courseId}),{status:409});
+      assert.equal(await db.degreeRevision.count({where:{courseId:copy.id}}),1);
+      assert.equal(await db.degreeRequirement.count({where:{courseId:copy.id}}),1);
       const offer = { termId, courseId, section: "A", capacity: 1, username: await username(owner), room: "101", weekday: 2, mode: "PHYSICAL", startMinute: 480, endMinute: 540 };
       const { id: offeringId } = await issue("offering", offer);
       await assert.rejects(issue("offering", { ...offer, section: "B" }), { status: 409 });
@@ -451,6 +458,11 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(result.modules[0].degreeLessonRows[0]._count.degreeProgressRows, 1);
       const link = { offeringId, url: "https://meet.google.com/abc-defg-hij", startsAt: "2030-02-01T11:55:00Z", endsAt: "2030-02-01T12:40:00Z" };
       await assert.rejects(issue("meeting", { ...link, url: "https://example.invalid" }), { status: 400 });
+      const shift = {offeringId,username:offer.username,weekday:3,startMinute:480,endMinute:540,revision:1,room:"Room 2"};
+      await assert.rejects(issue("reschedule",shift,one.actor),{status:403});
+      await issue("reschedule",shift);
+      await assert.rejects(issue("reschedule",shift),{status:409});
+      assert.equal((await room(one.actor)).offering.weekday,3);
       const delegation = {offeringId,username:await username(dean),duty:"ASSISTANT"};
       await assert.rejects(issue("duty",delegation,one.actor),{status:403});
       const assistant = await issue("duty",delegation);
@@ -537,7 +549,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
     await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
     await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
-    for (const entity of ["Duty","Sitting","Registration","Appointment","Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+    for (const entity of ["Revision","Duty","Sitting","Registration","Appointment","Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }
     await db.admissionApplication.deleteMany({where:{cycle:{organizationId:{in:organizations}}}});
