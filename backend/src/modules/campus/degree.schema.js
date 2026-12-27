@@ -30,6 +30,8 @@ export const degreeInputs = Object.freeze({
   cancelWindow: form({ id }),
   closeTerm: form({ id }),
   year: form({ name: label, start: date, end: date }).refine(v => v.start < v.end),
+  registerTerm: form({studentId:id,termId:id,curriculumId:id}),
+  grading: form({termId:id,gradingBands:body.refine(validBands)}),
   term: form({ name: label, yearId: id, kind: z.enum(["SEMESTER","TRIMESTER","TERM"]),
     start: date, end: date, opens: date, closes: date }).refine(v => v.start < v.end && v.opens < v.closes && v.closes <= v.end),
   requirement: form({ courseId:id, requiredId:id, concurrent:z.boolean() }),

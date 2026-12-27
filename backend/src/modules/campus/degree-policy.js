@@ -43,3 +43,23 @@ export function approvedReference(value) {
     /^https:\/\/www\.khanacademy\.org\/(?:math|science|computing|humanities)(?:\/[a-zA-Z0-9_-]+)+$/,
   ].some(pattern => pattern.test(value));
 }
+
+// One label, minimum percentage and grade-point value per line.
+export function validBands(value) {
+  const rows = value.trim().split(/\r?\n/);
+  if (rows.length < 2 || rows.length > 30) return false;
+  const labels = new Set();
+  let previous = 101, points = Infinity;
+  for (const line of rows) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length !== 3) return false;
+    const [label, min, score] = parts;
+    if (!/^[A-Z0-9+-]{1,10}$/.test(label) || labels.has(label) ||
+        !/^\d{1,3}(\.\d{1,2})?$/.test(min) || Number(min) > 100 || Number(min) >= previous ||
+        !/^\d{1,2}(\.\d{1,2})?$/.test(score) || Number(score) > points) return false;
+    previous = Number(min);
+    points = Number(score);
+    labels.add(label);
+  }
+  return previous === 0;
+}

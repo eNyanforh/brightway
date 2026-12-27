@@ -339,6 +339,20 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(campus.degreeDashboard(candidate.actor,school.id),{status:403});
       assert.equal((await db.degreeStudent.findUniqueOrThrow({where:{admissionId:admission.id}})).status,"REGISTERED");
       const studentId = students[0].id;
+      const gradingBands = "A 85 4\nB 70 3\nF 0 0";
+      await issue("grading",{termId,gradingBands});
+      await assert.rejects(issue("registerTerm",{termId,studentId,curriculumId},one.actor),{status:403});
+      for (const student of students) await issue("registerTerm",{termId,studentId:student.id,curriculumId});
+      await assert.rejects(issue("registerTerm",{termId,studentId,curriculumId}),{status:409});
+      await assert.rejects(issue("grading",{termId,gradingBands}),{status:409});
+      const next = await issue("term",{...term,name:"Second",start:term.end,end:"2030-11-01T00:00:00Z"});
+      const advanced = await issue("curriculum",{programId:program.id,revision:2,level:"Advanced"});
+      await issue("registerTerm",{termId:next.id,studentId,curriculumId:advanced.id});
+      const returning = await campus.degreeDashboard(one.actor,school.id);
+      assert.equal(returning.history.length,2);
+      assert.equal(returning.history[0].curriculum.level,"Advanced");
+      assert.equal(returning.history[1].term.gradingBands,gradingBands);
+      assert.equal(returning.me.number,students[0].number);
       const award = {studentId,courseId:intro.id,evidence:"Record-A"};
       await assert.rejects(issue("request",{offeringId},one.actor),{status:409});
       await assert.rejects(issue("priorCredit",award,one.actor),{status:403});
@@ -498,7 +512,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
     await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
     await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
-    for (const entity of ["Appointment","Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+    for (const entity of ["Registration","Appointment","Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
       await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
     }
     await db.admissionApplication.deleteMany({where:{cycle:{organizationId:{in:organizations}}}});

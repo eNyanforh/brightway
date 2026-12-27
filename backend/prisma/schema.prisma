@@ -3160,6 +3160,7 @@ model DegreeProgram {
 }
 
 model DegreeCurriculum {
+  registrations DegreeRegistration[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3190,6 +3191,8 @@ model DegreeYear {
 }
 
 model DegreeTerm {
+  registrations DegreeRegistration[]
+  gradingBands String?
   windows DegreeWindow[]
   id String @id @default(uuid())
   campusId String
@@ -3236,6 +3239,7 @@ model DegreeCourse {
 }
 
 model DegreeStudent {
+  registrations DegreeRegistration[]
   priorCredits DegreePriorCredit[]
   admissionId String? @unique
   admission AdmissionApplication? @relation(fields:[admissionId], references:[id], onUpdate:Restrict, onDelete:Restrict)
@@ -3493,4 +3497,18 @@ model DegreeAppointment {
   revoked Boolean @default(false)
   createdAt DateTime @default(now())
   @@index([campusId,membershipId,revoked],map:"degree_appointments")
+}
+
+model DegreeRegistration {
+  id String @id @default(uuid())
+  campusId String
+  studentId String
+  termId String
+  curriculumId String
+  student DegreeStudent @relation(fields:[campusId,studentId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  term DegreeTerm @relation(fields:[campusId,termId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  curriculum DegreeCurriculum @relation(fields:[campusId,curriculumId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  createdAt DateTime @default(now())
+  @@unique([campusId,studentId,termId])
+  @@index([campusId,termId],map:"degree_registration_term")
 }

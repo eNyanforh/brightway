@@ -37,6 +37,8 @@ const forms = {
   releaseCourse: ["Publish course","courseId"],
   offering: ["Open class section", "courseId termId section username mode capacity room weekday startMinute endMinute"],
   place: ["Place accepted applicant", "admissionId curriculumId"],
+  registerTerm: ["Register for academic period","studentId termId curriculumId"],
+  grading: ["Set grading scale","termId gradingBands"],
   student: ["Register student", "username curriculumId number"],
   enroll: ["Enroll in section", "studentId offeringId"],
   withdraw: ["Withdraw from section", "studentId offeringId"],
@@ -77,6 +79,7 @@ function Editor({ name, data, save, busy }) {
     {["year","term","window"].includes(name) && <p>Dates begin at midnight UTC. End and closing dates are exclusive.</p>}
     {name === "meeting" && <p>Use a Google Meet or Zoom link without an embedded passcode. Enter times in your device time zone. Require host admission.</p>}
     {name === "appoint" && <p>For a dean select only a faculty. For a department head select only a department. For an academic director leave both blank. Appointments give read-only program summaries.</p>}
+    {name === "grading" && <p>Before registering students, enter one band per line from highest to lowest. Use a label, minimum percent and points, for example A 90 4. End at zero percent. Registration freezes this scale.</p>}
     {name === "place" && <p>Choose a curriculum mapped to the accepted program. Placement requires separate activation.</p>}
     {name === "attendance" && <p>Check the mark before saving. Finalize a mark to share it with the student.</p>}
     {fields.split(" ").map(field => {
@@ -95,7 +98,7 @@ function Editor({ name, data, save, busy }) {
             <option key={r.id} value={r.id}>{source === "curriculum" ? (data.program.find(p => p.id === r.programId)?.code || "") + " · " : ""}{describe(r)} {r.status}</option>)}</select> :
           field === "weekday" ? <select {...props}>{day.map((d,i) => d && <option value={i} key={d}>{d}</option>)}</select> :
           options[field] ? <select name={field} defaultValue={defaults[field]}>{options[field].map(o => <option key={o} value={o}>{o.replaceAll("_", " ")}</option>)}</select> :
-          ["body","description","requirements","graduation","objectives"].includes(field) ? <textarea {...props} maxLength={8000} /> :
+          ["gradingBands","body","description","requirements","graduation","objectives"].includes(field) ? <textarea {...props} maxLength={8000} /> :
           <input {...props} type={field.endsWith("At") ? "datetime-local" : field === "url" ? "url" : numeric.includes(field) ? "number" : dates.includes(field) || field === "heldOn" ? "date" : field.endsWith("Minute") ? "time" : "text"} min={numeric.includes(field) ? 1 : undefined} />}
       </label>;
     })}
@@ -336,6 +339,12 @@ function Dashboard({ data, id, busy, save }) {
     {data.activity?.length > 0 && <details><summary>Recent administrative activity</summary>
       {data.activity.map(event => <p key={event.id}>{event.action.slice(7).replaceAll("_"," ")} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>}
     {data.me && <p>{data.me.number} · {data.me.curriculum.program.name} · {data.me.curriculum.level}</p>}
+    {data.me && <section><h2>Academic periods</h2>
+      {!data.history.length && <p>Contact the registrar to register for your first academic period.</p>}
+      {data.history.map(r => <article key={r.id}><strong>{r.term.year.name} · {r.term.name}</strong>
+        <p>{r.curriculum.level} · Curriculum revision {r.curriculum.revision}</p>
+        {r.term.gradingBands && <details><summary>Grading scale</summary><pre>{r.term.gradingBands}</pre></details>}
+      </article>)}</section>}
     {data.me && <section><h2>Verified prior credit</h2>
       <p>{data.credits.reduce((total,row) => total + row.credits,0)} credit hours</p>
       {data.credits.map(row => <p key={row.course.code}>{row.course.code} · {row.course.name} · {row.credits} credits</p>)}</section>}
@@ -346,7 +355,7 @@ function Dashboard({ data, id, busy, save }) {
     {data.registrar && <section><h2>Academic administration</h2>
       {data.manager && <Editor name="settings" {...{data,busy,save}} />}
       {!data.settings ? <p>Set the institution type, time zone and student numbering rules first.</p> :
-        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","window","course","requirement","releaseCourse","priorCredit","offering"] : []),...(data.admission.length ? ["place"] : []),"student","status","enroll","withdraw"].map(name =>
+        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","grading","window","course","requirement","releaseCourse","priorCredit","offering"] : []),...(data.admission.length ? ["place"] : []),"student","status","registerTerm","enroll","withdraw"].map(name =>
           <Editor key={name} {...{name,data,busy,save}} />)}</div>}
     </section>}
     <label>Search this page<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>

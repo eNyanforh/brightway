@@ -186,6 +186,8 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     const student = await degree("student", { username:learner.username, curriculumId:curriculum.id });
     expect(student.number).toMatch(/^BWU-[0-9]{4}-000001$/);
     await degree("status",{ studentId:student.id, expected:"REGISTERED", status:"ACTIVE" });
+    await degree("grading",{termId:term.id,gradingBands:"A 80 4\nF 0 0"});
+    await degree("registerTerm",{studentId:student.id,termId:term.id,curriculumId:curriculum.id});
     await signIn(learner);
     await page.goto(`/campus/${id}/degree`);
     await page.getByRole("button",{name:"Request registration"}).click();

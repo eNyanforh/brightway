@@ -98,3 +98,7 @@ Continue in numeric order through #226. These PRs use a single checkout of the c
 | GET workspace and rooms | Effective role and enrollment | Separate response fields for staff, leadership and own progress |
 
 The seven migrations from 000700 through 001300 are additive. No Campus access follows from an application decision, title, external reference or notification. Production access, production credentials and production storage configuration are outside these review branches.
+
+### Returning students and grading configuration
+
+Keep DegreeStudent as the stable institutional identity. Add one DegreeRegistration per institution, student and term, referencing the curriculum valid for that period. A registrar can advance an active student within the same program during an open registration or add/drop window. Term registration alone grants no classroom access. Preserve prior terms and backfill existing placements from the offering curriculum. Abort on ambiguous historical data. Store grading bands on the term and freeze them when the first registration is recorded. No inferred marks or grade publication.

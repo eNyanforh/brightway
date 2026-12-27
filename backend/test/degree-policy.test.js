@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
+import { validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
 
 test("institutional numbering uses local year without truncating the sequence", () => {
   const settings = { prefix: "BWU", timezone: "Africa/Monrovia", width: 6, includeYear: true, sequence: 1 };
@@ -35,4 +35,9 @@ test("external lesson resources accept only approved provider content pages", ()
     "https://www.youtube.com/watch?v=abcdefghijk&list=sample","https://www.khanacademy.org/math/../redirect",
     "https://vimeo.com:8080/12345678","javascript:void(0)",null])
     assert.equal(approvedReference(url),false);
+});
+test("grading bands cover zero to one hundred with unique ordered labels", () => {
+  assert.equal(validBands("A 85 4\nB 70 3.5\nF 0 0"),true);
+  for (const invalid of ["A 110 4\nF 0 0","A 90 4\nF 1 0","A 85 3\nA 0 0","A 50 1\nF 0 4"])
+    assert.equal(validBands(invalid),false);
 });
