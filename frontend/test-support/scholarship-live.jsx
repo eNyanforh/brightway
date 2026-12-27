@@ -25,8 +25,9 @@ createRoot(document.getElementById("root")).render(window.fixture.signIn ? (
   </MemoryRouter></ThemeProvider>
 ) :
   <ThemeProvider theme={theme}><GlobalStyles /><AuthContext.Provider value={{ account }}>
-    <MemoryRouter initialEntries={["/" + application]}><Routes>
+    <MemoryRouter initialEntries={[window.fixture.destination || "/" + application]}><Routes>
       <Route path="/applications/:id" element={<OpportunityDetailPage application />} />
+      <Route path="/organization-workspace/:id/applications" element={<OrganizationApplications organization={org} role={role} />} />
       <Route path="/:id" element={role === "COMPACT" ? <OpportunityBrowser compact/> : role === "INBOX" ? <NotificationsPage /> : role === "JOB_DETAIL" ? <OpportunityDetailPage /> : role === "DISCOVER" ? <OpportunitiesPage /> : role === "PUBLISH" ? <OrganizationOpportunities organization={org} /> : role ? <OrganizationApplications organization={org} role={role} /> : <OpportunityDetailPage application />} />
     </Routes></MemoryRouter>
   </AuthContext.Provider></ThemeProvider>

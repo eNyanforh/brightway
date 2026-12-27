@@ -1,10 +1,25 @@
+import AggregateExport from "./AggregateExport";
 import { awardLabels } from "./award-labels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { APPLICATION_STATUSES } from "../../../../shared/opportunities.mjs";
 
+const analyticsLabels = { interviewed: "Invitations", assessed: "Interviews scored", average: "Mean interview score", waiting: "Waitlisted", pending: "Offers pending", accepted: "Awaiting confirmation", declined: "Declines including withdrawals", confirmed: "Confirmed awards" };
+function metrics(row) {
+  if (!row) return null;
+  const values = {};
+  for (const [status, label] of Object.entries(APPLICATION_STATUSES))
+    if (status !== "DRAFT") values[label] = row.counts[status] || 0;
+  values["Remaining awards"] = row.awardsAvailable == null ? "—" :
+    Math.max(0, row.awardsAvailable - (row.counts.SELECTED || 0));
+  for (const [field, label] of Object.entries(analyticsLabels))
+    values[label] = row.analytics?.[field] ?? (field === "average" ? "—" : 0);
+  return values;
+}
+
 export default function ScholarshipDashboard({ organizationId, disabled, onReview }) {
   const [page, setPage] = useState(null), [selected, setSelected] = useState(""), [ranking, setRanking] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const cursors = useRef(new Map());
   const [stage, setStage] = useState("");
   const request = useRef(null), lock = useRef(false);
   const load = useCallback(async (id, cursor, offset, filter) => {
@@ -17,6 +32,7 @@ export default function ScholarshipDashboard({ organizationId, disabled, onRevie
         if (!c.signal.aborted) setRanking(old => offset && old ? { ...data, items: [...old.items, ...data.items] } : data);
       } else {
         const data = await api.scholarships(organizationId, cursor, c.signal);
+        if (!c.signal.aborted) for (const row of data.items) cursors.current.set(row.id, cursor);
         if (!c.signal.aborted) setPage(old => cursor && old ? { ...data, items: [...old.items, ...data.items] } : data);
       }
     } catch (e) { if (!c.signal.aborted) { setError(e.message); setRanking(null); if ([401, 403, 404].includes(e.status)) setPage(null); } }
@@ -35,7 +51,12 @@ export default function ScholarshipDashboard({ organizationId, disabled, onRevie
       {page.nextCursor && <button type="button" className="bw-op-secondary" disabled={blocked} onClick={() => void load(null, page.nextCursor)}>More scholarships</button>}
       {!page.items.length && <p>No published scholarships yet.</p>}</>}
     {scholarship && <><div className="bw-scholarship-stats">{Object.entries(APPLICATION_STATUSES).filter(([status]) => status !== "DRAFT").map(([status, name]) => <div key={status}><strong>{scholarship.counts[status] || 0}</strong><span>{name}</span></div>)}<div><strong>{scholarship.awardsAvailable == null ? "Not set" : Math.max(0, scholarship.awardsAvailable - (scholarship.counts.SELECTED || 0))}</strong><span>Remaining awards</span></div></div>
-      {scholarship.analytics && <div className="bw-scholarship-stats">{Object.entries({ interviewed: "Invitations", assessed: "Interviews scored", average: "Mean interview score", waiting: "Waitlisted", pending: "Offers pending", accepted: "Awaiting confirmation", declined: "Declines including withdrawals", confirmed: "Confirmed awards" }).map(([field, label]) => <div key={field}><strong>{scholarship.analytics[field] ?? "—"}</strong><span>{label}</span></div>)}</div>}
+      {scholarship.analytics && <div className="bw-scholarship-stats">{Object.entries(analyticsLabels).map(([field, label]) => <div key={field}><strong>{scholarship.analytics[field] ?? "—"}</strong><span>{label}</span></div>)}</div>}
+      <AggregateExport key={selected} filename="scholarship.csv" disabled={blocked || Boolean(error)}
+        read={async signal => {
+          const fresh = await api.scholarships(organizationId, cursors.current.get(selected), signal);
+          return metrics(fresh.items.find(row => row.id === selected));
+        }} />
       <label>Filter by award stage<select disabled={blocked} value={stage} onChange={e => {
         setStage(e.target.value); setRanking(null); void load(selected, null, 0, e.target.value);
       }}><option value="">All applications</option><option value="WAITLISTED">Waitlist</option><option value="OFFERED">Offer pending</option><option value="ACCEPTED">Awaiting confirmation</option><option value="CONFIRMED">Confirmed</option><option value="DECLINED">Declined</option></select></label>

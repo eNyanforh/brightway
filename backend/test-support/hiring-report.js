@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // A separate submission day isolates this cohort from the earlier hiring journey.
 // Expected figures come from the decisions below, independently of the report SQL.
 export async function verifyHiringReport({ service, owner, org, manager, panel, listing, person,
-  payload, move, advance, round, invoke }) {
+  payload, move, advance, round, invoke, workspace, application }) {
   advance("2030-01-20T00:00:00Z");
   async function publish(title, vacancies, assignments) {
     const body = listing("JOB");
@@ -55,6 +55,22 @@ export async function verifyHiringReport({ service, owner, org, manager, panel, 
     "Unallocated places": 5, "Recruitment completion": "0%",
   };
   for (const [key, value] of Object.entries(expected)) assert.equal(combined[key], value, key);
+  if (workspace) await workspace(owner, application, async (view, page) => {
+    await view.getByLabel("Submitted from").fill(date);
+    await view.getByLabel("Through", { exact: true }).fill(date);
+    await view.getByRole("button", { name: "Apply dates" }).click();
+    await view.getByText(/Recruitment report/).click();
+    await view.locator("dl > div").filter({ has: page.getByText("Applications", { exact: true }) })
+      .getByText("3", { exact: true }).waitFor();
+    const download = page.waitForEvent("download");
+    await view.getByRole("button", { name: "Export aggregate CSV" }).click();
+    const csv = await (await import("node:fs/promises")).readFile(await (await download).path(), "utf8");
+    const lines = csv.trimEnd().split(/\r?\n/);
+    for (const [label, value] of Object.entries(expected))
+      assert.ok(lines.includes(JSON.stringify(label) + "," + value), label);
+    assert.equal(lines.length, Object.keys(combined).length);
+    assert.doesNotMatch(csv, /Synthetic|Private assessment|@example/);
+  });
   assert.deepEqual(await report(owner, { tab: "Hires", page: 2 }), combined);
   const scoped = await report(owner, { job: first.id });
   assert.equal(scoped.Applications, 1);

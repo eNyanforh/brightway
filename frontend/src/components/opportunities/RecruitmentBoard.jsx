@@ -95,7 +95,7 @@ function Team({ board, disabled, save }) {
       save({ expectedVersion: board.version, assignments, ...(data.get("capacity") ? { capacity: Number(data.get("capacity")) } : {}) });
   }}>
     {board.capacity == null && <label>Number of vacancies (fixed once saved)<input name="capacity" type="number" min={Math.max(1, board.used)} max="1000000" /></label>}
-    <p>Primary administrators retain oversight. Interviewers and offer approvers are designations only and cannot access applications in this phase.</p>
+    <p>Primary administrators retain oversight. Interviewers see assigned interviews and offer approvers see pending or approved offers under Interviews and employment offers. Neither role grants access to the application queue.</p>
     {!board.team.length && <p>Grant staff application review permission to make them eligible for assignment.</p>}
     {board.team.map(m => <label key={m.id}>{m.name} (@{m.username})<select name={m.id} defaultValue={m.role} disabled={disabled}>
       <option value="">No assignment</option>{Object.entries(jobRoles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

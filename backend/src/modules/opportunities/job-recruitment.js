@@ -74,7 +74,7 @@ export function recruitment({ now, organizationWork, reviewerMembership, eligibl
       select: { accountId: true } });
     for (const m of team) if (m.accountId !== actor.accountId) await notify(db, {
       recipientId: m.accountId, eventKey: "job-review:" + app.id + ":" + app.version, kind: "JOB_REVIEW",
-      title: title + " " + (app.opportunitySnapshot?.title || app.opportunity?.title || "").slice(0, 110), href: orgLink(orgId) });
+      title: title + " " + (app.opportunitySnapshot?.title || app.opportunity?.title || "").slice(0, 110), href: orgLink(orgId) + "?review=" + app.id });
   }
   return { project, submission, attention, methods: {
     vacancies(actor, org, query) {
@@ -113,7 +113,7 @@ export function recruitment({ now, organizationWork, reviewerMembership, eligibl
         for (const a of changed) await notify(db, { recipientId: employees.find(m => m.id === a.membershipId).accountId,
           eventKey: "job-team:" + id + ":" + job.teamVersion, kind: "JOB_TEAM_ASSIGNED", actorAccountId: actor.accountId,
           title: "Assigned as " + a.role.toLowerCase().replaceAll("_", " ") + " for " + job.title.slice(0, 130),
-          href: orgLink(orgId) });
+          href: orgLink(orgId) + (activeRoles.includes(a.role) ? "?vacancy=" + job.id : "?hiringJob=" + job.id) });
         return board(db, orgId, member, await vacancy(db, orgId, member, id));
       });
     },

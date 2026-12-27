@@ -102,6 +102,10 @@ test("application validation distinguishes false from unanswered and checks choi
   assert.doesNotThrow(() => validateAnswers([yes, file], {}, [], false));
 });
 test("application storage never falls back to photo or identity buckets and validates PDF files", async () => {
+  for (const key of ["R2_MESSAGE_BUCKET", "R2_POST_BUCKET"]) {
+    const storage = createApplicationStorage({ config: { [key]: " shared ", R2_APPLICATION_BUCKET: "shared" }, client: {} });
+    assert.throws(() => storage.check(), { status: 503 });
+  }
   for (const config of [{}, { R2_BUCKET: "photos", R2_APPLICATION_BUCKET: "photos" }, { R2_IDENTITY_BUCKET: "identity", R2_APPLICATION_BUCKET: "identity" }]) assert.throws(() => createApplicationStorage({ config, client: {} }).check(), { status: 503 });
   await assert.rejects(processEvidence(Buffer.from("fake PDF"), "application/pdf"), { status: 415 });
   const pdf = await PDFDocument.create(); pdf.addPage(); const bytes = Buffer.from(await pdf.save());

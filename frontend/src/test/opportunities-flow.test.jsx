@@ -388,3 +388,32 @@ it("primary administrators see scholarship rankings and assign reviewers without
   await waitFor(() => expect(calls).toEqual([{ expectedVersion: 1, membershipIds: [candidate.id] }]));
   expect(screen.queryByRole("button", { name: "Save decision" })).toBeNull();
 });
+
+it("opens the named application from a review notice even outside the first page", async () => {
+  const submitted = { ...app, status: "SUBMITTED", submittedAt: "2030-01-15T12:00:00Z",
+    profileSnapshot: { name: "Assigned applicant", skills: [], interests: [] },
+    opportunitySnapshot: { title: opp.title, questions: [] } };
+  vi.stubGlobal("fetch", vi.fn(url => reply(url.includes("/applications/" + app.id)
+    ? submitted : { items: [], nextCursor: null })));
+  mount(<OrganizationApplications organization={org} />, "/test?review=" + app.id);
+  expect(await screen.findByRole("heading", { name: "Assigned applicant" })).toBeTruthy();
+});
+
+it("does not export a scholarship report cached before revocation", async () => {
+  const item = { id, title: "Études", counts: { SELECTED: 1 }, awardsAvailable: 2 };
+  let revoked = false;
+  vi.stubGlobal("fetch", vi.fn(url => revoked ? reply("Permission removed", 403)
+    : reply({ items: url.includes("/scholarships?") ? [item] : [], nextCursor: null })));
+  const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    const user = mount(<OrganizationApplications organization={org} role="PRIMARY_ADMIN" />, "/test");
+    await user.click(await screen.findByRole("button", { name: "Scholarship selection dashboard" }));
+    await screen.findByText("Études");
+    await user.selectOptions(screen.getByLabelText("Scholarship"), id);
+    await screen.findByText("Application ranking");
+    revoked = true;
+    await user.click(screen.getByRole("button", { name: "Export aggregate CSV" }));
+    await screen.findByText("Permission removed");
+    expect(download).not.toHaveBeenCalled();
+  } finally { download.mockRestore(); }
+});

@@ -104,6 +104,9 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     const row = await db.opportunityApplication.findFirst({ where: { id: applicationId, applicantId: actor.accountId }, select: applicationSelect });
     if (!row) throw unavailable();
     await registrationState(db,actor,row.opportunity,row);
+    if (row.opportunity.type === "SCHOLARSHIP" && row.interview)
+      row.canConfirmInterview = row.status === "SHORTLISTED" && !row.awardStage && !row.interview.confirmedAt &&
+        !["CANCELLED", "REMOVED"].includes(row.opportunity.status) && Date.parse(row.interview.startsAt) > +now();
     // System expiry has no account actor. Project only the public outcome.
     if (row.jobStage === "OFFER_DECLINED") {
       const expiry = await db.hiringRecord.findFirst({ where: { applicationId, action: "EXPIRE" },
@@ -873,6 +876,33 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         return reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, app.id));
       });
     },
+    async confirmScholarshipInterview(actor, applicationId, body) {
+      const { expectedVersion } = input.parse(input.versionInput, body);
+      return ownerWork(actor, async db => {
+        const app = await lockApplicationOpportunity(db, actor, id(applicationId));
+        if (app.opportunity.type !== "SCHOLARSHIP" || ["CANCELLED", "REMOVED"].includes(app.opportunity.status))
+          throw unavailable();
+        if (app.version !== expectedVersion || !app.canConfirmInterview)
+          throw conflict();
+        const orgId = app.opportunity.organizationId;
+        const interview = { ...app.interview, confirmedAt: now().toISOString() };
+        await db.opportunityApplication.update({ where: { id: app.id }, data: {
+          interview, version: { increment: 1 },
+        } });
+        await awardHistory(db, actor, app, null, "Scholarship interview confirmed.");
+        const admin = await db.organizationMembership.findFirst({
+          where: { organizationId: orgId, enabled: true, role: "PRIMARY_ADMIN" },
+        });
+        if (admin) await notify(db, {
+          recipientId: admin.accountId, eventKey: "interview-confirmed:" + app.id + ":" + app.version,
+          kind: "SCHOLARSHIP_RESPONSE", title: "Scholarship interview confirmed by applicant.",
+          href: "/organization-workspace/" + orgId + "/applications?review=" + app.id, actorAccountId: actor.accountId,
+        });
+        await audit(db, actor, orgId, "SCHOLARSHIP_INTERVIEW_CONFIRMED", app.id,
+          { version: app.version + 1, startsAt: interview.startsAt });
+        return ownedApplication(db, actor, app.id);
+      });
+    },
     async respondToOffer(actor, applicationId, body) {
       const { expectedVersion, response } = input.parse(input.offerResponseInput, body);
       return ownerWork(actor, async db => {
@@ -888,7 +918,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         const admin = await db.organizationMembership.findFirst({ where: { organizationId: orgId, enabled: true, role: "PRIMARY_ADMIN" } });
         if (admin) await notify(db, { recipientId: admin.accountId, eventKey: "award:" + app.id + ":" + app.version,
           kind: "SCHOLARSHIP_RESPONSE", title: "Scholarship offer " + response.toLowerCase() + " for " + app.opportunity.title.slice(0, 150),
-          href: "/organization-workspace/" + orgId + "/applications", actorAccountId: actor.accountId });
+          href: "/organization-workspace/" + orgId + "/applications?review=" + app.id, actorAccountId: actor.accountId });
         await audit(db, actor, orgId, "SCHOLARSHIP_" + response, app.id);
         return ownedApplication(db, actor, app.id);
       });
@@ -971,7 +1001,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           if (assigned.accountId !== actor.accountId) await notify(db, { recipientId: assigned.accountId,
             eventKey: `scholarship-review:${app.id}:${app.version + 1}`, kind: "SCHOLARSHIP_REVIEW_ASSIGNED",
             title: "A scholarship application has been assigned to you for review.",
-            href: `/organization-workspace/${orgId}/applications`, actorAccountId: actor.accountId });
+            href: `/organization-workspace/${orgId}/applications?review=${app.id}`, actorAccountId: actor.accountId });
         }
         await audit(db, actor, orgId, "SCHOLARSHIP_REVIEWERS_ASSIGNED", app.id, { membershipIds: data.membershipIds, removed: removed.map(r => r.membershipId) });
         return reviewProjection(db, actor, orgId, await reviewedApplication(db, actor, orgId, app.id));

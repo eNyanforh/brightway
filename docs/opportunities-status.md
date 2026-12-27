@@ -1,5 +1,11 @@
 # Opportunities development status
 
+## Jobs and Scholarship release checkpoint
+
+[PR 200](https://github.com/eNyanforh/brightway/pull/200) follows [#199](https://github.com/eNyanforh/brightway/pull/199), verified main 8cff9aa. See [release evidence, all 28 Scholarship steps, performance, storage configuration and PowerShell recovery](jobs-scholarship-release.md). This checkpoint supersedes earlier Jobs continuation notes. The PR records exact candidate checks and merge status. Production remains on hold. No recurring work is required.
+
+On resume verify main and #200 first. If green, use isolated provider credentials for private storage and hosted recovery. If unavailable, continue the hosted permission and accessibility matrix where possible. Keep Scholarship offer expiry blocked pending an approved deadline and release policy.
+
 ## Verified baseline
 
 Scholarship selection and awards through #191 (372897d), Jobs pipeline #192 (dc811d1), discovery and application #193 (cdf5243), hiring #194 (5f3fe0e), and browser acceptance #195 (35a813b). The tested #195 head d2dbc2b and squash have identical trees. See [Jobs browser](https://github.com/eNyanforh/brightway/actions/runs/51923160874), [regression](https://github.com/eNyanforh/brightway/actions/runs/51923160899), [management](https://github.com/eNyanforh/brightway/actions/runs/51923160867) and [main](https://github.com/eNyanforh/brightway/actions/runs/51924021420).
@@ -26,15 +32,15 @@ Branch jobs-verification-recovery fixes a lost response generating a new command
 
 ## Jobs acceptance matrix
 
-Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later evidence below. Browser means React, Express and PostgreSQL in the test router with synthetic users and a controlled clock. Administrator login and the CV recovery applicant and reviewer sign in with MFA. Other sessions are seeded. Service means direct integration assertions. Partial identifies remaining checks.
+Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later evidence below. Browser means React, Express and PostgreSQL in the test router with synthetic users and a controlled clock. MFA is exercised for each recruitment role in selected visits. Other sessions are seeded. Service means direct integration assertions. Partial identifies remaining checks.
 
 | Action | Evidence | Coverage |
 | --- | --- | --- |
-| 1. Authenticate the organization administrator. | Partial | Administrator, returning applicant and screening reviewer complete password and TOTP login in the test router. Hosted shell and remaining roles are open. |
+| 1. Authenticate the organization administrator. | Partial | Administrator, recruiter, screening reviewer, applicant, interviewer, hiring manager and approver use password and TOTP in selected visits. Hosted login remains open. |
 | 2. Create a job with multiple vacancies and locations. | Browser | Publisher configured two places in Monrovia and Kakata. Discovery returned capacity two. |
 | 3. Configure eligibility and screening requirements. | Browser | Publisher set skills, education, language and screening fields. Applicant declarations rendered. |
 | 4. Save and recover the job draft. | Browser | Publisher cleared session storage and recovered title and specialization after reload. |
-| 5. Preview and publish the job. | Partial | Studio publication persisted. Full applicant preview parity remains open. |
+| 5. Preview and publish the job. | Partial | Drawer title and overview compared with published data. Full visual parity remains open. |
 | 6. Discover the job through search and filters. | Browser | Applicant filtered by specialization and Bong region and found the expected job. |
 | 7. Save the job. | Browser | Applicant bookmark survived reload and could be removed. |
 | 8. Configure a saved search and alert. | Browser | Applicant saved Bong jobs with alerts and toggled Research alerts. Matching notice tested separately. |
@@ -43,7 +49,7 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 11. Save and recover an application draft. | Browser | Five drafts reloaded. Fresh signed-in browser recovered eligibility and replacement CV. Physical devices remain untested. |
 | 12. Review eligibility explanations. | Browser | Applicant reviewed changed requirements, self-reported skills and profile preview. |
 | 13. Submit multiple applications. | Browser | Five explicit submissions persisted as RECEIVED. |
-| 14. Assign recruitment personnel. | Partial | Administrator assigned a recruiter in the UI. Larger team configured through service. |
+| 14. Assign recruitment personnel. | Browser | Administrator saves eight assignments across all five staff roles. Board is read back by membership. |
 | 15. Screen applicants. | Browser | Staff advanced applications into screening and confirmed feedback. |
 | 16. Add private recruitment notes. | Browser | Recruiter persisted a private note. Screening user could not see it. |
 | 17. Shortlist candidates. | Browser | Four applicants reached SHORTLISTED. |
@@ -71,11 +77,11 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 39. Confirm successful hires. | Browser | Manager recorded two hires with start dates. |
 | 40. Reconcile remaining vacancy counts. | Service | Board reported two used places. Summary showed zero free and two hires. |
 | 41. Close completed recruitment. | Browser | Administrator closed the vacancy. PostgreSQL showed CLOSED. |
-| 42. Verify notifications. | Partial | Interview invitation mark-read and deep link tested in the browser harness. Worker and recipient checks use PostgreSQL. |
+| 42. Verify notifications. | Partial | Interview invitation read, click and reload tested in the shell. Assigned and revoked case links tested separately. Hosted delivery across every kind remains open. |
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |
-| 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. The second cohort covers timing, no-shows, capacity, scope and empty reports at the service layer. Multi-vacancy CSV through the hosted shell remains open. |
+| 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. The second cohort covers timing, no-shows, capacity, scope and empty reports at the service layer. Date-filtered multi-vacancy CSV checked through Chromium. Hosted shell remains open. |
 | 45. Verify applicant-facing history. | Browser | Applicant saw hire confirmation. Private assessment absent. |
-| 46. Verify organization isolation and revoked access. | Partial | Service checks cover organization isolation, membership and panel removal, and calendar denial. Live screening reviewer session loses access during CV download. Full browser role matrix outstanding. |
+| 46. Verify organization isolation and revoked access. | Partial | Service checks cover organization isolation, membership and panel removal, and calendar denial. Live screening reviewer session loses access during CV download. Removed panelist receives no case through a targeted link. Full hosted role matrix outstanding. |
 
 ## Scholarship and release gates
 

@@ -61,6 +61,7 @@ jobs:
         working-directory: backend
         env:
           JOBS_LIVE: "1"
+          SCHOLARSHIP_LIVE: "1"
           COMPETITION_LIVE: "1"
           COMPETITION_SHELL: ${{ matrix.width == 1280 && '1' || '0' }}
           HIRING_LIVE: "1"

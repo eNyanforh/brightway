@@ -41,6 +41,8 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.get("/applications/me", read, respond((r, a) => opportunities.myApplications(a, r.query)));
   router.get("/applications/me/:applicationId", read, respond((r, a) => opportunities.application(a, r.params.applicationId)));
   router.post("/applications/me/:applicationId/competition-consent",write,respond((r,a)=>opportunities.consentCompetition(a,r.params.applicationId,r.body)));
+  router.post("/applications/me/:applicationId/interview-confirmation", write,
+    respond((r, a) => opportunities.confirmScholarshipInterview(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/offer", write, respond((r, a) => opportunities.respondToOffer(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/withdraw", write, respond((r, a) => opportunities.withdraw(a, r.params.applicationId, r.body)));
   router.post("/applications/me/:applicationId/files", write,

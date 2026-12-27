@@ -2,7 +2,7 @@ import { useState } from "react";
 
 const labels = { WAITLISTED: "On the waitlist", OFFERED: "Offer awaiting response", ACCEPTED: "Accepted • awaiting confirmation", CONFIRMED: "Award confirmed", DECLINED: "Offer declined" };
 
-export default function ScholarshipAward({ app, blocked, manage, respond }) {
+export default function ScholarshipAward({ app, blocked, manage, respond, confirmInterview }) {
   const [response, setResponse] = useState("");
   const { interview, interviewAssessment, awardStage, offerLetter, status } = app;
   if (status === "WITHDRAWN" || (!manage && !interview && !awardStage)) return null;
@@ -15,6 +15,11 @@ export default function ScholarshipAward({ app, blocked, manage, respond }) {
     {closed && <p>This scholarship is no longer active.</p>}
     {awardStage && app.awardUpdatedAt && <small>Updated {new Date(app.awardUpdatedAt).toLocaleString()}</small>}
     {interview && <p><strong>Interview</strong> · {new Date(interview.startsAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" })}<br />{interview.location}</p>}
+    {interview?.confirmedAt && <p role="status">Attendance confirmed for this interview.</p>}
+    {confirmInterview && app.canConfirmInterview &&
+      <button className="bw-op-primary" type="button" disabled={disabled} onClick={confirmInterview}>
+        Confirm interview attendance
+      </button>}
     {interviewAssessment && <p>Private interview score · {interviewAssessment.score}/100<br />{interviewAssessment.notes}</p>}
     {shortlist && !interviewAssessment && <>
       <form onSubmit={e => {

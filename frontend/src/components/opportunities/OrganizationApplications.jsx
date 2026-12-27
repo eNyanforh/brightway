@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import Hiring from "./Hiring";
 import JobEligibility from "./JobEligibility";
 import RecruitmentBoard from "./RecruitmentBoard";
@@ -16,19 +17,36 @@ import ChallengeApplicationPosts from "./ChallengeApplicationPosts";
 import "./opportunities.css";
 const transitions = { SUBMITTED: ["UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED"], UNDER_REVIEW: ["SHORTLISTED", "SELECTED", "NOT_SELECTED"], SHORTLISTED: ["UNDER_REVIEW", "SELECTED", "NOT_SELECTED"] };
 export default function OrganizationApplications({ organization, role, disabled = false }) {
+  const [params, setParams] = useSearchParams();
+  const target = ["review", "vacancy", "hiring", "hiringJob"].find(key => params.get(key));
+  const value = target && params.get(target);
+  const clear = () => {
+    const next = new URLSearchParams(params);
+    for (const key of ["review", "vacancy", "hiring", "hiringJob"]) next.delete(key);
+    setParams(next, { replace: true });
+  };
   const [filter, setFilter] = useState("");
-  return <section className="bw-op-workspace"><header className="bw-op-workspace-heading"><div><p className="bw-op-eyebrow">APPLICANT WORKSPACE</p><h2>Applications</h2><p>Review private responses and keep applicants informed.</p></div><label>Status<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">All submissions</option>{Object.entries(APPLICATION_STATUSES).filter(([s]) => s !== "DRAFT").map(([s, label]) => <option key={s} value={s}>{label}</option>)}</select></label></header><ReviewQueue key={organization.id + filter} organization={organization} filter={filter} disabled={disabled} role={role} /></section>;
+  return <section className="bw-op-workspace"><header className="bw-op-workspace-heading"><div><p className="bw-op-eyebrow">APPLICANT WORKSPACE</p><h2>Applications</h2><p>Review private responses and keep applicants informed.</p></div><label>Status<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">All submissions</option>{Object.entries(APPLICATION_STATUSES).filter(([s]) => s !== "DRAFT").map(([s, label]) => <option key={s} value={s}>{label}</option>)}</select></label></header>{target && <button className="bw-op-text-button" onClick={clear}>View all applications</button>}
+    <ReviewQueue key={JSON.stringify([organization.id, filter, target, value])} target={target} value={value} organization={organization} filter={filter} disabled={disabled} role={role} /></section>;
 }
-function ReviewQueue({ organization, filter, disabled, role }) {
+function ReviewQueue({ organization, filter, disabled, role, target, value }) {
   const [page, setPage] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [app, setApp] = useState(null), [feedback, setFeedback] = useState(""), [decision, setDecision] = useState("");
-  const [hiring, setHiring] = useState(false), [selected, setSelected] = useState({});
+  const [hiring, setHiring] = useState(target === "vacancy"), [selected, setSelected] = useState(target === "vacancy" ? { id: value } : {});
   const [dashboard, setDashboard] = useState(false);
+  const opened = useRef(false);
   const request = useRef(null), lock = useRef(false);
   const load = useCallback(async (cursor) => { if (lock.current) return; lock.current = true; setBusy(true); const c = new AbortController(); request.current?.abort(); request.current = c;
-    try { const data = await api.reviews(organization.id, { status: filter, cursor }, c.signal); if (!c.signal.aborted) { setPage(old => cursor && old ? { ...data, items: [...old.items, ...data.items] } : data); setError(null); } }
+    try {
+      if (target === "review" && !cursor && !opened.current) {
+        const detail = await api.review(organization.id, value, c.signal);
+        if (c.signal.aborted) return;
+        opened.current = true;
+        setApp(detail);
+      }
+      const data = await api.reviews(organization.id, { status: filter, cursor }, c.signal); if (!c.signal.aborted) { setPage(old => cursor && old ? { ...data, items: [...old.items, ...data.items] } : data); setError(null); } }
     catch (e) { if (!c.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) { setApp(null); setPage(null); } } }
     finally { if (!c.signal.aborted) { lock.current = false; setBusy(false); } }
-  }, [organization.id, filter]);
+  }, [organization.id, filter, target, value]);
   useEffect(() => { let active = true; queueMicrotask(() => { if (active) void load(); }); return () => { active = false; request.current?.abort(); }; }, [load]);
   async function perform(work, success) {
     if (lock.current) return; lock.current = true; setBusy(true); const c = new AbortController(); request.current = c;
@@ -47,7 +65,7 @@ function ReviewQueue({ organization, filter, disabled, role }) {
   return <>
     {error && <div className="bw-op-feedback" role="alert"><p>{error.message}</p><button type="button" disabled={busy} onClick={() => { setApp(null); setFeedback(""); void load(); }}>Reload application queue</button></div>}
     {!page && !error && <p role="status">Loading applications…</p>}
-    {!app && !dashboard && !hiring && <Hiring org={organization.id}/>}
+    {!app && !dashboard && !hiring && <Hiring org={organization.id} target={target === "hiring" ? value : undefined} vacancy={target === "hiringJob" ? value : undefined}/>}
     {!app && !dashboard && <button type="button" className="bw-op-secondary" disabled={blocked} onClick={() => setHiring(old => !old)}>{hiring ? "Back to all applications" : "Job recruitment"}</button>}
     {!app && hiring && <RecruitmentBoard organizationId={organization.id} blocked={blocked} onReview={openReview} selected={selected} setSelected={setSelected} />}
     {role === "PRIMARY_ADMIN" && !app && !hiring && <button type="button" className="bw-op-secondary" disabled={blocked} onClick={() => setDashboard(old => !old)}>{dashboard ? "Back to all applications" : "Scholarship selection dashboard"}</button>}

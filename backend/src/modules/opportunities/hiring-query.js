@@ -7,6 +7,7 @@ const filters = z.strictObject({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   start: z.iso.date().optional(),
   end: z.iso.date().optional(),
+  application: z.uuid().optional(),
   job: z.string().min(1).max(100).optional(),
   tab: z
     .enum(["All", "Reserve", "Interviews", "Assessments", "Approvals", "Offers", "Hires", "Comparison"])
@@ -16,7 +17,7 @@ const percent = (n, d) => (d ? Math.round((n / d) * 10000) / 100 + "%" : "—");
 const limit = 25;
 
 export async function hiringPage(db, org, member, me, input, team, staffRole) {
-  const { page, job, tab, start, end } = parse(filters, input);
+  const { page, job, tab, start, end, application } = parse(filters, input);
   if (start && end && start > end) throw fail(400, "Check the submission date range.");
   const jobs = await db.opportunity.findMany({
     where: {
@@ -45,6 +46,7 @@ export async function hiringPage(db, org, member, me, input, team, staffRole) {
       JOIN "OpportunityApplication" a ON a."opportunityId"=t.id
       LEFT JOIN "JobCase" c ON c."applicationId"=a.id
       WHERE a."submittedAt" IS NOT NULL AND a."jobStage" IS NOT NULL
+      AND (${application}::text IS NULL OR a.id=${application})
       AND (${from}::timestamp IS NULL OR a."submittedAt">=${from})
       AND (${until}::timestamp IS NULL OR a."submittedAt"<${until})
     ), filtered AS (
@@ -77,7 +79,7 @@ export async function hiringPage(db, org, member, me, input, team, staffRole) {
     jobs: visible,
     more: rows.length > limit,
     page,
-    summary: managed.length ? await metrics(db, managed, from, until) : null,
+    summary: !application && managed.length ? await metrics(db, managed, from, until) : null,
   };
 }
 
