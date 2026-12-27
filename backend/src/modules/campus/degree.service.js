@@ -1,4 +1,4 @@
-import { changeSession, checkMovedClasses } from "./degree-exceptions.js";
+import { changeSession, checkMovedClasses, reserveAgainstMoves } from "./degree-exceptions.js";
 import { reviseCatalog, reschedule } from "./degree-catalog.js";
 import { changeDuty } from "./degree-duties.js";
 import { recordRollCall } from "./degree-roll-call.js";
@@ -373,6 +373,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         if (data.startsAt < offering.term.start || data.endsAt > offering.term.end || data.endsAt <= now()) throw fail(400, "Schedule within the current period.");
         if (await db.degreeMeeting.findFirst({ where: { ...key, cancelled: false, startsAt: { lt: data.endsAt },
           endsAt: { gt: data.startsAt }, offering: { archived: false, teacherId: accountId } } })) throw fail(409, "Lecturer meeting conflict.");
+        const roster = await db.degreeEnrollment.findMany({where:{...key,offeringId,status:"ACTIVE"},select:{studentId:true}});
+        await reserveAgainstMoves(ctx,offering,roster.map(r=>r.studentId),active,now(),data);
         return create("meeting", data);
       }
       if (kind === "cancel") {
@@ -483,6 +485,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         startMinute: { lt: data.endMinute }, endMinute: { gt: data.startMinute },
         OR: [{ teacherId }, ...(data.mode === "ONLINE" ? [] : [{ room: { equals: data.room, mode: "insensitive" }, mode: { not: "ONLINE" } }])] } });
       if (conflict) throw fail(409, "Lecturer or room already scheduled.");
+      await reserveAgainstMoves(ctx,{...section,teacherId},[],active,now());
       return create(kind, { ...section, teacherId, archived: false });
     }
     const extra = ["faculty","department","program","course"].includes(kind) ? { archived: false } : kind === "term" ? { closed: false } : {};

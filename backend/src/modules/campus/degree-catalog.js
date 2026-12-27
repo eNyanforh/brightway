@@ -1,3 +1,4 @@
+import { reserveAgainstMoves } from "./degree-exceptions.js";
 import { academicClock } from "./degree-policy.js";
 import { campusError as fail } from "./campus.schema.js";
 
@@ -40,6 +41,7 @@ export async function reschedule(ctx,input,active,instant) {
     OR:[{teacherId:lecturer.id},...(section.mode==="ONLINE"?[]:[{room:{equals:schedule.room,mode:"insensitive"},mode:{not:"ONLINE"}}]),
       {degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:{in:roster.map(r=>r.studentId)}}}}]}});
   if (conflict) throw fail(409,"Time conflicts with another lecturer, student or room booking.");
+  await reserveAgainstMoves(ctx,{...section,...schedule,teacherId:lecturer.id},roster.map(r=>r.studentId),active,instant);
   const updated = await db.degreeOffering.update({where:{...key,id:offeringId},data:{
     ...schedule,teacherId:lecturer.id,revision:{increment:1}}});
   await db.virtualCampusAudit.create({data:{...key,actorId:ctx.accountId,action:"SCHEDULE_CHANGED",

@@ -487,6 +487,10 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("moveClass",replacement);
       await assert.rejects(issue("moveClass",{...replacement,originalDate:"2030-02-20"}),{status:409});
       assert.equal((await campus.degreeDashboard(one.actor,school.id)).exceptions.length,2);
+      await assert.rejects(issue("offering",{...offer,section:"B",weekday:5,startMinute:720,endMinute:780}),
+        {status:409,message:"Conflicting rescheduled class."});
+      await assert.rejects(issue("meeting",{...link,startsAt:replacement.startsAt,endsAt:replacement.endsAt}),
+        {status:409,message:"Conflicting rescheduled class."});
       const delegation = {offeringId,username:await username(dean),duty:"ASSISTANT"};
       await assert.rejects(issue("duty",delegation,one.actor),{status:403});
       const assistant = await issue("duty",delegation);

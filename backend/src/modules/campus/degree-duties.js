@@ -1,3 +1,4 @@
+import { reserveAgainstMoves } from "./degree-exceptions.js";
 import { campusError as fail } from "./campus.schema.js";
 
 export async function changeDuty(ctx,kind,data,active,instant) {
@@ -34,5 +35,6 @@ export async function changeDuty(ctx,kind,data,active,instant) {
     {offeringId},{room:{equals:room,mode:"insensitive"}},{offering:{teacherId:section.teacherId}},
     {offering:{degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:{in:roster.map(r=>r.studentId)}}}}}
   ]}})) throw fail(409,"Conflicting examination time.");
+  await reserveAgainstMoves(ctx,section,roster.map(r=>r.studentId),active,instant,data);
   return db.degreeSitting.create({data:{...key,offeringId,start,end,room,name}});
 }

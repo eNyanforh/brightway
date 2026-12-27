@@ -278,3 +278,7 @@ Registrars who also study cannot create their own academic profiles, approve or 
 Under implementation. Migration 001700 stores one override per local date and section. POST degree/moveClass and cancelClass check the manager grant, term, weekday and conflicts. Timetable changes are visible on the corresponding section and notify enrolled students. Seven local policy tests passed, including date rollover and seasonal time zone changes.
 
 Both registration and approval recheck one-off moves against existing sections, including uncancelled exams and meetings. Local policy and media tests passed 11 of 11.
+
+### Subsequent bookings
+
+Under implementation. Recheck future moved sessions when adding or revising a weekly timetable, creating an examination sitting or scheduling a live meeting. Reject overlapping resources within the institution. Two PostgreSQL assertions cover a later offering and a later meeting. No migration or API change.

@@ -47,3 +47,26 @@ export async function checkMovedClasses({db,key,settings},incoming,current,insta
   if (movedClassConflict(incoming,current,changes,events,settings.timezone))
     throw fail(409,"Rescheduled class conflict.");
 }
+
+// A move must reserve its replacement interval even when a competing booking
+// is created afterwards. Restrict every lookup to this campus and open term.
+export async function reserveAgainstMoves(ctx,section,studentIds,active,instant,event) {
+  const {db,key,settings} = ctx;
+  const room = event ? event.room : section.mode !== "ONLINE" && section.room;
+  const participants = [{teacherId:section.teacherId}];
+  if (studentIds.length) participants.push({degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:{in:studentIds}}}});
+  const scope = {...active,termId:section.termId};
+  const where = {...key,offering:scope,
+    OR:[{offering:{OR:participants}},...(room?[{room:{equals:room,mode:"insensitive"},offering:{mode:{not:"ONLINE"}}}]:[])]};
+  const failConflict = () => { throw fail(409,"Conflicting rescheduled class."); };
+  if (event) {
+    if (await db.degreeException.findFirst({where:{...where,start:{lt:event.endsAt},end:{gt:event.startsAt}}})) failConflict();
+    return;
+  }
+  const moves = await db.degreeException.findMany({where:{...where,end:{gt:instant}},select:{start:true,end:true}});
+  for (const move of moves) {
+    const from = academicClock(move.start,settings.timezone);
+    if (from.weekday===section.weekday && from.minute<section.endMinute &&
+        academicClock(move.end,settings.timezone).minute>section.startMinute) failConflict();
+  }
+}
