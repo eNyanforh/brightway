@@ -50,3 +50,29 @@ jobs:
         env:
           DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_test
         run: npx --no-install prisma migrate deploy
+      - name: Restore a custom archive in a second disposable database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          pg() { docker exec "$PG_CONTAINER" "$@" ; }
+          source_db=brightway_ci_test
+          restored_db=brightway_recovery_test
+          pg psql -U brightway -v ON_ERROR_STOP=1 -d "$source_db" -c "INSERT INTO \"ProductAvailability\" (product, \"countryCode\", enabled) VALUES ('CAMPUS_RESTORE_CHECK','LR',false)"
+          pg pg_dump -U brightway -Fc -f /tmp/campus-test.dump "$source_db"
+          pg createdb -U brightway "$restored_db"
+          pg pg_restore -U brightway --exit-on-error --single-transaction -d "$restored_db" /tmp/campus-test.dump
+          for db in "$source_db" "$restored_db"; do
+            pg psql -U brightway -At -v ON_ERROR_STOP=1 -d "$db" -c '
+              SELECT migration_name,checksum FROM _prisma_migrations ORDER BY migration_name;
+              SELECT product,"countryCode",enabled FROM "ProductAvailability" ORDER BY 1,2;
+              SELECT count(*) FROM "CampusStudentInvitation";
+              SELECT count(*) FROM "GradeSchoolRegistration";
+              SELECT count(*) FROM "TvetEnrolment";
+              SELECT count(*) FROM "VirtualCampusAudit";
+              SELECT count(*) FROM "JobAssignment";
+              SELECT conname,pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = $$public$$::regnamespace ORDER BY 1,2;
+            ' > "$db.txt"
+          done
+          grep -Fx 'CAMPUS_RESTORE_CHECK|LR|f' "$restored_db.txt"
+          diff -u "$source_db.txt" "$restored_db.txt"
