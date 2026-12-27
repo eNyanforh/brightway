@@ -45,6 +45,7 @@ const project = z.strictObject({
   contributors: text,
 });
 const declaration = z.strictObject({
+  shareProfile: z.boolean().default(false),
   requirements: z
     .partialRecord(
       z.enum([
@@ -107,7 +108,7 @@ const command = z.strictObject({
   project: project.optional(),
   purpose: z
     .string()
-    .regex(/^(project|logo|evidence|[a-f0-9-]{36})$/i)
+    .regex(/^(project|logo|teamEvidence|evidence|[a-f0-9-]{36})$/i)
     .optional(),
 });
 const denied = () =>
@@ -131,7 +132,9 @@ function currentFiles(e) {
       .map((m) => m.accountId),
   );
   return e.assets.filter((asset) => {
-    const key = asset.owner + ":" + asset.purpose;
+    const key = ["logo", "teamEvidence"].includes(asset.purpose)
+      ? asset.purpose
+      : asset.owner + ":" + asset.purpose;
     if (seen.has(key) || !owners.has(asset.owner)) return false;
     seen.add(key);
     return Boolean(asset.contentType);
@@ -185,7 +188,16 @@ function view(e, user, role, locked) {
         state: m.state,
         consent: m.consent,
         ...(shared || m.accountId === user
-          ? { declaration: m.declaration }
+          ? {
+              declaration: {
+                statement: m.declaration.statement || "",
+                contribution: m.declaration.contribution || "",
+                answers: m.declaration.answers || {},
+                requirements: m.declaration.requirements || {},
+                shareProfile: m.declaration.shareProfile || false,
+              },
+              profile: m.declaration.profile,
+            }
           : {}),
       })),
     ...(visible
@@ -199,6 +211,7 @@ function view(e, user, role, locked) {
             .filter(
               (a) =>
                 a.purpose === "logo" ||
+                (a.purpose === "teamEvidence" && participant) ||
                 (a.purpose === "project" && (participant || e.submitted)) ||
                 a.owner === user ||
                 (shared &&
@@ -240,6 +253,7 @@ function view(e, user, role, locked) {
   };
 }
 export function participation({
+  profileSnapshot,
   validatePublishedChallengePosts,
   organizationWork,
   ownerWork,
@@ -446,6 +460,12 @@ export function participation({
         more: entries.length > 10,
         role,
         locked,
+        projectWindow:
+          row.status !== "PUBLISHED" || +now() >= +row.deadline
+            ? "CLOSED"
+            : c.submitFrom && +now() < Date.parse(instant(c.submitFrom, c.zone))
+              ? "UPCOMING"
+              : "OPEN",
         revision: row.version,
         totals: role ? totals : undefined,
       };
@@ -658,6 +678,8 @@ export function participation({
             if (!editable)
               check(
                 d.consent &&
+                  d.declaration.shareProfile ===
+                    mine.declaration.shareProfile &&
                   isDeepStrictEqual(
                     d.declaration.answers,
                     mine.declaration.answers,
@@ -700,9 +722,24 @@ export function participation({
                 d.declaration.statement,
                 "Complete your eligibility declaration.",
               );
+            let profile;
+            if (d.declaration.shareProfile && d.consent) {
+              const current = await profileSnapshot(db, actor);
+              profile = {
+                name: current.name,
+                skills: current.skills,
+                credentials: current.credentials.map(
+                  ({ title, organization, verifiedBy }) => ({
+                    title,
+                    organization,
+                    verifiedBy,
+                  }),
+                ),
+              };
+            }
             await setSeat(user, {
               consent: d.consent ? row.competitionRevision : null,
-              declaration: d.declaration,
+              declaration: { ...d.declaration, profile },
             });
             break;
           case "REGISTER":
@@ -811,6 +848,12 @@ export function participation({
             if (d.purpose === "project") {
               projectOpen();
               check(!e.submitted);
+            } else if (d.purpose === "teamEvidence") {
+              check(e.team && leader && editable);
+              await db.challengeSeat.updateMany({
+                where: { entryId: e.id, state: "ACTIVE" },
+                data: { consent: null },
+              });
             } else if (d.purpose === "logo")
               check(
                 leader &&

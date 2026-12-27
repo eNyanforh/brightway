@@ -311,7 +311,15 @@ function Workspace({ row, host }) {
               {data.items.map((e) => (
                 <Entry
                   key={e.id}
-                  {...{ e, row, run, host, busy, role: data.role }}
+                  {...{
+                    e,
+                    row,
+                    run,
+                    host,
+                    busy,
+                    role: data.role,
+                    projectWindow: data.projectWindow,
+                  }}
                 />
               ))}
               {start && (
@@ -371,7 +379,7 @@ function Workspace({ row, host }) {
   );
 }
 
-function Entry({ row, e, run, host, busy, role }) {
+function Entry({ row, e, run, host, busy, role, projectWindow }) {
   const [username, name] = useState(""),
     [message, say] = useState(""),
     [consent, accept] = useState(false);
@@ -474,6 +482,20 @@ function Entry({ row, e, run, host, busy, role }) {
             <details>
               <summary>Review declaration</summary>
               <p>Self-declared · {m.declaration.statement}</p>
+              {m.profile && (
+                <>
+                  <p>
+                    {m.profile.name} · Self-declared skills ·{" "}
+                    {m.profile.skills.join(", ")}
+                  </p>
+                  {m.profile.credentials.map((cred, index) => (
+                    <p key={index}>
+                      {cred.title} · {cred.organization} · Verified at
+                      declaration by {cred.verifiedBy}
+                    </p>
+                  ))}
+                </>
+              )}
               <p>{m.declaration.contribution}</p>
               {Object.entries(m.declaration.requirements || {}).map(
                 ([key, value]) => (
@@ -632,6 +654,22 @@ function Entry({ row, e, run, host, busy, role }) {
             {(draft || self?.consent !== row.competitionRevision) && (
               <details open={self?.consent !== row.competitionRevision}>
                 <summary>My eligibility declaration</summary>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!draft || busy}
+                    checked={!!declaration.shareProfile}
+                    onChange={(ev) => {
+                      accept(false);
+                      declare({
+                        ...declaration,
+                        shareProfile: ev.target.checked,
+                      });
+                    }}
+                  />{" "}
+                  Include my profile name, self-declared skills and verified
+                  education and experience with my declaration (optional).
+                </label>
                 {Object.entries(groups.Eligibility)
                   .filter(
                     ([key]) =>
@@ -751,7 +789,25 @@ function Entry({ row, e, run, host, busy, role }) {
                 )}
               </>
             )}
-            {e.state === "APPROVED" && (
+            {draft && leader && e.team && (
+              <>
+                <p>
+                  Team evidence is shared with current members. Replacing it
+                  requires each member to confirm again.
+                </p>
+                {picker("teamEvidence", "Evidence for the whole team")}
+              </>
+            )}
+            {e.state === "APPROVED" && projectWindow === "UPCOMING" && (
+              <p>
+                Submissions open {row.details.competition.submitFrom} ·{" "}
+                {row.details.competition.zone}.
+              </p>
+            )}
+            {e.state === "APPROVED" && projectWindow === "CLOSED" && (
+              <p>The submission window has closed.</p>
+            )}
+            {e.state === "APPROVED" && projectWindow === "OPEN" && (
               <Project {...{ row, e, busy, run, picker, act }} />
             )}
             {leader && act("Withdraw registration", "WITHDRAW")}

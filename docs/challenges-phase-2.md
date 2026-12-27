@@ -40,7 +40,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |1|Administrator MFA|Partial — shared authentication journey|
 |2|Multi-round publication|PostgreSQL|
 |3|Both participation modes|PostgreSQL|
-|4|Eligibility settings|Partial — organizer criteria and self-declarations, verified profile integration outstanding|
+|4|Eligibility settings|Partial — organizer criteria and self-declarations, optional profile sharing tested for privacy, no issued credential fixture|
 |5|Submission settings|Partial — round instructions, questions, post types|
 |6|Explore|Partial — Phase 1 shell only|
 |7|Individual registration|Browser — full capacity waitlist route|
@@ -67,10 +67,10 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |28|Promotion|PostgreSQL|
 |29|Roster lock|PostgreSQL — deadline boundary and audited leader correction|
 |30|Unauthorized roster change|PostgreSQL|
-|31|Submission opening|Partial|
+|31|Submission opening|PostgreSQL — one second early denied, exact opening accepted|
 |32|Individual project draft|PostgreSQL|
 |33|Team project draft|Browser and PostgreSQL|
-|34|Documents and images|Partial — PDF in Chromium, images not verified|
+|34|Documents and images|Local S3 — PDF evidence, processed PNG team logo and browser project PDF|
 |35|Repository and demo URLs|PostgreSQL — HTTPS and invalid scheme rejection|
 |36|Project recovery|Browser — autosave and reload|
 |37|Concurrent editing|PostgreSQL|
@@ -83,7 +83,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |44|Submission deadlines|PostgreSQL — registration cutoff and submission cutoff|
 |45|Future rounds|Partial — closed until qualification records are implemented|
 |46|Cross-organization|PostgreSQL|
-|47|Cross-team|Partial — unrelated participant and team member denied evidence|
+|47|Cross-team|PostgreSQL — second team denied logo and revision, member denied personal evidence|
 |48|Reviewer removal|PostgreSQL — next document request denied|
 |49|Notifications and MFA|Partial — redirect allowlist|
 |50|Reports and exports|Partial — browser CSV against three SQL totals and date-filtered service checks|
@@ -100,6 +100,19 @@ An isolated rehearsal ran the original main journey on 88 migrations, applied mi
 
 The first draft commit's composer test matched “Format” inside the new label. The updated label passed both unchanged local composer tests. Consult the pull request for CI on the exact head.
 
+The 768px run with loopback S3 also verified shared team evidence, private member evidence and profile redaction. Sharing a profile is optional. A teammate cannot consent for another participant. CI uses test storage adapters.
+
+### Local baseline at cb2e2da
+
+An instrumented copy measured the staff list and report read on page 3 with ten rows from 1,004 entries including 1,000 synthetic waitlisted accounts. Linux reported nine CPUs and 10,206,448 KiB memory. Node 24.24.0 and embedded PostgreSQL 19 beta ran locally. Each read used 38 database queries including authorization and transaction handling.
+
+| Concurrent requests | Requests | p50 ms | p95 ms | p99 ms | Errors |
+|---|---|---|---|---|---|
+|1|100|34.81|54.99|180.73|0|
+|4|100|68.16|120.52|129.12|0|
+
+Small samples limit tail estimates. Repeat on the release candidate with several organizations and measure query costs before optimizing. These figures do not establish production capacity.
+
 ## Continuation
 
-Prioritize server-side authorization and lifecycle gaps before releasing any listing. Complete exceptional membership replacement, contributor consent, team-wide evidence, credential verification and feedback, promotion ordering, historical rule and document retrieval, roster lock notifications and reliable replay. Add explicit qualification records before later rounds. Finish offline recovery, upload progress, historical cleanup, revision comparison, reporting, participant communications, full browser coverage, eight-width accessibility checks, large data benchmarks and hosted recovery rehearsal. No Cloudflare credentials or physical device evidence. Use existing processing only for PDFs, supported images and links. Direct Office/video ingestion and public publishing need separate validation. Phase 3 judging, advancement decisions and awards are out of scope.
+Prioritize server-side authorization and lifecycle gaps before releasing any listing. Complete exceptional membership replacement, contributor consent, credential verification and feedback, promotion ordering, historical rule and document retrieval, roster lock notifications and reliable replay. Add explicit qualification records before later rounds. Finish offline recovery, upload progress, historical cleanup, revision comparison, reporting, participant communications, full browser coverage, eight-width accessibility checks, large data benchmarks and hosted recovery rehearsal. No Cloudflare credentials or physical device evidence. Use existing processing only for PDFs, supported images and links. Direct Office/video ingestion and public publishing need separate validation. Phase 3 judging, advancement decisions and awards are out of scope.

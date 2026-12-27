@@ -27,6 +27,7 @@ export async function journey({
     minTeam: 2,
     maxTeam: 3,
     registerBy: "2030-01-31T12:00",
+    submitFrom: "2030-01-20T00:00",
     rounds: ["Prototype", "Final"].map((name, i) => ({
       name,
       description: name,
@@ -79,6 +80,7 @@ export async function journey({
   const declare = {
     consent: true,
     declaration: {
+      shareProfile: true,
       statement: "Eligible",
       requirements: { education: "UNSURE", preferred: "NOT_MET" },
       answers: {},
@@ -104,6 +106,59 @@ export async function journey({
   e = await run(lead, e, "REMOVE", { username: third.username });
   e = await run(lead, e, "TRANSFER", { username: member.username });
   e = await run(member, e, "TRANSFER", { username: lead.username });
+  const sharp = (await import("sharp")).default;
+  const photo = await sharp({
+    create: { width: 480, height: 480, channels: 3, background: "#365677" },
+  })
+    .png()
+    .toBuffer();
+  e = await documents.uploadEntry(
+    lead.actor,
+    id,
+    {
+      id: e.id,
+      revision: String(row.version),
+      expectedVersion: String(e.version),
+      purpose: "logo",
+    },
+    photo,
+    "image/png",
+  );
+  const logo = (await read(member)).items[0].files.find(
+    (f) => f.purpose === "logo",
+  );
+  assert.equal(logo.contentType, "image/webp");
+  assert.equal(
+    (
+      await sharp(
+        (await documents.readEntryFile(member.actor, id, null, logo.id)).bytes,
+      ).metadata()
+    ).format,
+    "webp",
+  );
+  e = await documents.uploadEntry(
+    lead.actor,
+    id,
+    {
+      id: e.id,
+      revision: String(row.version),
+      expectedVersion: String(e.version),
+      purpose: "teamEvidence",
+    },
+    evidence,
+    "application/pdf",
+  );
+  const shared = (await read(member)).items[0].files.find(
+    (f) => f.purpose === "teamEvidence",
+  );
+  assert.deepEqual(
+    (await documents.readEntryFile(member.actor, id, null, shared.id)).bytes,
+    evidence,
+  );
+  await assert.rejects(
+    documents.readEntryFile(third.actor, id, null, shared.id),
+    { status: 403 },
+  );
   const upload = () =>
     documents.uploadEntry(
       lead.actor,
@@ -125,7 +180,9 @@ export async function journey({
     }),
     { status: 409 },
   );
-  const asset = (await read(lead)).items[0].files[0];
+  const asset = (await read(lead)).items[0].files.find(
+    (f) => f.purpose === "evidence",
+  );
   assert.deepEqual(
     (await documents.readEntryFile(lead.actor, id, null, asset.id)).bytes,
     evidence,
@@ -152,6 +209,17 @@ export async function journey({
     run(otherOwner, e, "APPROVE", { message: "Denied" }, true),
     { status: 403 },
   );
+  const staffView = (await service.participation(owner.actor, id, org.id))
+    .items[0];
+  assert(
+    staffView.members.every(
+      (m) => m.profile.name.startsWith("Synthetic") && !m.profile.email,
+    ),
+  );
+  assert(
+    (await read(member)).items[0].members.find((m) => m.leader).profile ===
+      undefined,
+  );
   e = await staff(e, "ASSIGN", { username: reviewer.username });
   assert.equal(
     (await service.participation(reviewer.actor, id, org.id)).items.length,
@@ -177,7 +245,9 @@ export async function journey({
     { status: 403 },
   );
   e = await upload();
-  const corrected = (await read(lead)).items[0].files[0];
+  const corrected = (await read(lead)).items[0].files.find(
+    (f) => f.purpose === "evidence",
+  );
   assert.notEqual(corrected.id, asset.id);
   await assert.rejects(
     documents.readEntryFile(lead.actor, id, null, asset.id),
@@ -208,6 +278,11 @@ export async function journey({
   });
   project.demo = "https://example.invalid/demo";
   project.repository = "https://github.com/example/coastal";
+  const original = now();
+
+  advance("2030-01-19T23:59:59Z");
+  await assert.rejects(run(lead, e, "SAVE", { project }), { status: 409 });
+  advance("2030-01-20T00:00:00Z");
   const writes = await Promise.allSettled(
     [lead, member].map((u) => run(u, e, "SAVE", { project })),
   );
@@ -289,13 +364,11 @@ export async function journey({
           await page.getByLabel("Problem", { exact: true }).inputValue(),
           "Coastal erosion",
         );
-        await page
-          .getByLabel(/Project attachment/)
-          .setInputFiles({
-            name: "project.pdf",
-            mimeType: "application/pdf",
-            buffer: evidence,
-          });
+        await page.getByLabel(/Project attachment/).setInputFiles({
+          name: "project.pdf",
+          mimeType: "application/pdf",
+          buffer: evidence,
+        });
         const attachment = page.getByRole("link", { name: /Download project/ });
         await attachment.waitFor();
         const result = await page.request.get(
@@ -371,6 +444,11 @@ export async function journey({
   assert.equal(rejected.state, "REJECTED");
   const replacement = await person("replacement", true);
   const waiting = await run(replacement, null, "CREATE", { team: "Community" });
+  await assert.rejects(
+    documents.readEntryFile(replacement.actor, id, null, logo.id),
+    { status: 403 },
+  );
+  await assert.rejects(run(replacement, e, "REVISE"), { status: 403 });
   const report = await service.participation(owner.actor, id, org.id);
   const [{ n }] =
     await db.$queryRaw`SELECT COUNT(*)::int n FROM "ChallengeEntry" WHERE "opportunityId"=${id} AND state IN ('DRAFT','APPROVED','PENDING','RETURNED')`;
@@ -472,7 +550,6 @@ export async function journey({
       },
     );
   }
-  const before = now();
   try {
     advance("2030-01-31T12:00:00Z");
     assert.equal((await read(replacement)).locked, true);
@@ -495,6 +572,6 @@ export async function journey({
     advance("2030-02-01T12:00:00Z");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
   } finally {
-    advance(before);
+    advance(original);
   }
 }

@@ -426,7 +426,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   return {
     ...jobs.methods,
     ...competitions({organizationWork,lockOpportunity,audit,now}),
-    ...participation({validatePublishedChallengePosts,organizationWork,ownerWork,lockOrganization,lockOpportunity,opportunity,now,storage,processFile,publicOrganization}),
+    ...participation({profileSnapshot,validatePublishedChallengePosts,organizationWork,ownerWork,lockOrganization,lockOpportunity,opportunity,now,storage,processFile,publicOrganization}),
     ...hiring({organizationWork,ownerWork,reviewerMembership,lockOrganization,lockOpportunity,audit,now}),
     applicationProfile: actor => ownerWork(actor, db => profileSnapshot(db, actor)),
     listSearches: actor => ownerWork(actor, db => db.jobSearch.findMany({
