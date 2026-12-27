@@ -99,3 +99,7 @@ Journey ledger, numbered against the Phase 2 brief. Tested means individual auto
 - 20 BrightWay regression and Jobs browser checks passed separately on #202 and #203. Check management and combined revision before release.
 
 Next decision: preserve SCHOOL/NGO/COMPANY organization categories and add an institution-specific degree structure, or extend shared organization classification. Approval is needed before changing the shared taxonomy. Registrar-only access, student numbers, full academic history, degree progression, manual accessibility and live end-to-end acceptance remain outstanding.
+
+Recovery run 52104048670 restored the archive, then failed a comparison of deparsed CHECK expressions (PostgreSQL rewrote parentheses and casts). Compare constraint identity, validation, relationships and non-CHECK definitions and rerun the PostgreSQL behavior suite on the restored copy. Do not claim recovery until that passes.
+
+#205 initial job 161110974751 passed 3 invitation UI tests and 14 browser checks, lint (7 warnings, 0 errors) and build. A separate paired run tests the frontend with the #204 backend and seeded session cookies.
