@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+const label = z.string().trim().min(1).max(150);
+const body = z.string().trim().min(1).max(8000);
+const code = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9.-]{0,29}$/);
+const id = z.uuid();
+const count = z.int().positive().max(10000);
+const date = z.iso.datetime().transform(value => new Date(value));
+const username = z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,30}$/);
+const unit = { code, name: label };
+const form = z.strictObject;
+export const degreeInputs = Object.freeze({
+  settings: form({
+    subtype: z.enum(["UNIVERSITY","COLLEGE","COMMUNITY_COLLEGE","PROFESSIONAL"]),
+    timezone: label.refine(timeZone => {
+      try { new Intl.DateTimeFormat("en", { timeZone }); return true; } catch { return false; }
+    }),
+    prefix: code, includeYear: z.boolean(), width: z.int().min(3).max(12), maxCredits: count,
+  }),
+  faculty: form(unit),
+  department: form({ ...unit, facultyId: id.optional() }),
+  program: form({ ...unit, departmentId: id.optional(), qualification: label, description: body,
+    credits: count, duration: label, requirements: body, graduation: body }),
+  curriculum: form({ programId: id, revision: count, level: label }),
+  year: form({ name: label, start: date, end: date }).refine(v => v.start < v.end),
+  term: form({ name: label, yearId: id, kind: z.enum(["SEMESTER","TRIMESTER","TERM"]),
+    start: date, end: date, opens: date, closes: date }).refine(v => v.start < v.end && v.opens < v.closes && v.closes <= v.end),
+  course: form({ ...unit, curriculumId: id, description: body, objectives: body, credits: count,
+    hours: count, elective: z.boolean(), published: z.boolean() }),
+  offering: form({ courseId: id, termId: id, section: label, username, capacity: count,
+    mode: z.enum(["ONLINE","PHYSICAL","HYBRID"]), room: label, weekday: z.int().min(1).max(7),
+    startMinute: z.int().min(0), endMinute: z.int().max(1440) }).refine(v => v.startMinute < v.endMinute),
+  student: form({ username, curriculumId: id, number: code.optional() }),
+  status: form({ studentId: id, expected: label, status: label }),
+  enroll: form({ offeringId: id, studentId: id }),
+  withdraw: form({ offeringId: id, studentId: id }),
+  archive: form({ type: z.enum(["faculty","department","program","course","offering"]), id }),
+  module: form({ offeringId: id, title: label, position: count, published: z.boolean() }),
+  lesson: form({ offeringId: id, moduleId: id, title: label, body, minutes: count, position: count, published: z.boolean() }),
+  publish: form({ offeringId: id, type: z.enum(["module","lesson"]), id, published: z.boolean() }),
+  post: form({ offeringId: id, kind: z.enum(["DISCUSSION","ANNOUNCEMENT"]), body }),
+  hide: form({ offeringId: id, id }),
+  attendance: form({ offeringId: id, studentId: id, heldOn: z.iso.date(), mark: z.enum(["PRESENT","ABSENT","LATE","EXCUSED"]) }),
+  complete: form({ offeringId: id, lessonId: id }),
+});

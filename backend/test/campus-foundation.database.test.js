@@ -284,6 +284,52 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(await db.gradeSchoolStudent.count({ where: { accountId: learner.id } }), 0);
       await assert.rejects(campus.workspace(learner.actor, school.id), { status: 403 });
     });
+    await t.test("degree and TVET coexist with private rosters, numbering, lessons and suspension", async () => {
+      const school = await org(owner, "LR");
+      const start = await campus.setup(owner.actor, school.id, { enabledEngines: ["HIGHER_EDUCATION", "TVET"], displayName: "College", expectedVersion: 0, contactEmail: null });
+      await campus.activate(owner.actor, school.id, { expectedVersion: start.version });
+      const issue = (kind, body, actor = owner.actor) => campus.degreeChange(actor, school.id, kind, body);
+      const one = await account("degree1"), two = await account("degree2");
+      const username = async a => (await db.account.findUniqueOrThrow({ where: { id: a.id } })).username;
+      await issue("settings", { prefix: "BWU", includeYear: true, width: 6, maxCredits: 18, subtype: "UNIVERSITY", timezone: "Africa/Monrovia" });
+      const faculty = await issue("faculty", { code: "ENG", name: "Engineering" });
+      const department = await issue("department", { code: "CSE", name: "Computer Science", facultyId: faculty.id });
+      const program = await issue("program", { name: "Software", code: "BSE", departmentId: department.id, qualification: "Bachelor", description: "Degree", duration: "4 years", credits: 120, requirements: "Diploma", graduation: "Pass" });
+      const { id: curriculumId } = await issue("curriculum", { programId: program.id, revision: 1, level: "Foundation" });
+      const year = await issue("year", { name: "2030", start: "2030-01-01T00:00:00Z", end: "2030-12-31T00:00:00Z" });
+      const term = { yearId: year.id, name: "First", kind: "SEMESTER", start: "2030-01-01T00:00:00Z", end: "2030-06-01T00:00:00Z", opens: "2030-01-01T00:00:00Z", closes: "2030-03-01T00:00:00Z" };
+      const { id: termId } = await issue("term", term);
+      await assert.rejects(issue("term", { ...term, name: "Overlap" }), { status: 409 });
+      const { id: courseId } = await issue("course", { curriculumId, name: "Programming", code: "CS1", credits: 3, hours: 45, elective: false, published: true, description: "Systems", objectives: "Build" });
+      const offer = { termId, courseId, section: "A", capacity: 1, username: await username(owner), room: "101", weekday: 2, mode: "PHYSICAL", startMinute: 480, endMinute: 540 };
+      const { id: offeringId } = await issue("offering", offer);
+      await assert.rejects(issue("offering", { ...offer, section: "B" }), { status: 409 });
+      const students = await Promise.all([one,two].map(async a => issue("student", { curriculumId, username: await username(a) })));
+      assert.deepEqual(students.map(r => r.number).sort(), ["BWU-2030-000001","BWU-2030-000002"]);
+      for (const row of students) await issue("status", { studentId: row.id, expected: "REGISTERED", status: "ACTIVE" });
+      const studentId = students[0].id;
+      await issue("enroll", { studentId, offeringId });
+      await assert.rejects(issue("enroll", { studentId: students[1].id, offeringId }), { status: 409 });
+      const room = actor => campus.degreeRoom(actor, school.id, offeringId);
+      await assert.rejects(room(two.actor));
+      await assert.rejects(campus.degreeDashboard(one.actor, outside.id), { status: 403 });
+      const { id: moduleId } = await issue("module", { offeringId, title: "Unit", published: true, position: 1 });
+      const { id: lessonId } = await issue("lesson", { offeringId, moduleId, title: "Intro", body: "Private", position: 1, published: false, minutes: 10 });
+      assert.equal((await room(one.actor)).modules[0].degreeLessonRows.length, 0);
+      await assert.rejects(issue("complete", { offeringId, lessonId }, one.actor));
+      await issue("publish", { offeringId, id: lessonId, type: "lesson", published: true });
+      await issue("complete", { offeringId, lessonId }, one.actor);
+      await issue("post", { offeringId, kind: "DISCUSSION", body: "Question" }, one.actor);
+      const attendance = { offeringId, studentId, mark: "PRESENT", heldOn: "2030-01-29" };
+      await assert.rejects(issue("attendance", attendance, one.actor), { status: 403 });
+      await issue("attendance", attendance);
+      const result = await room(one.actor);
+      assert.equal(result.roster.length, 0);
+      assert.equal(result.attendance.length, 1);
+      assert.equal(result.modules[0].degreeLessonRows[0]._count.degreeProgressRows, 1);
+      await issue("status", { studentId, expected: "ACTIVE", status: "SUSPENDED" });
+      await assert.rejects(room(one.actor), { status: 403 });
+    });
     await t.test("fresh staff invitations cannot resurrect previous academic grants", async () => {
       const staff = createOrganizationStaffService({ prisma: db, now });
       await db.organizationMembership.update({ where: { id: member.id }, data: { enabled: false } });
@@ -309,6 +355,9 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.organizationInvitation.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
+    for (const entity of ["Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {
+      await db["degree" + entity].deleteMany({ where: { campusId: { in: organizations } } });
+    }
     await clearCampusFoundation(db, organizations);
     await db.gradeSchoolSubject.deleteMany({ where: { campusId: { in: organizations } } });
     if (oldProduct) await db.productAvailability.update({ where: productWhere, data: { enabled: oldProduct.enabled } });

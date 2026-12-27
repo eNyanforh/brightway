@@ -26,6 +26,12 @@ export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv
   // guard also prevents copied learner URLs from escaping the preview allowlist.
   router.use('/my-campus', auth, async (req, res, next) => {
     try {
+      if (req.path === "/degrees" && req.method === "GET") {
+        const rows = await prisma.degreeStudent.findMany({ where: { accountId: req.auth.account.id, status: "ACTIVE",
+          configuration: { campus: { status: "ACTIVE", organization: { status: "ACTIVE" } } } },
+          select: { campusId: true }, take: 100 });
+        return res.json({ success: true, data: rows.filter(row => rollout.allows(row.campusId)) });
+      }
       if (['/', '/guardians'].includes(req.path)) return next();
       const patterns = [
         [/^\/registrations\/([^/]+)$/, 'gradeSchoolRegistration'],

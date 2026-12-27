@@ -1,0 +1,236 @@
+import { campusError as fail, campusId, campusParse, assessEligibility, enginesEligible } from "./campus.schema.js";
+import { campusMemberPermissions } from "./campus-permissions.js";
+import { assertMfaSession } from "../auth/mfa.service.js";
+import { studentNumber, overlaps, canTransition } from "./degree-policy.js";
+import { degreeInputs } from "./degree.schema.js";
+
+const engine = "HIGHER_EDUCATION";
+const MANAGE = "organization.campus.academics.manage";
+const TEACH = "organization.campus.teach";
+const REGISTER = "organization.campus.register";
+const denied = () => fail(403, "Degree workspace access denied.");
+const stale = () => fail(409, "Academic records changed. Reload and check the current status.");
+const missing = () => fail(404, "Academic record unavailable.");
+const model = name => "degree" + name[0].toUpperCase() + name.slice(1);
+const accountView = { select: { username: true, person: { select: { firstName: true, lastName: true } } } };
+const studentView = { include: { account: accountView } };
+const offeringView = { include: { course: true, term: true, teacher: accountView } };
+const active = { archived: false, term: { closed: false }, course: { archived: false, published: true, curriculum: { program: { archived: false } } } };
+
+export function degreeService({ transaction, now }) {
+  async function run(actor, id, write, fn) {
+    const key = { campusId: campusId(id) };
+    if (!actor?.accountId || !actor.sessionId) throw denied();
+    const accountId = actor.accountId;
+    return transaction(async db => {
+      if (write) {
+        // Same lock order as Campus activation. Serialize counters, capacity and enrollment checks.
+        await db.account.updateMany({ where: { id: accountId, status: "ACTIVE" }, data: { identityRevision: { increment: 0 } } });
+        await db.organization.updateMany({ where: { id, status: "ACTIVE" }, data: { staffVersion: { increment: 0 } } });
+      }
+      const session = await db.session.findFirst({ where: { id: actor.sessionId, accountId, expiresAt: { gt: now() } } });
+      const user = await db.account.findUnique({ where: { id: accountId }, select: { status: true, emailVerifiedAt: true } });
+      if (!session || user?.status !== "ACTIVE" || !user.emailVerifiedAt) throw denied();
+      if ((await db.mfaFactor.findUnique({ where: { accountId } }))?.enabled) await assertMfaSession(db, accountId, actor.sessionId, now());
+      const org = await db.organization.findUnique({ where: { id }, include: { campus: true, request: { select: { status: true } }, locations: true } });
+      if (org?.campus?.status !== "ACTIVE" || org.campus.configurationStatus !== "READY" || !org.campus.enabledEngines.includes(engine)) throw denied();
+      const product = await db.productAvailability.findUnique({ where: { product_countryCode: { product: "VIRTUAL_CAMPUS", countryCode: "LR" } } });
+      const eligibility = assessEligibility(org, product);
+      if (!eligibility.eligible || !enginesEligible(org.campus, eligibility)) throw denied();
+      const rights = async uid => {
+        const member = await db.organizationMembership.findFirst({ where: { accountId: uid, organizationId: id, enabled: true } });
+        return campusMemberPermissions(db, org.campus, member, engine);
+      };
+      const grants = await rights(accountId);
+      const manager = grants.includes(MANAGE), registrar = manager || grants.includes(REGISTER), teacher = grants.includes(TEACH);
+      const me = await db.degreeStudent.findFirst({ where: { ...key, accountId, status: "ACTIVE" }, include: { curriculum: { include: { program: true } } } });
+      if (!registrar && !teacher && !me) throw denied();
+      const settings = await db.degreeSettings.findUnique({ where: key });
+      async function get(type, rowId, where = {}, view = {}) {
+        const row = await db[model(type)].findFirst({ where: { ...where, ...key, id: rowId }, ...view });
+        if (!row) throw missing();
+        return row;
+      }
+      const members = { ...key, status: "ACTIVE", student: { status: "ACTIVE", account: { status: "ACTIVE" } } };
+      const mine = me ? { degreeEnrollmentRows: { some: { ...members, studentId: me.id } } } : null;
+      const teaching = teacher ? { teacherId: accountId } : null;
+      const visible = { ...key, ...active, ...(!registrar && { OR: [mine, teaching].filter(Boolean) }) };
+      async function room(offeringId) {
+        const offering = await get("offering", offeringId, visible, offeringView);
+        const instructor = teacher && offering.teacherId === accountId;
+        const enrolled = me && await db.degreeEnrollment.findFirst({ where: { ...members, offeringId, studentId: me.id } });
+        if (!instructor && !enrolled) throw denied();
+        return { offering, instructor, enrolled };
+      }
+      return fn({ db, key, org, manager, registrar, teacher, me, settings, get, room, rights, visible, members, accountId });
+    });
+  }
+
+  async function dashboard({ db, key, org, manager, registrar, teacher, me, settings, visible, accountId }) {
+    const data = { manager, registrar, teacher, me, institution: org.name, settings: settings && {
+      timezone: settings.timezone, subtype: settings.subtype, maxCredits: settings.maxCredits, ...(manager && settings),
+    } };
+    data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" }], take: 200 });
+    if (registrar) {
+      for (const name of ["faculty","department","program","curriculum","year","term","course","student"]) {
+        data[name] = await db[model(name)].findMany({ where: key, ...(name === "student" && studentView), orderBy: { createdAt: "desc" }, take: 200 });
+      }
+      data.counts = {};
+      for (const name of ["program","course","student","offering"]) {
+        data.counts[name] = await db[model(name)].count({ where: { ...key, ...(name === "student" ? { status: "ACTIVE" } : { archived: false }) } });
+      }
+      data.counts.pending = await db.campusStudentInvitation.count({ where: { ...key, engine, state: "PENDING", expiresAt: { gt: now() } } });
+    }
+    data.offerings = data.offerings.map(row => ({ ...row, assigned: teacher && row.teacherId === accountId }));
+    return data;
+  }
+
+  async function classroom({ db, key, room, me, members }, offeringId) {
+    const { offering, instructor } = await room(campusId(offeringId));
+    const scope = { ...key, offeringId };
+    const published = instructor ? {} : { published: true };
+    const modules = await db.degreeModule.findMany({ where: { ...scope, ...published }, orderBy: { position: "asc" },
+      include: { degreeLessonRows: { where: published, orderBy: { position: "asc" }, include: {
+        _count: { select: { degreeProgressRows: instructor ? true : { where: { studentId: me.id } } } },
+      } } } });
+    const posts = await db.degreePost.findMany({ where: { ...scope, hidden: false }, orderBy: { createdAt: "desc" }, take: 50,
+      select: { id: true, kind: true, body: true, createdAt: true, author: accountView } });
+    const attendance = await db.degreeAttendance.findMany({ where: { ...scope, ...(!instructor && { studentId: me.id }) }, orderBy: { heldOn: "desc" }, take: 500 });
+    const roster = instructor ? await db.degreeEnrollment.findMany({ where: { ...members, offeringId }, take: 500,
+      select: { student: { select: { id: true, number: true, account: accountView } } } }) : [];
+    return { offering, instructor, modules, posts, attendance, roster };
+  }
+
+  async function change(ctx, kind, data) {
+    const { db, key, get, manager, registrar, accountId, rights, settings, room, me } = ctx;
+    const create = (type, values) => db[model(type)].create({ data: { ...key, ...values } });
+    const patch = (type, id, values) => db[model(type)].update({ where: { campusId_id: { ...key, id } }, data: values });
+    const account = async username => {
+      const row = await db.account.findFirst({ where: { username, status: "ACTIVE" }, select: { id: true } });
+      if (!row) throw missing();
+      return row.id;
+    };
+    if (kind === "settings") {
+      if (!manager) throw denied();
+      return db.degreeSettings.upsert({ where: key, create: { ...key, ...data, sequence: 1 }, update: data });
+    }
+    if (!settings) throw fail(409, "Configure the institution before continuing.");
+    if (["student","status","enroll","withdraw"].includes(kind)) {
+      if (!registrar) throw denied();
+      if (kind === "student") {
+        const curriculum = await get("curriculum", data.curriculumId, { program: { archived: false } });
+        const uid = await account(data.username);
+        let number = data.number;
+        if (number && !manager) throw denied();
+        if (!number) {
+          const counter = { ...settings };
+          do {
+            number = studentNumber(counter, now());
+            counter.sequence++;
+          } while (await db.degreeStudent.findFirst({ where: { ...key, number } }));
+          await db.degreeSettings.update({ where: key, data: { sequence: counter.sequence } });
+        }
+        return create("student", { curriculumId: curriculum.id, accountId: uid, number, status: "REGISTERED" });
+      }
+      const student = await get("student", data.studentId);
+      if (kind === "status") {
+        if (student.status !== data.expected || !canTransition(student.status, data.status)) throw stale();
+        return patch("student", student.id, { status: data.status });
+      }
+      const previous = await db.degreeEnrollment.findFirst({ where: { ...key, ...data } });
+      const offering = await get("offering", data.offeringId, active, offeringView);
+      if (now() < offering.term.opens || now() >= offering.term.closes) throw fail(409, "Registration is closed.");
+      if (kind === "withdraw") {
+        if (previous?.status !== "ACTIVE") throw stale();
+        return patch("enrollment", previous.id, { status: "WITHDRAWN" });
+      }
+      if (student.status !== "ACTIVE" || student.curriculumId !== offering.course.curriculumId) throw stale();
+      if (previous?.status === "ACTIVE") return previous;
+      const registrations = await db.degreeEnrollment.findMany({ where: { ...key, studentId: student.id, status: "ACTIVE",
+        offering: { termId: offering.termId, archived: false } }, include: { offering: offeringView } });
+      if (registrations.some(r => r.offering.courseId === offering.courseId || overlaps(r.offering, offering))) throw fail(409, "Course already selected or timetable conflict.");
+      if (registrations.reduce((n, r) => n + r.offering.course.credits, offering.course.credits) > settings.maxCredits) throw fail(409, "Credit limit exceeded.");
+      const size = await db.degreeEnrollment.count({ where: { ...key, offeringId: offering.id, status: "ACTIVE" } });
+      if (size >= offering.capacity) throw fail(409, "Section is full.");
+      return previous ? patch("enrollment", previous.id, { status: "ACTIVE" }) : create("enrollment", { ...data, status: "ACTIVE" });
+    }
+
+    if (["module","lesson","publish","post","hide","attendance","complete"].includes(kind)) {
+      const { offeringId, ...values } = data;
+      const { instructor, enrolled, offering } = await room(offeringId);
+      if (kind === "post" && (instructor || data.kind === "DISCUSSION")) {
+        return create("post", { ...data, authorId: accountId, hidden: false });
+      }
+      if (kind === "complete") {
+        if (!enrolled) throw denied();
+        await get("lesson", data.lessonId, { published: true, module: { offeringId, published: true } });
+        const identity = { ...key, studentId: me.id, lessonId: data.lessonId };
+        return db.degreeProgress.upsert({ where: { campusId_lessonId_studentId: identity }, create: identity, update: {} });
+      }
+      if (!instructor) throw denied();
+      if (kind === "module") return create("module", data);
+      if (kind === "lesson") {
+        await get("module", data.moduleId, { offeringId });
+        return create("lesson", values);
+      }
+      if (kind === "publish") {
+        await get(data.type, data.id, data.type === "module" ? { offeringId } : { module: { offeringId } });
+        return patch(data.type, data.id, { published: data.published });
+      }
+      if (kind === "hide") {
+        await get("post", data.id, { offeringId });
+        return patch("post", data.id, { hidden: true });
+      }
+      if (kind === "attendance") {
+        const date = new Date(data.heldOn);
+        if (date < offering.term.start || date >= offering.term.end || date > now()) throw fail(400, "Select an elapsed class date in this term.");
+        if (!await db.degreeEnrollment.findFirst({ where: { ...ctx.members, offeringId, studentId: data.studentId } })) throw missing();
+        return create("attendance", data);
+      }
+      throw denied();
+    }
+
+    if (!manager) throw denied();
+    if (kind === "archive") {
+      await get(data.type, data.id, { archived: false });
+      return patch(data.type, data.id, { archived: true });
+    }
+    if (kind === "department" && data.facultyId) await get("faculty", data.facultyId, { archived: false });
+    if (kind === "program" && data.departmentId) await get("department", data.departmentId, { archived: false });
+    if (kind === "curriculum") await get("program", data.programId, { archived: false });
+    if (kind === "course") await get("curriculum", data.curriculumId, { program: { archived: false } });
+    if (kind === "year" || kind === "term") {
+      if (kind === "term") await get("year", data.yearId, { start: { lte: data.start }, end: { gte: data.end } });
+      const collision = await db[model(kind)].findFirst({ where: { ...key, start: { lt: data.end }, end: { gt: data.start } } });
+      if (collision) throw fail(409, "Academic dates overlap.");
+    }
+    if (kind === "offering") {
+      const { username, ...section } = data;
+      await get("course", data.courseId, { published: true, archived: false, curriculum: { program: { archived: false } } });
+      await get("term", data.termId, { closed: false });
+      const teacherId = await account(username);
+      if (!(await rights(teacherId)).includes(TEACH)) throw fail(409, "Select a current degree lecturer.");
+      const conflict = await db.degreeOffering.findFirst({ where: { ...key, termId: data.termId, archived: false, weekday: data.weekday,
+        startMinute: { lt: data.endMinute }, endMinute: { gt: data.startMinute },
+        OR: [{ teacherId }, ...(data.mode === "ONLINE" ? [] : [{ room: { equals: data.room, mode: "insensitive" }, mode: { not: "ONLINE" } }])] } });
+      if (conflict) throw fail(409, "Lecturer or room already scheduled.");
+      return create(kind, { ...section, teacherId, archived: false });
+    }
+    const extra = ["faculty","department","program","course"].includes(kind) ? { archived: false } : kind === "term" ? { closed: false } : {};
+    return create(kind, { ...data, ...extra });
+  }
+  return {
+    degreeDashboard: (actor, id) => run(actor, id, false, dashboard),
+    degreeRoom: (actor, id, section) => run(actor, id, false, ctx => classroom(ctx, section)),
+    degreeChange(actor, id, kind, input) {
+      if (!Object.hasOwn(degreeInputs, kind)) throw missing();
+      const data = campusParse(degreeInputs[kind], input);
+      return run(actor, id, true, async ctx => {
+        const row = await change(ctx, kind, data);
+        await ctx.db.virtualCampusAudit.create({ data: { campusId: id, actorId: actor.accountId, action: "DEGREE_" + kind.toUpperCase(),
+          data: { recordId: row.id, ...(row.status && { status: row.status }), ...(row.number && { number: row.number }) } } });
+        return { id: row.id, ...(row.number && { number: row.number }) };
+      });
+    },
+  };
+}
