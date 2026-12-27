@@ -200,3 +200,7 @@ Under implementation after #222. Migration 001200 links a versioned organization
 ### Platform notifications
 
 Under implementation after #223. Uses existing generic CAMPUS notifications for new announcements, replies, live meeting creation and cancellation, course decisions and attendance release or amendment. No shared schema or delivery service changes. No embedded class content or private destination. Scheduled reminder jobs and real device delivery are unverified.
+
+### Populated migration acceptance
+
+The PostgreSQL workflow now stages only migrations through 000600 from the current checkout in a disposable copy. It creates a verified synthetic organization, account, active campus, academic program, curriculum and enrolled student profile. It then applies the full migration tree and reads the same student through the scoped dashboard. No previous migrations are edited. Production backup verification remains separate.
