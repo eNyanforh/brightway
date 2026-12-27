@@ -272,3 +272,7 @@ GET degree accepts separate positive page numbers for faculty, department, progr
 ### Separation of duties
 
 Registrars who also study cannot create their own academic profiles, approve or decline their own requests, change their own status or bypass student selection. Section teachers and staff with assessment duties cannot be active or pending learners in the same section. Dual-role database tests exercise these restrictions. No schema changes.
+
+### One-off class scheduling
+
+Under implementation. Migration 001700 stores one override per local date and section. POST degree/moveClass and cancelClass check the manager grant, term, weekday and conflicts. Timetable changes are visible on the corresponding section and notify enrolled students. Seven local policy tests passed, including date rollover and seasonal time zone changes.

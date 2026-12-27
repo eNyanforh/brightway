@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
+import { academicClock, validBands, approvedReference, createsCycle, canTransition, studentNumber, overlaps } from "../src/modules/campus/degree-policy.js";
 
 test("institutional numbering uses local year without truncating the sequence", () => {
   const settings = { prefix: "BWU", timezone: "Africa/Monrovia", width: 6, includeYear: true, sequence: 1 };
@@ -40,4 +40,9 @@ test("grading bands cover zero to one hundred with unique ordered labels", () =>
   assert.equal(validBands("A 85 4\nB 70 3.5\nF 0 0"),true);
   for (const invalid of ["A 110 4\nF 0 0","A 90 4\nF 1 0","A 85 3\nA 0 0","A 50 1\nF 0 4"])
     assert.equal(validBands(invalid),false);
+});
+test("class dates follow the institution across midnight and seasonal offsets",()=>{
+  assert.deepEqual(academicClock(new Date("2027-01-04T00:00:00Z"),"Africa/Monrovia"),{date:"2027-01-04",weekday:1,minute:0});
+  assert.deepEqual(academicClock(new Date("2027-01-04T00:00:00Z"),"America/New_York"),{date:"2027-01-03",weekday:7,minute:1140});
+  assert.equal(academicClock(new Date("2027-07-04T00:00:00Z"),"America/New_York").minute,1200);
 });

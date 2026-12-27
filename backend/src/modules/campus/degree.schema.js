@@ -44,6 +44,8 @@ export const degreeInputs = Object.freeze({
   releaseCourse: form({ courseId:id }),
   duplicateCourse: form({courseId:id,code}),
   editCourse: form({courseId:id,revision:count,name:label,description:body,objectives:body,credits:count,hours:count,elective:z.boolean()}),
+  moveClass: form({offeringId:id,originalDate:z.iso.date(),startsAt:date,endsAt:date,room:label}).refine(v=>v.startsAt<v.endsAt),
+  cancelClass: form({offeringId:id,originalDate:z.iso.date()}),
   reschedule: form({offeringId:id,revision:count,username,room:label,weekday:z.int().min(1).max(7),
     startMinute:z.int().min(0),endMinute:z.int().max(1440)}).refine(v=>v.startMinute<v.endMinute),
   course: form({ ...unit, curriculumId: id, description: body, objectives: body, credits: count,

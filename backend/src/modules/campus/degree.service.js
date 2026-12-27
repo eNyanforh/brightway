@@ -1,3 +1,4 @@
+import { changeSession } from "./degree-exceptions.js";
 import { reviseCatalog, reschedule } from "./degree-catalog.js";
 import { changeDuty } from "./degree-duties.js";
 import { recordRollCall } from "./degree-roll-call.js";
@@ -120,6 +121,8 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       orderBy:{start:"asc"},take:100});
     data.offerings = await db.degreeOffering.findMany({ where: visible, ...offeringView, orderBy: [{ weekday: "asc" }, { startMinute: "asc" },{id:"asc"}], ...slice("offerings") });
     trim(data,"offerings");
+    data.exceptions = await db.degreeException.findMany({where:{...key,offeringId:{in:data.offerings.map(r=>r.id)}},
+      orderBy:{originalDate:"asc"},take:500});
     data.duties = ctx.duties;
     if (ctx.primary) data.delegations = await db.degreeDuty.findMany({where:{...key,revoked:false},select:{
       id:true,role:true,offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}},
@@ -431,6 +434,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
 
     if (!manager) throw denied();
+    if (kind === "moveClass" || kind === "cancelClass") return changeSession(ctx,data,active,now());
     if (kind === "reschedule") return reschedule(ctx,data,active,now());
     if (["editCourse","duplicateCourse"].includes(kind)) return reviseCatalog(ctx,kind,data);
     if (["window","cancelWindow","closeTerm"].includes(kind)) return changeCalendar(ctx,kind,data,now());

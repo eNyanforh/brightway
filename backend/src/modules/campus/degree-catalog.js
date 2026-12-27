@@ -1,3 +1,4 @@
+import { academicClock } from "./degree-policy.js";
 import { campusError as fail } from "./campus.schema.js";
 
 const fields = ({name,description,objectives,hours,credits,elective}) => ({name,description,objectives,hours,credits,elective});
@@ -23,6 +24,9 @@ export async function reschedule(ctx,input,active,instant) {
   const {offeringId,revision,username,...schedule} = input;
   const section = await get("offering",offeringId,active);
   if (section.revision!==revision) throw fail(409,"The timetable changed. Reload before continuing.");
+  if (await db.degreeException.findFirst({where:{...key,offeringId,OR:[
+    {originalDate:{gte:academicClock(instant,ctx.settings.timezone).date}},{end:{gt:instant}}]}}))
+    throw fail(409,"This section has upcoming individual class changes.");
   const lecturer = await db.account.findFirst({where:{username,status:"ACTIVE",emailVerifiedAt:{not:null}},select:{id:true}});
   if (!lecturer || !(await rights(lecturer.id)).includes("organization.campus.teach"))
     throw fail(409,"Select an authorized lecturer.");

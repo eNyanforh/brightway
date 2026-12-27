@@ -63,3 +63,11 @@ export function validBands(value) {
   }
   return previous === 0;
 }
+
+export function academicClock(instant,timeZone) {
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(instant);
+  const fields = Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  const date = [fields.year,fields.month,fields.day].join("-");
+  return {date,weekday:new Date(date).getUTCDay() || 7,minute:Number(fields.hour)*60+Number(fields.minute)};
+}
