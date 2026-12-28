@@ -176,7 +176,36 @@ export async function journey({
   await reconcileChallengeUploads(db, lateStorage, now());
   assert.equal(orphaned.size, 0);
   assert.equal((await read(lead)).items[0].version, e.version);
-  console.log("Lost PUT response, late completion and concurrent durable delete retries passed");
+  // The cleanup worker can finish before a delayed PUT returns. Expiring the
+  // uploader's session must deny the asset commit, not disable compensation.
+  const session = await db.session.findUniqueOrThrow({ where: { id: lead.actor.sessionId } });
+  const expiredStorage = {
+    async put(key, bytes) {
+      await reconcileChallengeUploads(db, expiredStorage, new Date(+now() + 3600001));
+      orphaned.set(key, bytes);
+      await db.session.update({
+        where: { id: session.id }, data: { expiresAt: new Date(+now() - 1) },
+      });
+    },
+    async delete(key) { orphaned.delete(key); },
+  };
+  const expired = createOpportunityService({ prisma: db, now, storage: expiredStorage });
+  try {
+    await assert.rejects(expired.uploadEntry(lead.actor, id, {
+      id: e.id, revision: String(row.version), expectedVersion: String(e.version), purpose: "logo",
+    }, photo, "image/png"), { status: 401 });
+    assert.equal(orphaned.size, 1);
+    const expiredUploadId = [...orphaned.keys()][0].slice("applications/".length);
+    assert.equal(await db.challengeAsset.findUnique({ where: { id: expiredUploadId } }), null);
+    assert.ok(await db.challengeUploadCleanup.findUnique({ where: { id: expiredUploadId } }),
+      "late object must be requeued even after uploader session expiry");
+    await reconcileChallengeUploads(db, expiredStorage, now());
+    assert.equal(orphaned.size, 0);
+  } finally {
+    await db.session.update({ where: { id: session.id }, data: { expiresAt: session.expiresAt } });
+  }
+  assert.equal((await read(lead)).items[0].version, e.version);
+  console.log("Lost PUT response, late completion, expired uploader session and concurrent durable delete retries passed");
   e = await documents.uploadEntry(
     lead.actor,
     id,

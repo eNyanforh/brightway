@@ -308,6 +308,7 @@ export function participation({
   storage,
   processFile,
   publicOrganization,
+  requeueUpload,
 }) {
   async function scope(actor, key, org, work) {
     const id = parse(identifier, key);
@@ -1350,22 +1351,10 @@ export function participation({
           digest: createHash("sha256").update(processed.bytes).digest("hex"),
         });
       } catch (error) {
-        // If the session or database is unavailable the original timer remains.
-        // A committed upload consumed the intent in the same transaction.
-        await ownerWork(actor, async (db) => {
-          const queue = db.challengeUploadCleanup;
-          const pending = await queue.updateMany({
-            where: { id, attempts: 0 }, data: { retryAt: now() },
-          });
-          if (pending.count || await db.challengeAsset.findUnique({ where: { id } })) return;
-          // An unusually slow PUT may finish after the worker already deleted
-          // the key. Invalidate the earlier worker's acknowledgement in flight.
-          await queue.upsert({
-            where: { id },
-            create: { id, attempts: 1, retryAt: now() },
-            update: { attempts: { increment: 1 }, retryAt: now() },
-          });
-        }).catch(() => {});
+        // Only the server-generated ID is passed to internal compensation.
+        // The upload transaction still requires the original active session.
+        // A committed upload consumed its intent; compensation preserves it.
+        await requeueUpload(id).catch(() => {});
         throw error;
       }
     },
