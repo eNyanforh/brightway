@@ -73,7 +73,7 @@ test("database manual identity requests serialize retries and decisions, revoke 
     assert.equal(created.photoId, photo.id);
     assert.equal(created.countryCode, "US");
     // Exercise the existing legacy repair path on this same account before review.
-    await db.person.update({ where: { id: registered.person.id }, data: { birthDate: null, phoneNumber: "+231770000000" } });
+    const { identityRevision: repairRevision } = await db.person.update({ where: { id: registered.person.id }, data: { birthDate: null, phoneNumber: "+231770000000" } });
     accounts.push(await managementStaffFixture(db, { username: `reviewer_${marker.replaceAll("-", "").slice(0, 12)}`, email: `reviewer_${marker}@example.invalid` }, ["identity-reviewer", "moderation-agent"], date));
     const [owner, reviewer] = accounts;
     const profile = await db.profile.update({ where: { id: created.id }, data: {
@@ -90,12 +90,13 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const actor = { accountId: owner.id, sessionId: ownerSession.id };
     const draft = { type: "ACHIEVEMENT", body: "Sharing my verified learning journey.", requestKey: randomUUID(), tags: [" #Learning   Journeys "] };
     await assert.rejects(posts.memberPublish(actor, draft), { status: 403 });
-    await reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: 0, password: ownerPassword, changes: { birthDate: "2000-01-01" } });
+    assert.equal(repairRevision, 1, "Clearing the registered birth date advances the protected identity revision.");
+    await reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: repairRevision, password: ownerPassword, changes: { birthDate: "2000-01-01" } });
     assert.equal((await reviews.owner(owner.id)).canSubmit, true);
-    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, 1);
+    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, repairRevision + 1);
     assert.equal((await db.profile.findUnique({ where: { id: profile.id } })).version, profile.version);
     assert.equal(await db.manualIdentityAudit.count({ where: { targetAccountId: owner.id, action: "MISSING_IDENTITY_DETAILS_COMPLETED" } }), 1);
-    await assert.rejects(reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: 1, password: ownerPassword, changes: { birthDate: "2001-01-01" } }), { status: 409 });
+    await assert.rejects(reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: repairRevision + 1, password: ownerPassword, changes: { birthDate: "2001-01-01" } }), { status: 409 });
     async function submission() {
       const images = [];
       for (const kind of ["GOVERNMENT_ID", "SELFIE"]) images.push(await uploads.upload(owner.id, kind, Buffer.from("input"), "image/png", MANUAL_IDENTITY_CONSENT));
@@ -677,7 +678,7 @@ test("database manual identity requests serialize retries and decisions, revoke 
     // Actual PostgreSQL triggers, rather than simulated hashes, protect change-and-revert.
     await db.person.update({ where: { id: owner.personId }, data: { firstName: "Changed" } });
     await db.person.update({ where: { id: owner.personId }, data: { firstName: "Sample" } });
-    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, 3);
+    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, repairRevision + 3);
     assert.equal((await reviews.status(owner.id)).identityVerified, false);
     assert.equal(await seesPost("for-you"), false);
     assert.deepEqual((await savedFeed()).items, []);
