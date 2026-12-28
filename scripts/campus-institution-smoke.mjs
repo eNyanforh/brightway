@@ -52,6 +52,15 @@ async function main() {
     outsider: cookie("BW_UAT_OUTSIDER_COOKIE"),
   };
   assert.equal(new Set(Object.values(sessions)).size, 9, "Use nine distinct, authorized UAT sessions");
+  const degreeMode = Object.keys(process.env).some(key => key.startsWith("BW_UAT_DEGREE_"));
+  let degreeId;
+  if (degreeMode) {
+    degreeId = identifier("BW_UAT_DEGREE_ID");
+    sessions.delegate = cookie("BW_UAT_DEGREE_DELEGATE_COOKIE");
+    sessions.student = cookie("BW_UAT_DEGREE_LEARNER_COOKIE");
+    sessions.dual = cookie("BW_UAT_DEGREE_DUAL_COOKIE");
+    assert.equal(new Set(Object.values(sessions)).size, 12, "Use distinct authorized UAT sessions");
+  }
   const prefix = "/api/v1/organization-workspace/";
   const schoolBase = prefix + school + "/campus";
   const tvetBase = prefix + tvet + "/campus";
@@ -63,7 +72,7 @@ async function main() {
       redirect: "manual", signal: AbortSignal.timeout(15000),
     });
     const allowed = Array.isArray(expected) ? expected : [expected];
-    assert.ok(allowed.includes(response.status), role + " " + pathname + ": unexpected HTTP " + response.status);
+    assert.ok(allowed.includes(response.status), role + ": unexpected HTTP " + response.status);
     assert.match(response.headers.get("cache-control") || "", /no-store/i, "Sensitive Campus response must be noncacheable");
     if (expected !== 200) return null;
     const payload = await response.json();
@@ -78,7 +87,7 @@ async function main() {
     } catch (error) {
       checks.push({ check: name, result: "FAIL" });
       // Never print private response bodies, account names, cookies, or personal records.
-      console.error("FAIL  " + name + ": " + (error instanceof Error ? error.message : "Unexpected error"));
+      console.error("FAIL  " + name + (error?.code === "ERR_ASSERTION" ? " (contract mismatch)" : " (request failed)"));
     }
   }
   const verifyBilling = (statement, label) => {
@@ -90,7 +99,7 @@ async function main() {
 
   await check("Grade School: active eligible engine", async () => {
     const info = await api("schoolAdmin", schoolBase, 200);
-    assert.equal(info.campus?.engine, "GRADE_SCHOOL");
+    assert.ok(info.campus?.enabledEngines?.includes("GRADE_SCHOOL"));
     assert.equal(info.campus?.status, "ACTIVE");
     assert.equal(info.eligible, true);
   });
@@ -120,7 +129,7 @@ async function main() {
   });
   await check("TVET: active eligible engine", async () => {
     const info = await api("tvetAdmin", tvetBase, 200);
-    assert.equal(info.campus?.engine, "TVET");
+    assert.ok(info.campus?.enabledEngines?.includes("TVET"));
     assert.equal(info.campus?.status, "ACTIVE");
     assert.equal(info.eligible, true);
   });
@@ -161,6 +170,37 @@ async function main() {
     await api("outsider", tvetBase + "/billing", [403, 404]);
   });
 
+  if (degreeMode) {
+    const root = prefix + degreeId + "/campus";
+    for (const role of ["student", "delegate", "dual", "outsider"]) {
+      await check("Degree personal discovery for " + role, async () => {
+        const rows = await api(role, "/api/v1/my-campus/degrees", 200);
+        assert.ok(Array.isArray(rows) && rows.every(row => Object.keys(row).length === 1 && typeof row.campusId === "string"));
+        assert.equal(rows.filter(row => row.campusId === degreeId).length, role === "student" || role === "dual" ? 1 : 0);
+      });
+    }
+    for (const role of ["delegate", "dual"]) {
+      await check("Degree scoped staff entry for " + role, async () => {
+        const workspace = await api(role, root + "/workspace/overview", 200);
+        assert.equal(workspace.organization.id, degreeId);
+        assert.ok(workspace.areas.some(area => area.key === "degree"));
+        assert.deepEqual(workspace.enginePermissions.HIGHER_EDUCATION, []);
+        const dashboard = await api(role, root + "/degree", 200);
+        assert.ok(dashboard.duties.length > 0 || Array.isArray(dashboard.portfolio));
+        assert.ok(!dashboard.teacher && !dashboard.manager && !dashboard.registrar);
+        assert.equal(dashboard.me?.status === "ACTIVE", role === "dual");
+        await api(role, root + "/workspace/billing", [403,404]);
+      });
+    }
+    await check("Degree separation for learner and outsider", async () => {
+      const dashboard = await api("student", root + "/degree", 200);
+      assert.equal(dashboard.me?.status, "ACTIVE");
+      await api("student", root + "/workspace/degree", [403,404]);
+      await api("outsider", root + "/degree", [403,404]);
+    });
+  } else {
+    console.log("SKIP  Degree checks (no degree fixtures configured)");
+  }
   const passed = checks.filter(item => item.result === "PASS").length;
   console.log("Campus UAT read-only: " + passed + "/" + checks.length + " passed. No writes performed.");
   if (passed !== checks.length) process.exitCode = 1;
