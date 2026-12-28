@@ -92,3 +92,9 @@ Verified draft #246 at 7f99c6344ecef146e4696d331e79366ac7acc974 against main 1cf
 ### Round 2 privacy and recovery candidate
 
 Parent ea15618757533d5103946ce4b6510ec785d0aafb. Sponsor views now clear on reported disconnect and personal track changes remount the statement. Added refresh and two regression cases. Combined journey checks idempotent reversal and balance before archive comparison. Candidate CI pending. Next verify logs and complete role package.
+
+## Agent 1 · verification and acceptance package · 2026-12-28
+
+30b3ce30e5caffdcc67b27d94681d3fd72513172 on Actions, Ubuntu, Node 22.23.3/24.22.1, PostgreSQL 16. npm ci, npm run test --workspace backend (515 pass, 55 DB skips), npm run test --workspace frontend (533 pass), npm run lint --workspace frontend (7 warnings, zero errors), npm run build, npm audit and npm audit --omit=dev (zero reported), npm run test:database --workspace backend -- --migrate (103 pass), Prisma replay green. Jobs 161849723458 and 161849724085. Campus 161849517765 passed 103 before and after restore and preserved populated upgrade. 161849518147 passed four live journeys and matched 115 checksums including the reversal and grant/withdrawal drill. 161849517466 passed 14 browser fixtures. Jobs 390/768/1280 green including five restored Challenge objects in job 161849702087. Private packaging passed. Earlier Agent 5 Node 24 log 161838186446 matched all 55 skipped names to PostgreSQL passes. No inference of hosted recovery or institutional approval.
+
+New candidate adds stage bucket and credential separation checks, keyboard and network retry, all-table synthetic restore comparisons, pinned previous service probe and 19 pending case cards. Local Node 24.24.0 node --test scripts/campus-institution-smoke.test.mjs passed one synthetic test. Node syntax, shell syntax and YAML parsing checked. Next verify new Actions logs independently and record results in #246.

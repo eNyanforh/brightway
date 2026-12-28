@@ -64,7 +64,7 @@ export function validateChallengesTargets(env) {
   required(env,"CHALLENGES_RECOVERY_ACCESS_KEY_ID");
   required(env,"CHALLENGES_RECOVERY_SECRET_ACCESS_KEY");
   if (new Set([env.R2_ACCESS_KEY_ID,env.CHALLENGES_BACKUP_ACCESS_KEY_ID,
-    env.CHALLENGES_RECOVERY_ACCESS_KEY_ID]).size !== 3) fail("separate storage credentials");
+    env.CHALLENGES_RECOVERY_ACCESS_KEY_ID].map(key => key.trim())).size !== 3) fail("separate storage credentials");
   return {app,backup,restore};
 }
 

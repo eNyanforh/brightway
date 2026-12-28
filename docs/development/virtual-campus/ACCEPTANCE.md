@@ -1,3 +1,17 @@
+# Agent 1 · Round 2 · NOT READY
+
+Use the historical A–H matrix below with [19 role cases](ROLE_CASES.md), [owner decisions](OWNER_DECISIONS.md) and [recovery procedure](RECOVERY.md). No original BrightWay_COMPLETE_MASTER_ARCHITECTURE.docx, separate approved Campus master or VR AI University blueprint located. Trace checked-in requirements only. Current test revision and job references are recorded in draft PR #246.
+
+| Scope | Implementation and verification anchor | Remaining gate |
+|---|---|---|
+| Foundation A–C | Campus permission grants, eligibility, admissions, active placement and teaching assignment routes, independent workspace and My Campus. Campus database, fixture and combined tests. | U01–05, S01–04, T01–04, supervised placement, calendar and witness review |
+| Learning and records | Degree attempts, result revisions, school attempts and TVET submissions, classroom interfaces and real API journeys | D02–06. Written scope only. No invented GPA, transcript, exam or degree award policy |
+| Finance | InstitutionalEntry migration, institutional-finance.js, InstitutionalFinance.jsx. Append-only schedules and issue snapshots, per-schedule duplicate checks, one-invoice allocation, integer cents, campus-unique reference, corrections and separate billing. | F1–4, D09–10. Cross-version duplicate policy, scale and independent closing review open |
+| Family | links, resolve, personalFinance and grant version checks. Account, track and withdrawal tests. | P1–3, D07–08. No instantaneous offline erasure. No higher education sponsor grants |
+| Opportunities | Merged #213. Jobs browser workflow includes Scholarship and Challenge journeys. See [56 criteria](../../challenges-phase-2.md). | 49 hosted delivery and MFA return, 53 provider-backed coordinated restore |
+| Shared platform | Node regression, management fixtures, Jobs and Campus journeys. Combined Campus mocks unrelated shell requests. | X1–3 real multi-account discovery, messaging, search, badge and session checks across products |
+| Release | Private container package, staging preflights, PostgreSQL replay and restore, browser checks | Hosted delivery, alerts, scanning, coordinated restore, device and human accessibility, approvals |
+
 # Engineering acceptance · Agent 5 · draft #246
 
 Partial local evidence only. The [original register](../../virtual-campus-mvp-status.md) and [architecture traceability](../../virtual-campus-architecture-traceability.md) remain authoritative. See PROGRESS.md for revisions, environment and commands. No release decision.

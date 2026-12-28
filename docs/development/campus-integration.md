@@ -1,6 +1,6 @@
 # Campus integration and handover
 
-Agent 5 now owns both Campus workstreams and integration. See [current lock](virtual-campus/AGENT_LOCK.md). Entries below are historical.
+Agent 1 (round 2) now owns both Campus workstreams and integration. See [current lock](virtual-campus/AGENT_LOCK.md). Entries below are historical.
 
 ## Integration checkpoint, 28 December 2026
 

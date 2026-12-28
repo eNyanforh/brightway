@@ -80,3 +80,24 @@ jobs:
           LC_ALL=C sort "$target_db-history" > actual-history
           cmp expected-history actual-history
           wc -l actual-history
+          for db in "$source_db" "$target_db"; do
+            docker exec -i "$PG_CONTAINER" psql -U brightway -XAt -v ON_ERROR_STOP=1 -d "$db" > "$db-manifest" <<'SQL'
+          SELECT format('SELECT %L, count(*), encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text, chr(10) ORDER BY to_jsonb(t)::text COLLATE "C"), ''''), ''UTF8'')), ''hex'') FROM %I.%I AS t', tablename, schemaname, tablename)
+          FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename COLLATE "C"
+          \gexec
+          SQL
+            test -s "$db-manifest"
+          done
+          cmp "$source_db-manifest" "$target_db-manifest"
+          wc -l "$target_db-manifest"
+      - name: Load previous reviewed application source for read-only rollback probe
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 7f99c6344ecef146e4696d331e79366ac7acc974
+          path: previous
+      - name: Verify prior Campus service against restored synthetic data
+        run: |
+          cmp package-lock.json previous/package-lock.json
+          cmp backend/prisma/schema.prisma previous/backend/prisma/schema.prisma
+          node backend/test-support/campus-rollback.mjs

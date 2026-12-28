@@ -28,6 +28,9 @@ export function validateStagingEnvironment(env) {
   if (!/^[a-f0-9]{32}$/i.test(env.R2_ACCOUNT_ID ?? "")) invalid.push("R2_ACCOUNT_ID");
   for (const key of ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_IDENTITY_BUCKET"]) if (!env[key]?.trim()) invalid.push(key);
   if (env.R2_BUCKET?.trim() === env.R2_IDENTITY_BUCKET?.trim()) invalid.push("R2_IDENTITY_BUCKET (separate private bucket required)");
+  const storage = ["R2_BUCKET", "R2_IDENTITY_BUCKET", "R2_APPLICATION_BUCKET", "R2_POST_BUCKET", "R2_MESSAGE_BUCKET"]
+    .map(key => env[key]?.trim()).filter(Boolean);
+  if (new Set(storage).size !== storage.length) invalid.push("R2 buckets (separate private buckets required)");
   if (!["default", "eu", "us", "fedramp"].includes(env.R2_JURISDICTION || "default")) invalid.push("R2_JURISDICTION");
   if (env.MANUAL_IDENTITY_RETENTION_DAYS !== "30") invalid.push("MANUAL_IDENTITY_RETENTION_DAYS");
   try { reviewPolicy(env).check(); } catch { invalid.push("MANUAL_IDENTITY_HOLIDAYS"); }

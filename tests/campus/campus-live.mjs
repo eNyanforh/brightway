@@ -188,6 +188,25 @@ async function runCampus(page, context, training) {
       await openFinance(sponsor, "guardians");
       await expect(page.getByText("Outstanding · LRD 270.05")).toBeVisible();
       await expect(page.getByText("Record manual payment")).toHaveCount(0);
+      await context.setOffline(true);
+      await expect(page.getByText("Outstanding · LRD 270.05")).toHaveCount(0);
+      await context.setOffline(false);
+      const retry = page.getByRole("button", { name: "Refresh financial access" });
+      await retry.focus();
+      await expect(retry).toBeFocused();
+      // Hold the response until we observe the pending state, even on a fast runner.
+      let release;
+      const pending = new Promise(resolve => { release = resolve; });
+      await page.route("**/institutional-finance/statement**", async route => {
+        await pending;
+        await route.fallback();
+      }, { times: 1 });
+      await retry.press("Enter");
+      try {
+        await expect(page.getByText("Loading institutional finance…")).toBeVisible();
+        await expect(page.getByText("Outstanding · LRD 270.05")).toHaveCount(0);
+      } finally { release(); }
+      await expect(page.getByText("Outstanding · LRD 270.05")).toBeVisible();
       const consent = await db.institutionalEntry.findFirstOrThrow({ where: { campusId: id, sponsorId: sponsor.id, action: "GRANT" } });
       await campus.financeConsent(learner.actor, id, { engine: "TVET", action: "REVOKE", requestKey: randomUUID(), parentId: consent.id });
       await expect(page.getByText("Outstanding · LRD 270.05")).toHaveCount(0, { timeout: 18000 });

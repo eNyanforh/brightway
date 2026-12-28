@@ -1,3 +1,7 @@
+# Round 2 handover · Agent 1
+
+Current branch integration/agent3-campus-245 only. Verify remote draft #246 head and PR evidence before continuing. No recovery replay. See [current task](ACTIVE_TASK.md), [role cards](ROLE_CASES.md), [decisions](OWNER_DECISIONS.md), [recovery](RECOVERY.md) and [matrix](ACCEPTANCE.md). Use hosted credentials only after separate approval. All supervisory signatures pending.
+
 # Handover
 
 Agent 1 succeeded Agent 5 on 2026-12-28. Verify #246 head before writing. Follow ACTIVE_TASK.md and PROGRESS.md. Earlier transfers below are historical.
