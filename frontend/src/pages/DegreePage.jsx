@@ -1,3 +1,4 @@
+import DegreeAssessments from "./DegreeAssessments";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
@@ -309,6 +310,7 @@ function Classroom({ data, save, busy }) {
   const toggle = (type, row) => <button disabled={busy} onClick={() => save("publish", { offeringId: offering.id, type, id: row.id, published: !row.published })}>{row.published ? "Unpublish" : "Publish"} {type}</button>;
   return <>
     <p>{offering.course.objectives}</p>
+    <DegreeAssessments {...{data,save,busy}}/>
     {!instructor && lessons.length > 0 && <section><h2>My progress</h2><progress aria-label="Lessons completed" value={done.length} max={total} /> {done.length} of {total} lessons
       {done.length < lessons.length && <p><a href={"#lesson-" + lessons.find(l => !l._count.degreeProgressRows).id}>Continue learning</a></p>}</section>}
     {instructor && <section><h2>Teaching tools</h2><RollCall {...{data,busy,save}} />{["module","lesson","announcement","attendance","meeting"].map(name =>

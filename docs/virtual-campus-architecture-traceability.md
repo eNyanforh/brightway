@@ -93,7 +93,7 @@ Scope: route-level navigation alignment, role/engine visibility, and preserving 
 
 ## Institutional entry and degree responsibilities, 28 December 2026
 
-**Ownership update:** The project owner transferred both workstreams to AGENT 3. The earlier division of duties below is historical. See [current lock](development/virtual-campus/AGENT_LOCK.md).
+**Ownership update:** The project owner transferred both workstreams to Agent 4. The earlier division of duties below is historical. See [current lock](development/virtual-campus/AGENT_LOCK.md).
 
 [Coordination on #237](https://github.com/eNyanforh/brightway/pull/237#issuecomment-8128726283) and [integration candidate #240](https://github.com/eNyanforh/brightway/pull/240) supersede earlier navigation notes for the preview. The working base is `569c0cc99388899856ff58f1e6349a2e9dcf1b0c`, which includes #238 and main at 3fdc213. Preserve migration order through 001700. A combined replay with the separate #213 draft remains outstanding.
 

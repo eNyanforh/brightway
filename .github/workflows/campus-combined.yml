@@ -59,11 +59,11 @@ jobs:
           pg createdb -U brightway "$target_db"
           pg pg_restore -U brightway --exit-on-error --single-transaction -d "$target_db" /tmp/snapshot.dump
           for db in "$source_db" "$target_db"; do
-            for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource VirtualCampusAudit; do
+            for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource DegreeTask DegreeAttempt DegreeMark DegreeResult VirtualCampusAudit; do
               pg psql -U brightway -At -v ON_ERROR_STOP=1 -d "$db" -c "SELECT row_to_json(r) FROM \"$table\" r ORDER BY id" > "$db-$table"
               test -s "$db-$table"
             done
           done
-          for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource VirtualCampusAudit; do
+          for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource DegreeTask DegreeAttempt DegreeMark DegreeResult VirtualCampusAudit; do
             cmp "$source_db-$table" "$target_db-$table"
           done

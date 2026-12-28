@@ -15,7 +15,8 @@ test("activate campus, invite a learner and accept without acquiring staff acces
   const target = new URL(connectionString);
   if (process.env.GITHUB_ACTIONS !== "true" || target.hostname !== "127.0.0.1" || target.pathname !== "/brightway_campus_browser_test") throw Error("Isolated Actions database required");
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
-  const now = () => new Date();
+  let offset = 0;
+  const now = () => new Date(Date.now()+offset);
   const accounts = [], people = [], requests = [], organizations = [];
   const productWhere = { product_countryCode: { product: "VIRTUAL_CAMPUS", countryCode: "LR" } };
 
@@ -63,7 +64,7 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     const materialStorage = { quota: 5242880, put: async (key, bytes) => objects.set(key, bytes),
       get: async key => objects.get(key), delete: async key => objects.delete(key) };
     app.use(express.json());
-    app.use("/api/v1", createCampusPreviewRoutes({ prisma: db, sessions, materialStorage, clientUrl: origin, nodeEnv: "test",
+    app.use("/api/v1", createCampusPreviewRoutes({ prisma: db, now, sessions, materialStorage, clientUrl: origin, nodeEnv: "test",
       config: { VIRTUAL_CAMPUS_PREVIEW_ENABLED: "true", VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS: id } }));
     app.use((e, req, res, next) => res.status(e.status || 500).json({ success: false, message: e.message }));
     server = app.listen(0, "127.0.0.1");
@@ -299,6 +300,50 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.getByLabel("Your reply").fill("Can we see a worked example?");
     await page.getByRole("button",{name:"Post reply"}).click();
     await expect(page.getByText("Can we see a worked example?")).toBeVisible();
+    const roomUrl = page.url();
+    await signIn(lecturer);
+    await page.goto(roomUrl);
+    await page.getByText("New assessment",{exact:true}).click();
+    await page.getByLabel("Assessment title").fill("Sequence analysis");
+    await page.getByLabel("Instructions",{exact:true}).fill("Explain access time");
+    await page.getByLabel("Maximum points").fill("20");
+    const due = await page.evaluate(() => {
+      const time = new Date(Date.now()+600000);
+      return new Date(time.getTime()-time.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    });
+    await page.getByLabel("Deadline (your local time)").fill(due);
+    await page.getByRole("button",{name:"Publish assessment"}).click();
+    await expect(page.getByText("Sequence analysis")).toBeVisible();
+    await signIn(learner);
+    await page.goto(roomUrl);
+    await page.getByLabel("Your answer").fill("Constant for arrays");
+    await page.getByRole("button",{name:"Submit attempt"}).click();
+    await expect(page.getByText(/Attempt 1 ·/)).toBeVisible();
+    offset = 660000;
+    await signIn(lecturer);
+    await page.goto(roomUrl);
+    await page.getByText(student.number+" · Submitted").click();
+    await page.getByLabel(/Points for attempt/).fill("16");
+    await page.getByLabel("Feedback",{exact:true}).fill("Good explanation");
+    await page.getByRole("button",{name:"Save private draft"}).click();
+    await expect(page.getByText(student.number+" · Private draft")).toBeVisible();
+    await signIn(learner);
+    await page.goto(roomUrl);
+    await expect(page.getByText("Sequence analysis")).toBeVisible();
+    await expect(page.getByText(/Good explanation/)).toHaveCount(0);
+    await expect(page.getByLabel("Your answer")).toHaveCount(0);
+    await signIn(lecturer);
+    await page.goto(roomUrl);
+    await page.getByText(student.number+" · Private draft").click();
+    await page.getByRole("button",{name:"Release saved score and feedback"}).click();
+    await page.getByText(student.number+" · Unpublished").click();
+    await page.getByRole("button",{name:"Publish official result"}).click();
+    await expect(page.getByText(student.number+" · A",{exact:true})).toBeVisible();
+    await signIn(learner);
+    await page.goto(roomUrl);
+    await expect(page.getByText(/Good explanation/)).toBeVisible();
+    await expect(page.getByText(/Current · Revision 1 · A/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const resolve = createRequire(new URL("../../backend/package.json", import.meta.url)).resolve;
     await page.addScriptTag({ path: resolve("axe-core/axe.min.js") });
     const findings = await page.evaluate(async () => (await window.axe.run(".bw-degree", {
