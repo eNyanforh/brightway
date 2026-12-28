@@ -1,6 +1,8 @@
 # Opportunities development status
 
-## Challenges Phase 2 — in progress
+## Challenges Phase 2 — AGENT 2 active on draft #213
+
+At c2285e4 the register has scoped evidence for 54 rows. Rows 49 and 53 remain partial. See the [current handover](development/challenges-phase-2/HANDOVER.md) for release gates.
 
 Verified main 89d6b58 includes [#212](https://github.com/eNyanforh/brightway/pull/212). [Regression](https://github.com/eNyanforh/brightway/actions/runs/52128389554) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52128389616) passed. Continue on challenges-phase-2. Check [draft PR 213](https://github.com/eNyanforh/brightway/pull/213) and latest head before writing. The populated upgrade preserved all 113 compared rows. Seven CI jobs passed at cb2e2da. The subsequent local 768px run passed using PostgreSQL and loopback S3 with private and shared evidence, image processing, profile redaction and submission opening checks. Commit c3bebbd binds team confirmations to saved content. Mobile and tablet journeys verified adding a PDF invalidates consent. Tablet checks also covered the promotion cutoff and the round-one editor cutoff. The desktop journey passed with overflow and focus checks at eight widths. AGENT 1 has added recorded qualification, per-round drafts, declarations, waitlist ordering and paged history. See [the active handover](development/challenges-phase-2/HANDOVER.md) for verification gaps. No judging or automated advancement. See the draft PR for current CI. No merge or deployment. Local disposable PostgreSQL applied 88 → 89 migrations and passed the opportunities journey. A separate 390px Chromium run recovered a waitlisted registration after reload. Loopback S3 tested private PDF bytes and staff removal. See [acceptance register and next steps](challenges-phase-2.md). Earlier checkpoint notes below remain historical.
 

@@ -41,7 +41,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |2|Multi-round publication|PostgreSQL|
 |3|Both participation modes|PostgreSQL|
 |4|Eligibility settings|PostgreSQL and browser — issuer-matched credential projection, revision invalidation, private details excluded, configured declaration and eligibility feedback at 139b1cc|
-|5|Submission settings|Partial — round instructions, questions, post types and configurable additional required fields. SQL passed at 69f55cb, composer journey pending|
+|5|Submission settings|Browser and PostgreSQL — round instructions, questions, post types and configurable additional required fields. SQL passed at 69f55cb, independent composer settings passed at c2285e4|
 |6|Explore|Browser — Explore through search to the submitted project at 139b1cc|
 |7|Individual registration|Browser — full capacity waitlist route|
 |8|Draft recovery|Browser — save and reload|
@@ -51,7 +51,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |12|Invite multiple members|PostgreSQL|
 |13|Accept|PostgreSQL|
 |14|Decline|PostgreSQL|
-|15|Replace member|Partial — ordinary changes plus locked replacement on returned teams. Decline, consent, atomic swap, revocation and resubmission passed at 6190fe7. UI pending|
+|15|Replace member|Browser and PostgreSQL — ordinary changes plus locked replacement on returned teams. Decline, consent, atomic swap, revocation and resubmission passed at 6190fe7. explicit invitation consent passed at c2285e4|
 |16|Member consent|PostgreSQL|
 |17|Team eligibility|PostgreSQL and browser — member requirements, declaration feedback, size, consent and renewed declarations after replacement at 139b1cc|
 |18|Duplicate participation|PostgreSQL|
@@ -86,9 +86,9 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |47|Cross-team|PostgreSQL — second team denied logo and revision, member denied personal evidence|
 |48|Reviewer removal|PostgreSQL — next document request denied|
 |49|Notifications and MFA|Partial — concurrent reminders, manager announcements, audit, recipient exclusions, MFA and destination service passed at 139b1cc. Hosted notification and expiration checks remain|
-|50|Reports and exports|Partial — six CSV aggregates and per-round service totals passed at 139b1cc. Empty date range export added, pending CI|
+|50|Reports and exports|Browser and PostgreSQL — six CSV aggregates and per-round service totals passed at 139b1cc. SQL reconciliation and empty date range export passed at c2285e4|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
-|52|Concurrency|PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Replay CI pending|
+|52|Concurrency|PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Concurrent identical receipts, changed payload and withdrawn actor checks passed at c2285e4|
 |53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. Hosted object bytes and coordinated recovery pending.|
 |54|Jobs|PostgreSQL — shared journey|
 |55|Scholarships|PostgreSQL — shared journey|
@@ -96,7 +96,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 
 ## Supplemental validation
 
-[139b1cc integrated journeys](https://github.com/eNyanforh/brightway/actions/runs/52279377082) passed at 390, 768 and 1280 pixels. The desktop run included administrator MFA, Explore, the submitted project and pre-cleanup database restore. Receipt tests and the additional composer, substitution and date-filter UI cases are subsequent work. See [continuation records](development/challenges-phase-2/HANDOVER.md).
+[139b1cc integrated journeys](https://github.com/eNyanforh/brightway/actions/runs/52279377082) passed at 390, 768 and 1280 pixels. The desktop run included administrator MFA, Explore, the submitted project and pre-cleanup database restore. [c2285e4 desktop evidence](https://github.com/eNyanforh/brightway/actions/runs/52280599014/job/161679682752) covers receipts, composer, substitution, date filters and populated database recovery. See [continuation records](development/challenges-phase-2/HANDOVER.md).
 
 An isolated rehearsal ran the original main journey on 88 migrations, applied migration 89, and compared complete ordered JSON projections for 40 opportunities, 20 applications, 12 organization memberships, 2 competition members and 39 competition events. All 113 matched. The local S3 journey checked private PDF integrity, correction, revocation and historic project attachment retrieval. The browser test used a synthetic authenticated session and production components. It covered autosave, reload, finalization, SQL reconciliation of three aggregate export values and scoped editor keyboard focus and overflow at 320, 360, 390, 430, 768, 1024, 1280 and 1440. Desktop axe checks apply to the project fieldset only. No physical devices or assistive technology were tested.
 

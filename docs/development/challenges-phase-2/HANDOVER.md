@@ -1,9 +1,9 @@
-# AGENT 1 · Challenges Phase 2
-Branch challenges-phase-2 · PR #213 · ownership held by AGENT 1.
-Latest checkpoint SHA — use git fetch origin challenges-phase-2 then git rev-parse FETCH_HEAD. Prior implementation 139b1cc521541e985a4e966731fbc57f5b346e4f. Exact results and SHA are also on PR #213.
-Current task and exact next step — verify all tip jobs, especially concurrent project receipts, invitation acceptance, composer controls and empty CSV. Resolve failures first. Next implement durable reconciliation for failed private uploads without deleting historical assets.
-Completed and verified scope — 51 rows have scoped evidence through 139b1cc. Partial and outstanding rows 5, 15, 49, 50, 53. See ACCEPTANCE.md for the authoritative register and residual release gaps.
-Files modified — jobs-browser.yml, participation-restore.sh, competition.js, Competition.jsx, competition-schema.js, Participation.jsx, participation.js, participation-journey.js, register, opportunities status and continuity docs. No schema changes. Disposable CI database clone for populated restore.
-Tests — 139b1cc passed all three integrated widths including MFA, Explore, issuer privacy, declarations, later-round submission, announcements, recipient filtering and populated restore. New work passed six isolated retry paths and backend syntax. Recheck the exact remote SHA for CI.
-Known defects — no offline browser queue. Storage deletion failure can leave unreferenced bytes. Campus #242 overlaps Account and the schema tail. Reconcile and test the populated upgrade in isolation before release.
-External blockers — hosted private storage and coordinated object recovery and manual accessibility checks pending. No merge or deployment.
+# AGENT 2 · Challenges Phase 2
+
+Exclusive ownership transferred by the project owner on 2026-12-28 after AGENT 1 stopped. Branch challenges-phase-2, draft PR #213. Fetch the PR head and check the lock before writing. Never force push. Review and explicit merge approval required.
+
+Inherited c2285e41ebfadfcb05b52881c6783c19ff86e777. The full 26-file patch has 3,999 additions and 11 deletions. No submitted reviews or inline threads at transfer. See PROGRESS.md and the PR for workflow evidence. Rows 5, 15 and 50 now have scoped browser and database evidence. Rows 49 and 53 remain partial. No release approval.
+
+Next implement durable failed upload reconciliation. Reserve a unique object before writing, consume the reservation atomically with the asset, retry failed deletes and preserve historical references. Verify expired sessions, reminder cutoff and interrupted submission recovery. Test combined Prisma schema and migration order in isolation. Campus #240 and #245 have identical schema content at 569c0cc and b01f1aa. Preserve Account.seats, Opportunity.entries, the Challenge models and all Campus relations. No Campus branch changes.
+
+Outstanding hosted private bucket, object recovery, authenticated hosted notification journeys, assistive technology and device checks. Keep production untouched. No judging, selection or fulfillment.
