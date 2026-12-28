@@ -1004,6 +1004,18 @@ function Project({ row, e, busy, run, picker, act }) {
   const consent = confirmedVersion === e.version;
   const ready = consent && (!round?.declaration || !!acceptedDeclaration);
   const save = useRef(null);
+  const [pendingDraft, scheduleSave] = useState(null);
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  useEffect(() => {
+    const sync = () => setOffline(navigator.onLine === false);
+    window.addEventListener("offline", sync);
+    window.addEventListener("online", sync);
+    sync();
+    return () => {
+      window.removeEventListener("offline", sync);
+      window.removeEventListener("online", sync);
+    };
+  }, []);
   const fieldId = useId();
   const c = row.details.competition;
   useEffect(() => {
@@ -1013,18 +1025,25 @@ function Project({ row, e, busy, run, picker, act }) {
       ev.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
-    const timeout = setTimeout(() => save.current?.(), 2000);
+    const timeout = setTimeout(() => scheduleSave(project), 2000);
     return () => {
       clearTimeout(timeout);
       window.removeEventListener("beforeunload", warn);
     };
   }, [dirty, e.submitted, project]);
   const store = async () => {
+    scheduleSave(null);
     if (!busy && (await run(e, "SAVE", { project }))) mark(false);
   };
   useEffect(() => {
     save.current = store;
   });
+  // A pending debounce must survive an upload or a temporary disconnection.
+  // Consume it once. A rejected command still requires an edit or explicit retry.
+  useEffect(() => {
+    if (pendingDraft === project && dirty && !e.submitted && !busy && !offline)
+      save.current?.();
+  }, [pendingDraft, project, dirty, e.submitted, busy, offline]);
   return (
     <fieldset disabled={busy}>
       <legend>
@@ -1077,10 +1096,18 @@ function Project({ row, e, busy, run, picker, act }) {
             }}
           />
           {picker("project", "Project attachment · PDF or image")}
-          <button type="button" className="bw-op-secondary" onClick={store}>
+          <button type="button" className="bw-op-secondary" disabled={offline} onClick={store}>
             Save project draft
           </button>
-          {dirty && <p role="status">Unsaved changes</p>}
+          {dirty && (
+            <p role="status">
+              {offline && pendingDraft === project
+                ? "Offline. Keep this page open. Saving will resume when you reconnect."
+                : busy && pendingDraft === project
+                  ? "Draft waiting for the current change to finish."
+                  : "Unsaved changes"}
+            </p>
+          )}
           {e.team && (
             <p role="status">
               Other contributors must confirm the saved project and attachments

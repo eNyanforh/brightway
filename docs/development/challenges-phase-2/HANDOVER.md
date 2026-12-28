@@ -20,3 +20,7 @@ New opt-in preflight and mocked tests at 7f4616c4b7dc08a96c165d4bb5975cf5d42de50
 ## Opportunities MVP continuation
 
 AGENT 2 remains active. Hosting and manual acceptance deferred. Baseline 5a7572ec3fe9998838519099ebfd158babe5a67d passed seven CI jobs. This checkpoint incorporates main 3fdc213's Jobs test and release notes, filters suspended recipients and extends rollback and object recovery checks. See PROGRESS.md and #213 for the resulting SHA and checks. Verify the branch and CI tree before continuing. If any job fails, start with its first failing assertion. Check Campus #245 for changes before modifying shared contracts. Keep rows 49 and 53 partial, the PR draft and Scholarship expiry on policy hold. No production access or merge. AGENT 3 needs an explicit ownership transfer.
+
+## Candidate after 014b6e57d8d0fb7e1d3be56315c17244ab6a3162
+
+The next increment covers interrupted autosave and three publisher or approver journeys. Start with the candidate SHA and CI links on draft #213. Compare its tree with the CI checkout. Check the 390px reconnect message and the 1280px approver, object restore and combined-schema results. If green, preserve the candidate. Hosted delivery, private recovery, historical inventory, manual accessibility and explicit owner review remain deferred. No persistent storage of private drafts on the device. AGENT 2 remains exclusive.

@@ -378,6 +378,18 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         await page.waitForFunction(() => [...document.querySelectorAll("input")].some(input =>
           input.value === "Liberia research scholarship"));
         assert.equal(await editor.getByLabel("Scholarship title").inputValue(), "Liberia research scholarship");
+      });
+      // Resume the same server draft in a new context with no seeded session cookie.
+      await visit({ db, now, service, org, user: owner, role: "PUBLISH", signIn: true,
+        application: { id: "publisher" } }, async page => {
+        await page.getByRole("button", { name: "+ Create opportunity" }).click();
+        const editor = page.getByRole("dialog");
+        await editor.getByRole("radio", { name: /Scholarship/ }).click();
+        await editor.getByRole("button", { name: "Continue" }).click();
+        await page.waitForFunction(() => [...document.querySelectorAll("input")].some(input =>
+          input.value === "Liberia research scholarship"));
+        assert.equal(await editor.getByLabel("Scholarship title").inputValue(), "Liberia research scholarship");
+        console.log("Scholarship draft recovered after publisher MFA in a fresh context");
         await editor.getByLabel("Description", { exact: true }).fill("Support postgraduate students conducting high-impact research in Liberia.");
         await editor.getByLabel("Scholarship category").selectOption("RESEARCH");
         await editor.getByRole("group", { name: "Academic levels" }).getByRole("checkbox", { name: "Masters" }).check();
@@ -790,7 +802,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     if (liveJobs) {
       const buffer = await service.jobDraft(owner.actor,org.id);
       await service.jobDraft(owner.actor,org.id,{expectedVersion:buffer.version,draft:null});
-      await visitJob({db,now,service,org,user:owner,role:"PUBLISH",application:{id:"job"}},async page=>{
+      await visitJob({db,now,service,org,user:owner,role:"PUBLISH",signIn:true,application:{id:"job"}},async page=>{
         page.on("dialog", d=>d.accept());
         await page.getByRole("button",{name:"+ Create opportunity"}).click();
         const editor=page.getByRole("dialog");

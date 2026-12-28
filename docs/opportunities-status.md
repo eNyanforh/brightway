@@ -26,7 +26,7 @@ The [Jobs journey](../backend/test-support/hiring-journey.js) now follows an int
 
 Local synthetic Chromium at 390px passed the original live revocation sequence. At 1280px the expanded sequence also denied a cross-organization calendar request and verified the read and reopen path. Both used fresh PostgreSQL databases with all 88 migrations and test storage. See the jobs-live-panel-access PR for the exact commit and full three-width results. No runtime, schema or workflow changes.
 
-Next verify step 42 for the offer approver's notification through sign-in, including a stale link after reassignment. Isolated R2 credentials and hosted recovery are still outstanding. Scholarship offer expiry remains blocked pending an approved deadline and release policy.
+The candidate extends step 42 to the offer approver’s notification through sign-in and a stale link after reassignment. It also checks Jobs publication after MFA and Scholarship draft recovery in a fresh authenticated browser context. Check #213 for results. Isolated R2 credentials and hosted recovery are still outstanding. Scholarship offer expiry remains blocked pending an approved deadline and release policy.
 
 ## Verified baseline
 

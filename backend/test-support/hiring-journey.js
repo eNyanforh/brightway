@@ -436,6 +436,47 @@ export async function journey({
     currency: "USD",
     expires: "2030-01-24T12:00:00.000Z",
   };
+  async function verifyApprovalNotice() {
+    const title = "Employment offer approval required.";
+    const notice = await db.platformNotification.findFirstOrThrow({
+      where: { recipientId: approver.id, kind: "JOB_HIRING", title, href: { endsWith: "?hiring=" + a.id } },
+    });
+    const assign = (person, expectedVersion) => service.saveJobTeam(owner.actor, org.id, job.id, {
+      expectedVersion,
+      assignments: [
+        ...staff.filter(user => ![outgoing, second, approver].includes(user)).map(user => user.assignment),
+        { membershipId: person.assignment.membershipId, role: "OFFER_APPROVER" },
+      ],
+    });
+    const cases = async user => (await service.hiringList(user.actor, org.id, null, { application: a.id }))
+      .items.map(row => row.id);
+    assert.deepEqual(await cases(approver), [a.id]);
+    const reassign = async () => {
+      await assign(outgoing, 2);
+      assert.deepEqual(await cases(approver), []);
+      assert.deepEqual(await cases(outgoing), [a.id]);
+    };
+    if (browser && process.env.COMPETITION_SHELL === "1") {
+      await visit({ db, now, service, org, user: approver, application: a, role: "SHELL",
+        destination: notice.href, signIn: true, width: 1280 }, async page => {
+        const approve = page.getByRole("button", { name: actions.APPROVE, exact: true });
+        await approve.waitFor();
+        const target = new URL(page.url());
+        assert.equal(target.pathname + target.search, notice.href);
+        await reassign();
+        await page.goto(new URL("/notifications", target).href);
+        const link = page.getByRole("link", { name: title, exact: true });
+        assert.equal(await link.getAttribute("href"), notice.href);
+        await link.click();
+        await page.waitForURL(target.href);
+        await page.getByText("This assignment is no longer available.").waitFor();
+        assert.equal(await approve.count(), 0);
+        console.log("Offer approval notice through MFA and reassignment verified");
+      });
+    } else await reassign();
+    await assign(approver, 3);
+    assert.deepEqual(await cases(approver), [a.id]);
+  }
   async function issue(item, selection = "SELECT", expires = fields.expires) {
     await act(item, selection);
     if (item === a) {
@@ -450,6 +491,7 @@ export async function journey({
     await act(item, "SEND");
     await assert.rejects(invoke(item, "APPROVE"), { status: 403 });
     if (item === a) {
+      await verifyApprovalNotice();
       await act(item, "RETURN", {}, approver);
       await act(item, "DRAFT", { fields, independent: true });
       await act(item, "SEND");

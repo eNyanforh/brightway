@@ -471,9 +471,22 @@ export async function journey({
             r.request().method() === "POST" &&
             r.request().postDataJSON()?.action === "SAVE",
         );
-        await page
-          .getByLabel("Problem", { exact: true })
-          .fill("Coastal erosion");
+        const problem = page.getByLabel("Problem", { exact: true });
+        if (process.env.HIRING_WIDTH === "390") {
+          const before = (await read(lead)).items[0].version;
+          await page.context().setOffline(true);
+          try {
+            await page.waitForFunction(() => !navigator.onLine);
+            await problem.fill("Coastal erosion");
+            await page.getByText(/Offline\. Keep this page open/).waitFor();
+            assert.equal((await read(lead)).items[0].version, before);
+            assert.equal(await problem.inputValue(), "Coastal erosion");
+          } finally {
+            await page.context().setOffline(false);
+          }
+        } else {
+          await problem.fill("Coastal erosion");
+        }
         assert.equal((await draftResponse).status(), 200);
         await page.getByText("Draft saved.", { exact: true }).waitFor();
         await page.reload();
@@ -482,8 +495,22 @@ export async function journey({
           await page.getByLabel("Problem", { exact: true }).inputValue(),
           "Coastal erosion",
         );
+        if (process.env.HIRING_WIDTH === "390") console.log("Offline draft saved after reconnect and reload");
         await confirmProject();
         await page.reload();
+        const delayedUpload = process.env.HIRING_WIDTH === "768";
+        if (delayedUpload) {
+          // Hold the upload until autosave is due, then let the real request commit.
+          await page.route(/\/entries\/files\?/, async route => {
+            try {
+              await page.getByText("Draft waiting for the current change to finish.", { exact: true }).waitFor();
+              await route.continue();
+            } catch {
+              await route.abort();
+            }
+          }, { times: 1 });
+          await problem.fill("Coastal erosion during high tides");
+        }
         await page.getByLabel(/I confirm originality/).check();
         await page.getByLabel(/Project attachment/).setInputFiles({
           name: "project.pdf",
@@ -492,6 +519,11 @@ export async function journey({
         });
         const attachment = page.getByRole("link", { name: /Download project/ });
         await attachment.waitFor();
+        if (delayedUpload) {
+          await page.getByText("Draft saved.", { exact: true }).waitFor();
+          assert.equal((await read(lead)).items[0].project.problem, "Coastal erosion during high tides");
+          console.log("Draft autosave resumed after attachment upload");
+        }
         const result = await page.request.get(
           new URL(await attachment.getAttribute("href"), page.url()).href,
         );

@@ -44,3 +44,13 @@ All seven baseline jobs passed. Main 3fdc213 adds a Jobs interviewer removal jou
 - Evidence processing in credentials/evidence.process.js limits input to 5 MiB, delegates images and runs PDF validation with a bounded worker and eight-second timeout. These are defensive controls, not certification. Shared Opportunities regression uses the Jobs, Scholarship and legacy journeys. Respect the existing Scholarship expiry policy hold.
 
 Verification for this increment belongs to the resulting SHA on #213. Next inspect seven job conclusions and compare tested tree with candidate. Manual device, assistive technology and hosted checks remain deferred. No merge authorization.
+
+## Reconnect and publisher journeys
+
+[014b6e57d8d0fb7e1d3be56315c17244ab6a3162 results](https://github.com/eNyanforh/brightway/pull/213#issuecomment-8150321260). All seven jobs passed. CI checkout c6f0201 had zero file differences from the branch. NOTIFY-01 and RECOVERY-01 passed. Desktop matched 110 migration checksums and seven populated tables against #245. The schema check exercises Opportunities using the combined client, not the Campus runtime.
+
+- DRAFT-01, medium, Participation.jsx Project. The two-second timer could expire while an upload held the editor busy or connectivity was down, leaving the draft unsaved until another edit. Retain the pending project in memory, consume it when idle and online, and never replay a rejected command indefinitely. participation-journey.js disconnects the mobile context until the debounce expires, checks the server version and local input, then reconnects and reloads. At 768px the test holds an upload until the draft is due and compares the saved problem statement with the typed text. Closing the page still discards unsaved changes.
+- Jobs step 42, hiring-journey.js. Exercise an approval notice through MFA, reassign the vacancy, check both users’ case lists and follow the old notice. Restore the original approver before continuing the independent approval workflow.
+- Scholarship step 1 and Jobs step 1, opportunities.database.test.js. Preserve server draft and reload checks. Start a separate Scholarship publisher context through password and TOTP and recover the title before publication. Use the authenticated publisher for Jobs publication too. Membership setup is synthetic. Scholarship expiry still lacks approved rules.
+
+Check the resulting SHA and job evidence in #213. Keep manual and provider acceptance deferred. No schema changes, deployment, production access or merge.
