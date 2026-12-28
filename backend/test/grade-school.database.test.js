@@ -115,7 +115,23 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       link = await school.linkGuardian(owner.actor, org.id, { studentId: r1.studentId, username: guardian.username, relationship: "Parent" });
       await assert.rejects(school.learnerReport(guardian.actor, r1.id, true), { status: 403 });
       await assert.rejects(school.guardianDecision(outsider.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" }), { status: 404 });
+
+      const relationships = async () => (await school.guardianRequests(guardian.actor)).items;
+      assert.deepEqual((await relationships())[0].registrations, []);
+      const setLearner = status => db.account.update({ where: { id: student.id }, data: { status } });
+      await setLearner("SUSPENDED");
+      try {
+        assert.deepEqual(await relationships(), []);
+        await assert.rejects(school.guardianDecision(guardian.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" }), { status: 403 });
+      } finally { await setLearner("ACTIVE"); }
       await school.guardianDecision(guardian.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" });
+      assert.deepEqual((await relationships())[0].registrations.map(item => item.id), [r1.id]);
+      await setLearner("SUSPENDED");
+      try {
+        assert.deepEqual(await relationships(), []);
+        await assert.rejects(school.learnerReport(guardian.actor, r1.id, true), { status: 403 });
+      } finally { await setLearner("ACTIVE"); }
+
       assert.equal((await school.learnerReport(guardian.actor, r1.id, true)).registration.id, r1.id);
       await assert.rejects(school.createSession(teacher.actor, org.id, "attendance", { offeringId: offering.id, heldOn: "2030-04-01" }), { status: 400 });
       await assert.rejects(school.createSession(teacher.actor, org.id, "attendance", { offeringId: offering.id, heldOn: "2030-02-02" }), { status: 400 });
