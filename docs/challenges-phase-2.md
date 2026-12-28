@@ -37,62 +37,62 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 
 | # | Requirement | Evidence |
 |---|---|---|
-|1|Administrator MFA|Browser — administrator password and MFA into the dedicated management list at 139b1cc|
-|2|Multi-round publication|PostgreSQL|
-|3|Both participation modes|PostgreSQL|
-|4|Eligibility settings|PostgreSQL and browser — issuer-matched credential projection, revision invalidation, private details excluded, configured declaration and eligibility feedback at 139b1cc|
-|5|Submission settings|Browser and PostgreSQL — round instructions, questions, post types and configurable additional required fields. SQL passed at 69f55cb, independent composer settings passed at c2285e4|
-|6|Explore|Browser — Explore through search to the submitted project at 139b1cc|
-|7|Individual registration|Browser — full capacity waitlist route|
-|8|Draft recovery|Browser — save and reload|
-|9|Supporting evidence|Local S3 — PDF and byte comparison|
-|10|Individual submission of registration|PostgreSQL|
-|11|Create team|PostgreSQL|
-|12|Invite multiple members|PostgreSQL|
-|13|Accept|PostgreSQL|
-|14|Decline|PostgreSQL|
-|15|Replace member|Browser and PostgreSQL — ordinary changes plus locked replacement on returned teams. Decline, consent, atomic swap, revocation and resubmission passed at 6190fe7. explicit invitation consent passed at c2285e4|
-|16|Member consent|PostgreSQL|
-|17|Team eligibility|PostgreSQL and browser — member requirements, declaration feedback, size, consent and renewed declarations after replacement at 139b1cc|
-|18|Duplicate participation|PostgreSQL|
-|19|Team registration|PostgreSQL|
-|20|Reviewer assignment|PostgreSQL|
-|21|Return for correction|PostgreSQL|
-|22|Corrected evidence|Local S3 — replacement and access checks|
-|23|Approval|PostgreSQL|
-|24|Rejection|PostgreSQL|
-|25|Capacity|PostgreSQL|
-|26|Waitlist|Browser|
-|27|Approved withdrawal|PostgreSQL|
-|28|Promotion|PostgreSQL baseline. FIFO guard passed isolated branch tests, database case passed at 69f55cb.|
-|29|Roster lock|PostgreSQL — deadline boundary and audited leader correction|
-|30|Unauthorized roster change|PostgreSQL|
-|31|Submission opening|PostgreSQL — one second early denied, exact opening accepted|
-|32|Individual project draft|PostgreSQL|
-|33|Team project draft|Browser and PostgreSQL|
-|34|Documents and images|Local S3 — PDF evidence, processed PNG team logo and browser project PDF|
-|35|Repository and demo URLs|PostgreSQL — HTTPS and invalid scheme rejection|
-|36|Project recovery|Browser — autosave and reload|
-|37|Concurrent editing|PostgreSQL|
-|38|Originality and AI|PostgreSQL and browser — AI disclosure, exact round declaration and keyboard consent by contributors at 139b1cc|
-|39|Individual final project|PostgreSQL|
-|40|Team final project|Browser and PostgreSQL|
-|41|Immutable snapshots|PostgreSQL — prior final preserved after revision|
-|42|Revision|PostgreSQL|
-|43|History|PostgreSQL baseline. Six isolated projection assertions passed. Cursor and former member denial passed PostgreSQL at 69f55cb. Browser at 5faeeff loaded older events and retrieved a detached attachment from the original final.|
-|44|Submission deadlines|PostgreSQL — registration cutoff and submission cutoff|
-|45|Future rounds|PostgreSQL and browser — authorized qualification, protected prior final, fresh draft and consent, second-round submission and cutoff at 139b1cc|
-|46|Cross-organization|PostgreSQL|
-|47|Cross-team|PostgreSQL — second team denied logo and revision, member denied personal evidence|
-|48|Reviewer removal|PostgreSQL — next document request denied|
-|49|Notifications and MFA|Partial — concurrent reminders, manager announcements, audit, recipient exclusions, MFA and destination service passed at 139b1cc. Exact cutoff, stale session, recipient isolation and concurrent inbox reads passed at d7593cb. 5faeeff verified suspension, reinstatement with deduplication, expired reviewer session through MFA to the assigned entry, read persistence and keyboard navigation to round two. Hosted delivery remains open|
-|50|Reports and exports|Browser and PostgreSQL — six CSV aggregates and per-round service totals passed at 139b1cc. SQL reconciliation and empty date range export passed at c2285e4|
-|51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
-|52|Concurrency|PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Concurrent identical receipts, changed payload and withdrawn actor checks passed at c2285e4. Lost final response with identical browser replay and one committed final passed at d7593cb|
-|53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. Three cleanup unit tests passed. [390px job](https://github.com/eNyanforh/brightway/actions/runs/52283076871/job/161688023053) verified interrupted PUT and concurrent delete retries at d7593cb. [Desktop job d7593cb](https://github.com/eNyanforh/brightway/actions/runs/52283076871/job/161688023570) restored five synthetic objects against the database clone. Authorized historical reads, denial and corruption checks passed. 5faeeff repeated the drill and covered completion after the cleanup lease. Hosted object bytes and coordinated recovery pending.|
-|54|Jobs|PostgreSQL — shared journey|
-|55|Scholarships|PostgreSQL — shared journey|
-|56|Phase 1|PostgreSQL — legacy journey|
+|1|Administrator MFA|Verified (scoped automated evidence) — Browser — administrator password and MFA into the dedicated management list at 139b1cc|
+|2|Multi-round publication|Verified (scoped automated evidence) — PostgreSQL|
+|3|Both participation modes|Verified (scoped automated evidence) — PostgreSQL|
+|4|Eligibility settings|Verified (scoped automated evidence) — PostgreSQL and browser — issuer-matched credential projection, revision invalidation, private details excluded, configured declaration and eligibility feedback at 139b1cc|
+|5|Submission settings|Verified (scoped automated evidence) — Browser and PostgreSQL — round instructions, questions, post types and configurable additional required fields. SQL passed at 69f55cb, independent composer settings passed at c2285e4|
+|6|Explore|Verified (scoped automated evidence) — Browser — Explore through search to the submitted project at 139b1cc|
+|7|Individual registration|Verified (scoped automated evidence) — Browser — full capacity waitlist route|
+|8|Draft recovery|Verified (scoped automated evidence) — Browser — save and reload|
+|9|Supporting evidence|Verified (scoped automated evidence) — Local S3 — PDF and byte comparison|
+|10|Individual submission of registration|Verified (scoped automated evidence) — PostgreSQL|
+|11|Create team|Verified (scoped automated evidence) — PostgreSQL|
+|12|Invite multiple members|Verified (scoped automated evidence) — PostgreSQL|
+|13|Accept|Verified (scoped automated evidence) — PostgreSQL|
+|14|Decline|Verified (scoped automated evidence) — PostgreSQL|
+|15|Replace member|Verified (scoped automated evidence) — Browser and PostgreSQL — ordinary changes plus locked replacement on returned teams. Decline, consent, atomic swap, revocation and resubmission passed at 6190fe7. explicit invitation consent passed at c2285e4|
+|16|Member consent|Verified (scoped automated evidence) — PostgreSQL|
+|17|Team eligibility|Verified (scoped automated evidence) — PostgreSQL and browser — member requirements, declaration feedback, size, consent and renewed declarations after replacement at 139b1cc|
+|18|Duplicate participation|Verified (scoped automated evidence) — PostgreSQL|
+|19|Team registration|Verified (scoped automated evidence) — PostgreSQL|
+|20|Reviewer assignment|Verified (scoped automated evidence) — PostgreSQL|
+|21|Return for correction|Verified (scoped automated evidence) — PostgreSQL|
+|22|Corrected evidence|Verified (scoped automated evidence) — Local S3 — replacement and access checks|
+|23|Approval|Verified (scoped automated evidence) — PostgreSQL|
+|24|Rejection|Verified (scoped automated evidence) — PostgreSQL|
+|25|Capacity|Verified (scoped automated evidence) — PostgreSQL|
+|26|Waitlist|Verified (scoped automated evidence) — Browser|
+|27|Approved withdrawal|Verified (scoped automated evidence) — PostgreSQL|
+|28|Promotion|Verified (scoped automated evidence) — PostgreSQL baseline. FIFO guard passed isolated branch tests, database case passed at 69f55cb.|
+|29|Roster lock|Verified (scoped automated evidence) — PostgreSQL — deadline boundary and audited leader correction|
+|30|Unauthorized roster change|Verified (scoped automated evidence) — PostgreSQL|
+|31|Submission opening|Verified (scoped automated evidence) — PostgreSQL — one second early denied, exact opening accepted|
+|32|Individual project draft|Verified (scoped automated evidence) — PostgreSQL|
+|33|Team project draft|Verified (scoped automated evidence) — Browser and PostgreSQL|
+|34|Documents and images|Verified (scoped automated evidence) — Local S3 — PDF evidence, processed PNG team logo and browser project PDF|
+|35|Repository and demo URLs|Verified (scoped automated evidence) — PostgreSQL — HTTPS and invalid scheme rejection|
+|36|Project recovery|Verified (scoped automated evidence) — Browser — autosave and reload|
+|37|Concurrent editing|Verified (scoped automated evidence) — PostgreSQL|
+|38|Originality and AI|Verified (scoped automated evidence) — PostgreSQL and browser — AI disclosure, exact round declaration and keyboard consent by contributors at 139b1cc|
+|39|Individual final project|Verified (scoped automated evidence) — PostgreSQL|
+|40|Team final project|Verified (scoped automated evidence) — Browser and PostgreSQL|
+|41|Immutable snapshots|Verified (scoped automated evidence) — PostgreSQL — prior final preserved after revision|
+|42|Revision|Verified (scoped automated evidence) — PostgreSQL|
+|43|History|Verified (scoped automated evidence) — PostgreSQL baseline. Six isolated projection assertions passed. Cursor and former member denial passed PostgreSQL at 69f55cb. Browser at 5faeeff loaded older events and retrieved a detached attachment from the original final.|
+|44|Submission deadlines|Verified (scoped automated evidence) — PostgreSQL — registration cutoff and submission cutoff|
+|45|Future rounds|Verified (scoped automated evidence) — PostgreSQL and browser — authorized qualification, protected prior final, fresh draft and consent, second-round submission and cutoff at 139b1cc|
+|46|Cross-organization|Verified (scoped automated evidence) — PostgreSQL|
+|47|Cross-team|Verified (scoped automated evidence) — PostgreSQL — second team denied logo and revision, member denied personal evidence|
+|48|Reviewer removal|Verified (scoped automated evidence) — PostgreSQL — next document request denied|
+|49|Notifications and MFA|Partially verified; external infrastructure blocked — Partial — concurrent reminders, manager announcements, audit, recipient exclusions, MFA and destination service passed at 139b1cc. Exact cutoff, stale session, recipient isolation and concurrent inbox reads passed at d7593cb. 5faeeff verified suspension, reinstatement with deduplication, expired reviewer session through MFA to the assigned entry, read persistence and keyboard navigation to round two. Hosted delivery remains open|
+|50|Reports and exports|Verified (scoped automated evidence) — Browser and PostgreSQL — six CSV aggregates and per-round service totals passed at 139b1cc. SQL reconciliation and empty date range export passed at c2285e4|
+|51|Withdrawal and history|Verified (scoped automated evidence) — PostgreSQL — withdrawal, event versions|
+|52|Concurrency|Verified (scoped automated evidence) — PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Concurrent identical receipts, changed payload and withdrawn actor checks passed at c2285e4. Lost final response with identical browser replay and one committed final passed at d7593cb|
+|53|Backup and restore|Partially verified; external infrastructure blocked — Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. Three cleanup unit tests passed. [390px job](https://github.com/eNyanforh/brightway/actions/runs/52283076871/job/161688023053) verified interrupted PUT and concurrent delete retries at d7593cb. [Desktop job d7593cb](https://github.com/eNyanforh/brightway/actions/runs/52283076871/job/161688023570) restored five synthetic objects against the database clone. Authorized historical reads, denial and corruption checks passed. 5faeeff repeated the drill and covered completion after the cleanup lease. Hosted object bytes and coordinated recovery pending.|
+|54|Jobs|Verified (scoped automated evidence) — PostgreSQL — shared journey|
+|55|Scholarships|Verified (scoped automated evidence) — PostgreSQL — shared journey|
+|56|Phase 1|Verified (scoped automated evidence) — PostgreSQL — legacy journey|
 
 ## Supplemental validation
 
