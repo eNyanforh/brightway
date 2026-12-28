@@ -1,3 +1,6 @@
+import { createDirectorySearch } from "../src/modules/search/directory-search.service.js";
+import { createOrganizationPosts } from "../src/modules/posts/organization-posts.service.js";
+import { measureReads } from "./acceptance-timing.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createOpportunityService } from "../src/modules/opportunities/opportunity.service.js";
@@ -39,6 +42,11 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
       assert.equal(resumed.items.filter(m => m.id === sent.id && m.share?.kind === kind).length, 1);
       await chat.receipts(owner.actor, conversation.id, { state: "READ", throughId: sent.id });
     }
+    const feed = createOrganizationPosts(options);
+    const search = createDirectorySearch(options);
+    await measureReads("Explore", () => feed.feed(applicant.actor, { view: "for-you" }), page => Array.isArray(page.items));
+    await measureReads("Directory", () => search(applicant.actor, { q: "Synthetic" }), page => Array.isArray(page.items));
+    await measureReads("Direct messages", () => chat.detail(owner.actor, conversation.id), page => page.items.length === 2);
     const form = { action: "SUBMIT", expectedVersion: 0, expectedOpportunityVersion: published.version, shareProfile: true, answers: {} };
     await assert.rejects(events.saveApplication(applicant.actor, draft.id, form), { status: 400 });
     form.answers[question.id] = "Private synthetic answer";
@@ -55,8 +63,26 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
     assert.equal((await events.application(applicant.actor, app.id)).status, "SELECTED");
     assert.ok((await notifications.list(applicant.actor)).items.some(n => n.application?.id === app.id && n.application.status === "SELECTED"));
     assert.ok(!(await notifications.list(outsider.actor)).items.some(n => n.application?.id === app.id));
+    await assert.rejects(notifications.viewProfile(owner.actor, applicant.username, org.id), { status: 404 });
+    const staff = await db.organizationMembership.create({ data: {
+      organizationId: org.id, accountId: applicant.id, role: "STAFF", permissions: [],
+    } });
+    await assert.rejects(notifications.viewProfile(reviewer.actor, applicant.username, org.id), { status: 403 });
+    const view = () => notifications.viewProfile(owner.actor, applicant.username, org.id);
+    assert.equal((await view()).viewingOrganization.id, org.id);
+    await view();
+    const notices = (await notifications.list(applicant.actor)).items.filter(n => n.href === "/organizations/" + org.id);
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0].title, org.name + " viewed your profile.");
+    assert.equal(JSON.stringify(notices).includes(owner.id), false);
+    assert.equal(await db.profileViewNotification.count({ where: { viewerId: owner.id, recipientId: applicant.id } }), 0);
+    assert.equal(await db.organizationStaffAudit.count({ where: {
+      organizationId: org.id, actorId: owner.id, entityId: applicant.id, action: "STAFF_PROFILE_VIEW",
+    } }), 2);
+    await db.organizationMembership.update({ where: { id: staff.id }, data: { enabled: false } });
+    await assert.rejects(view(), { status: 404 });
     await action(owner, applicant, "BLOCK", 2);
-    await assert.rejects(chat.send(applicant.actor, conversation.id, { body: "Disconnected retry", requestKey: randomUUID() }), { status: 403 });
+    await assert.rejects(chat.send(applicant.actor, conversation.id, { body: "Disconnected retry", requestKey: randomUUID() }), { status: 404 });
     console.log("Ghana admission, connected sharing, Event registration, scoped review, notification and block passed");
   } finally {
     if (conversation) {

@@ -28,6 +28,7 @@ async function request(path, { method = "GET", body, signal } = {}) {
 }
 
 export const notificationsApi = {
+  viewStaffProfile: (id, username, signal) => request(`/organization-workspace/${encodeURIComponent(id)}/staff/${encodeURIComponent(username)}/view`, { method: "POST", body: {}, signal }),
   viewProfile: (username, signal) => request(`/profiles/${encodeURIComponent(username)}/view`, { method: "POST", body: {}, signal }),
   list: (cursor, signal, view = "all") => request("/notifications" + (cursor || view === "unread" ? "?" + new URLSearchParams({ ...(cursor ? { cursor } : {}), ...(view === "unread" ? { view } : {}) }) : ""), { signal }),
   markRead: (id, signal) => request(`/notifications/${encodeURIComponent(id)}/read`, { method: "POST", body: {}, signal }),

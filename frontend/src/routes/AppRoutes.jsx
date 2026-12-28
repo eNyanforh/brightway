@@ -127,6 +127,7 @@ export default function AppRoutes() {
           <Route path="/organization-workspace/:id/profile" element={<WorkspaceRoute section="profile" />} />
           <Route path="/organization-workspace/:id/campus" element={<LegacyCampusRedirect />} />
           <Route path="/campus/:id/*" element={<LegacyCampusRedirect />} />
+          <Route path="/organization-workspace/:organizationId/staff/:username" element={<Suspense fallback={<p role="status">Opening staff profile…</p>}><PublicPersonPage /></Suspense>} />
           <Route path="/organization-workspace/:id/staff" element={<WorkspaceRoute section="staff" />} />
           <Route path="/organization-workspace/:id/posts" element={<WorkspaceRoute section="posts" />} />
           <Route path="/organization-workspace/:id/opportunities" element={<WorkspaceRoute section="opportunities" />} />

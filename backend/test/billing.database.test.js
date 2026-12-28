@@ -1,3 +1,4 @@
+import { measureReads } from "../test-support/acceptance-timing.js";
 import { clearCampusFoundation } from "../test-support/campus-cleanup.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -47,6 +48,7 @@ test("Sprint 12 SQL: registration units, ledger, bulk receipts, adjustments, not
       year = await cfg("years", { name: "2030", startsOn: "2030-01-01", endsOn: "2030-12-31" }); const cl = await cfg("classes", { name: "Grade 10" }); section = await cfg("sections", { classId: cl.id, name: "A", capacity: 10 }); period = await cfg("periods", { yearId: year.id, name: "Semester 1", kind: "SEMESTER", startsOn: "2030-01-01", endsOn: "2030-03-31" });
       const input = { username: student.username, periodId: period.id, sectionId: section.id, source: "DIRECT", electiveIds: [] }, pair = await Promise.all([school.register(owner.actor, org.id, input), school.register(owner.actor, org.id, input)]); r1 = pair[0]; assert.equal(r1.id, pair[1].id);
       r2 = await school.register(owner.actor, org.id, { ...input, username: second.username });
+      await measureReads("Campus billing", statement, row => row.balanceCents === 200 && row.charges.length === 2);
       const st = await statement(); assert.equal(st.balanceCents, 200); assert.equal(st.charges.length, 2); assert(st.charges.every(c => c.amountCents === 100)); charge1 = st.charges.find(c => c.learner.username === student.username); charge2 = st.charges.find(c => c.learner.username === second.username);
       assert.equal(await db.billingLedgerEntry.count({ where: { campusId: org.id, kind: "CHARGE" } }), 2);
       await school.changeStatus(owner.actor, org.id, "registration", r1.id, { expectedVersion: 1, status: "ACTIVE" });

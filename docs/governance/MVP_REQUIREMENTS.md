@@ -1,12 +1,12 @@
 # MVP requirements and evidence ledger
 
-Baseline fa64112064043bbd70beaa5aaed4d5ad37048de6, assessed 28 December 2026. See draft [PR #246](https://github.com/eNyanforh/brightway/pull/246) for exact latest candidate results. Do not carry a passing run to a later revision.
+Baseline fa64112064043bbd70beaa5aaed4d5ad37048de6 with scoped deltas from 57e11e0 and 03de081, assessed 28 December 2026. See draft [PR #246](https://github.com/eNyanforh/brightway/pull/246) for exact latest candidate results. Do not carry a passing run to a later revision.
 
 Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions from final directive §§10–11. The 21 locked §32 checks are cross-references, not additional credit. A compound item requires all of its parts. This is coverage of this inventory, not a percentage of engineering effort.
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 94/102 (92.2%). Verification 44/102 (43.1%). Human sign-off remains separate.
+Implementation 95/102 (93.1%). Verification 48/102 (47.1%). Human sign-off remains separate.
 
 | Scope | Total | V | I | P | N | B |
 |---|---:|---:|---:|---:|---:|---:|
@@ -16,12 +16,12 @@ Implementation 94/102 (92.2%). Verification 44/102 (43.1%). Human sign-off remai
 | S04 | 5 | 2 | 3 | 0 | 0 | 0 |
 | S05 | 6 | 0 | 6 | 0 | 0 | 0 |
 | S06 | 6 | 0 | 6 | 0 | 0 | 0 |
-| S07 | 6 | 3 | 3 | 0 | 0 | 0 |
+| S07 | 6 | 5 | 1 | 0 | 0 | 0 |
 | S08 | 6 | 5 | 1 | 0 | 0 | 0 |
 | S09 | 6 | 5 | 1 | 0 | 0 | 0 |
 | S10 | 8 | 3 | 5 | 0 | 0 | 0 |
 | S11 | 8 | 6 | 2 | 0 | 0 | 0 |
-| S12 | 8 | 6 | 1 | 1 | 0 | 0 |
+| S12 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S13 | 6 | 1 | 5 | 0 | 0 | 0 |
 | S14 | 8 | 1 | 3 | 2 | 0 | 2 |
 | DG | 5 | 2 | 2 | 0 | 0 | 1 |
@@ -76,7 +76,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S04.01 | S04 | Build Follow for individuals and organizations. | V | Follow event and idempotency checks |
 | S04.02 | S04 | Build person-to-person Connection Requests, Received/Sent request views, acceptance and My Connections. | V | SQL consent, replay and relationship transitions plus network fixtures |
 | S04.03 | S04 | Build blocking and enforce it across network, messaging and recommendations. | I | Repeat block during recommendation refresh and messaging reconnect |
-| S04.04 | S04 | Build Profile Views with locked notification behavior: Person -> Person can notify; Organization -> Person notifies; organization profile views do not notify the organization. | I | Confirm viewer context and recipient matrix through UI |
+| S04.04 | S04 | Build Profile Views with locked notification behavior: Person -> Person can notify; Organization -> Person notifies; organization profile views do not notify the organization. | I | Staff-scoped organization view and personal view paths. Verify real role context and revocation |
 | S04.05 | S04 | Deduplicate repeated profile-view notifications. | I | Confirm deduplication window under competing refreshes |
 | S05.01 | S05 | Build verified-only public posting, commenting and reposting; verified organizations publish through authorized staff. | I | Check unverified author, comment and repost across feeds |
 | S05.02 | S05 | Build appreciation and content interaction records. | I | Reconcile interaction counts on retry |
@@ -84,8 +84,8 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S05.04 | S05 | Build People, Organization, Opportunity and Program discovery/search foundations. | I | Check all entity types in one search journey |
 | S05.05 | S05 | Use deterministic weighted recommendations first; machine learning is not required for MVP. | I | Check weighting and dismissed candidates against product rules |
 | S05.06 | S05 | Enforce all visibility, block and verification rules in backend queries. | I | Check stale deep links after visibility and membership change |
-| S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | I | Exercise Event decisions and registration alongside the three existing flows |
-| S06.02 | S06 | Give every Opportunity type its locked unique gradient card identity. | I | Compare four gradients on every card surface |
+| S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | I | Global journey covers Ghana Event registration and decision. Confirm full organization browser path |
+| S06.02 | S06 | Give every Opportunity type its locked unique gradient card identity. | I | Corrected category palette, verify computed colors in Explore and directory |
 | S06.03 | S06 | Build organization-defined questions and the internal Apply/Participate/Register flows. | I | Exercise Event required question and private answer review |
 | S06.04 | S06 | Do not implement external application URLs or redirects. | I | Check every editor and direct API rejects external application workflow |
 | S06.05 | S06 | Build applicant status tracking and organization review permissions. | I | Check Event outcome, notification target and revoked reviewer |
@@ -94,8 +94,8 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S07.02 | S07 | Build Learning > Discover for institutions, programs and open admissions. | I | Cross-check all three Discover tabs with real API |
 | S07.03 | S07 | Support global country/location filtering. | V | Ghana and Liberia filter fixtures |
 | S07.04 | S07 | Build on-BrightWay admission applications and organization review. | V | SQL competing decisions and file isolation |
-| S07.05 | S07 | Keep Admission separate from official Virtual Campus registration/enrolment. | I | Assert no enrollment and no charge after acceptance |
-| S07.06 | S07 | Organizations outside Liberia may use Discover/Programs/Admissions even though Virtual Campus is unavailable to them. | I | Assert successful Ghana admission with no Campus or billing account |
+| S07.05 | S07 | Keep Admission separate from official Virtual Campus registration/enrolment. | V | Ghana acceptance SQL checks no registration, enrolment, or billing row |
+| S07.06 | S07 | Organizations outside Liberia may use Discover/Programs/Admissions even though Virtual Campus is unavailable to them. | V | Ghana program and approved internal application with no Campus |
 | S08.01 | S08 | Build direct messaging for connected individuals. | V | Connected-only SQL thread creation |
 | S08.02 | S08 | Support text, images, documents and shared BrightWay content. | V | Text, attachment ownership and scoped sharing |
 | S08.03 | S08 | Implement sent, delivered and read states. | V | Monotonic delivery and read state tests |
@@ -127,9 +127,9 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S12.01 | S12 | Build BillingAccount, ledger, charges, payments, payment allocation and adjustments. | V | Ledger, allocation and adjustment regression |
 | S12.02 | S12 | Grade School rule: US$1 per officially registered student per semester. | V | Semester charge and uniqueness fixtures |
 | S12.03 | S12 | TVET rule: US$1 per unique learner per Program/Intake duration; modules never create extra platform charges. | V | Intake uniqueness across modules |
-| S12.04 | S12 | Admission acceptance alone must not create a BrightWay Campus charge. | I | Assert acceptance has zero charges directly |
+| S12.04 | S12 | Admission acceptance alone must not create a BrightWay Campus charge. | V | Direct zero-row checks on Ghana acceptance |
 | S12.05 | S12 | Support bulk Grade School payment of outstanding registrations. | V | Bulk allocation and receipt fixture |
-| S12.06 | S12 | Implement the locked 30-day Grade School payment window and one-week prior student notice before applicable access enforcement. | P | Wire authorized notice dispatch and test revoked grants |
+| S12.06 | S12 | Implement the locked 30-day Grade School payment window and one-week prior student notice before applicable access enforcement. | V | Allowlist and recipient SQL regression, bulk payment, day 30 and late delivery. Hosted scheduling still requires observation |
 | S12.07 | S12 | Keep institution tuition/program/material fees separate from BrightWay platform charges. | V | Independent ledger tables and totals |
 | S12.08 | S12 | Use database uniqueness/idempotency to prevent duplicate charges. | V | Concurrent duplicate registration and replay |
 | S13.01 | S13 | Complete Admin dashboard and permission-driven internal roles. | I | Witness dashboard capabilities across roles |
@@ -144,7 +144,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S14.04 | S14 | Prove retry/idempotency behavior cannot duplicate billing charges. | V | Billing retry and uniqueness database test |
 | S14.05 | S14 | Test realtime messaging/presence and unreliable-network behavior. | I | Test reconnect and revoked relationship on actual transport |
 | S14.06 | S14 | Validate database migrations, backup/restore, audit integrity and production configuration. | B | Hosted coordinated recovery, monitoring and staging proof required |
-| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | Collect representative feed, search, chat and Campus load baselines |
+| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | Synthetic timings for feed, directory, messaging and Campus billing. Representative load and thresholds pending |
 | S14.08 | S14 | Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules. | B | Owner, security and institutional release signatures |
 | DG.01 | DG | Dedicated staff workspace, learner-only discovery and scoped duties | V | Workspace separation and scoped delegate tests |
 | DG.02 | DG | Degree admissions, registration, academic periods and progression history | I | Verify representative progression records with registrar |

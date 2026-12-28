@@ -31,7 +31,7 @@ function PersonAvatar({ username, photoId }) {
   </span>;
 }
 
-function PublishedPerson({ username }) {
+function PublishedPerson({ username, organizationId }) {
   const [result, setResult] = useState(null);
   const [activeTab, setActiveTab] = useState(() => window.location.hash === "#public-profile-activity" ? "activities" : "about");
 
@@ -41,14 +41,14 @@ function PublishedPerson({ username }) {
     queueMicrotask(async () => {
       if (signal.aborted) return;
       try {
-        const profile = await notificationsApi.viewProfile(username, signal);
+        const profile = organizationId ? await notificationsApi.viewStaffProfile(organizationId, username, signal) : await notificationsApi.viewProfile(username, signal);
         if (!signal.aborted) setResult({ profile });
       } catch (error) {
         if (!signal.aborted) setResult({ error });
       }
     });
     return () => controller.abort();
-  }, [username]);
+  }, [username, organizationId]);
 
   if (!result) return <section className="bw-public-person bw-public-person-loading">
     <p role="status">Opening profile…</p>
@@ -85,6 +85,7 @@ function PublishedPerson({ username }) {
   };
 
   return <article className="bw-public-person">
+    {profile.viewingOrganization && <p role="status">Viewing as {profile.viewingOrganization.name} · <Link to={`/organization-workspace/${organizationId}/staff`}>Return to staff</Link></p>}
     <div className="bw-public-person-hero">
       <div className={`bw-public-person-cover ${profile.coverPhoto?.id ? "has-photo" : ""}`} aria-label="Member cover photo">
         {profile.coverPhoto?.id && <img src={coverPhotoUrl(profile.username, profile.coverPhoto.id)}
@@ -235,7 +236,7 @@ function PublishedPerson({ username }) {
 }
 
 export default function PublicPersonPage() {
-  const { username = "" } = useParams();
+  const { username = "", organizationId } = useParams();
   const { account } = useAuth();
-  return <PublishedPerson key={JSON.stringify([account.id, username])} username={username} />;
+  return <PublishedPerson key={JSON.stringify([account.id, organizationId, username])} username={username} organizationId={organizationId} />;
 }

@@ -549,7 +549,10 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     assert.equal((await service.application(applicant.actor, sa.id)).interview, null);
     sa = await manage(sa, "INVITE", invitation);
     const invitations = (await notifications.list(applicant.actor)).items.filter(n => n.href === "/applications/" + sa.id);
-    assert.equal(invitations.length, 4);
+    const submissionTitle = "Your scholarship application was received.";
+    assert.equal(invitations.filter(item => item.title === submissionTitle).length, 1);
+    assert.equal(invitations.filter(item => item.title !== submissionTitle).length, 4);
+    assert.equal(invitations.length, 5);
     const inviteVersion = sa.version;
     const confirmAttendance = user => service.confirmScholarshipInterview(user.actor, sa.id, { expectedVersion: inviteVersion });
     await assert.rejects(confirmAttendance(outsider), { status: 404 });

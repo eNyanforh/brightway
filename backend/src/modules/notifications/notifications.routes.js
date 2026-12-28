@@ -32,6 +32,8 @@ export function createNotificationsRoutes({ notifications, sessions, clientUrl, 
     next();
   };
 
+  router.post("/organization-workspace/:organizationId/staff/:username/view", privateRoute, origin, viewLimit, noExtraFields,
+    wrap(req => notifications.viewProfile(actor(req), req.params.username, req.params.organizationId)));
   router.post("/profiles/:username/view", privateRoute, origin, viewLimit, noExtraFields, wrap(req => notifications.viewProfile(actor(req), req.params.username)));
   router.get("/notifications", privateRoute, wrap(req => {
     const cursor = req.query.cursor;
