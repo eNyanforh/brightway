@@ -13,18 +13,27 @@ function cents(value) {
 function Amount({ name = "amount" }) {
   return <label>Amount<input name={name} inputMode="decimal" pattern="[0-9]{1,12}([.][0-9]{1,2})?" placeholder="0.00" required /></label>;
 }
-function Schedule({ save }) {
+function Schedule({ save, periods, programs }) {
+  const [periodId, setPeriodId] = useState("");
+  const period = periods.find(p => p.id === periodId);
   const [count, setCount] = useState(1);
   return <details><summary>New fee schedule</summary>
     <form onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const lines = fields.getAll("label").map((label, i) => ({ label, kind: fields.getAll("kind")[i], cents: cents(fields.getAll("amount")[i]) }));
-      save({ action: "SCHEDULE", year: fields.get("year"), term: fields.get("term"), programId: fields.get("programId") || undefined,
+      save({ action: "SCHEDULE", periodId: periodId || undefined, year: fields.get("year") || undefined, term: fields.get("term") || undefined, programId: fields.get("programId") || undefined,
         effective: fields.get("effective"), until: fields.get("until"), currency: fields.get("currency"), lines });
     }}>
-      <label>Academic year<input name="year" required /></label><label>Term<input name="term" required /></label>
-      <label>Program or class ID (optional)<input name="programId" /></label>
+      <label>Academic period<select value={periodId} onChange={e => setPeriodId(e.target.value)}>
+        <option value="">Enter year and term manually</option>
+        {periods.map(p => <option key={p.id} value={p.id}>{p.year} · {p.term} {programs.find(item => item.id === p.programId)?.name}</option>)}
+      </select></label>
+      {!period && <><label>Academic year<input name="year" required /></label><label>Term<input name="term" required /></label></>}
+      <label>Program or class<select key={periodId} name="programId" defaultValue={period?.programId ?? ""} disabled={!!period?.programId}>
+        <option value="">All programs</option>
+        {programs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></label>
       <label>Valid from<input type="date" name="effective" required /></label><label>Valid through<input type="date" name="until" required /></label>
       <label>Currency<select name="currency"><option>LRD</option><option>USD</option></select></label>
       {Array.from({ length: count }, (_, i) => <fieldset key={i}><legend>Charge {i + 1}</legend>
@@ -78,9 +87,11 @@ function Records({ campusId, engine, linkId, manage }) {
     const query = linkId ? { engine, linkId } : { engine };
     const close = () => { controller.abort(); setData(null); setMessage("Reopen to check current access."); };
     const hide = () => { if (document.hidden) close(); };
-    let timer, expiry;
+    let timer, expiry, watchdog;
     async function check(result) {
+      watchdog = setTimeout(close, 5000);
       const latest = await request(campusId, "/access", query, null, signal);
+      clearTimeout(watchdog);
       if (!result.grantId || latest.grantId !== result.grantId || Date.parse(result.expires) <= Date.now()) throw Error("Financial permission expired.");
     }
     async function read() {
@@ -99,14 +110,14 @@ function Records({ campusId, engine, linkId, manage }) {
           if (remaining < 2147483647) expiry = setTimeout(close, remaining);
         }
         setData(result);
-      } catch (error) { if (!signal.aborted) setMessage(error.message); }
+      } catch (error) { clearTimeout(watchdog); if (!signal.aborted) setMessage(error.message); }
     }
     read();
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", close);
     window.addEventListener("focus", close);
     return () => {
-      controller.abort(); clearTimeout(timer); clearTimeout(expiry);
+      controller.abort(); clearTimeout(timer); clearTimeout(expiry); clearTimeout(watchdog);
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", close);
       window.removeEventListener("focus", close);
@@ -131,9 +142,9 @@ function Records({ campusId, engine, linkId, manage }) {
     {message && <p role="status">{message}</p>}
     {data && <fieldset disabled={busy}>
       <legend>{manage ? "Institutional accounts" : "Statement"}</legend>
-      {manage && <><Schedule save={save} />
+      {manage && <><Schedule save={save} periods={data.periods} programs={data.programs} />
         {data.schedules.map(f => <article key={f.id}><h4>{f.year} / {f.term} · {money(f.currency, f.cents)}</h4>
-          <p>{f.effective} – {f.until} · {f.programId || "All programs"}</p>
+          <p>{f.effective} – {f.until} · {f.programName || f.programId || "All programs"}</p>
           <p>{f.lines.map(l => l.label + " " + money(f.currency, l.cents)).join(" · ")}</p>
           <Action action="ISSUE" title="Issue invoice" parentId={f.id} save={save} /></article>)}</>}
       {data.sponsors?.map(s => <article key={s.linkId}><h4>Sponsor · {s.username}</h4>

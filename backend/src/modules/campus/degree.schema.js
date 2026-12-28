@@ -95,5 +95,5 @@ export const degreeInputs = Object.freeze({
 const page = z.string().regex(/^[1-9][0-9]{0,4}$/).transform(Number).optional();
 export const degreePages = form({
   faculty:page, department:page, program:page, curriculum:page, year:page, term:page,
-  course:page, student:page, offerings:page, available:page, admission:page, requests:page, source:page,
+  course:page, student:page, progression:page, offerings:page, available:page, admission:page, requests:page, source:page,
 });

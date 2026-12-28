@@ -46,3 +46,16 @@ it("discards a late learner response after an account switch", async () => {
   await act(async () => finish(response(statement)));
   expect(screen.queryByText(/Receipt ABC/)).toBeNull();
 });
+
+it("withdraws sponsor data when a revalidation request stalls", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(statement)).mockResolvedValueOnce(response({ grantId: "consent" }))
+      .mockReturnValueOnce(new Promise(() => {})));
+    render(<InstitutionalFinance campusId="one" linkId="sponsor" />);
+    await act(async () => { toggle(); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText(/Receipt ABC/)).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15001); });
+    expect(screen.queryByText(/Receipt ABC/)).toBeNull();
+  } finally { vi.useRealTimers(); }
+});

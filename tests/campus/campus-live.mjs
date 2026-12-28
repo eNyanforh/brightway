@@ -166,6 +166,34 @@ async function runCampus(page, context, training) {
       await openReport();
       await page.getByRole("button", { name: "Certificate", exact: true }).click();
       await expect(page.getByText(certificate.number)).toBeVisible();
+      const financeInput = { engine: "TVET", periodId: intake.id, currency: "LRD", effective: day,
+        until: new Date(+now() + 604800000).toISOString().slice(0, 10) };
+      const schedule = await campus.financeChange(owner.actor, id, { ...financeInput, action: "SCHEDULE", requestKey: randomUUID(),
+        lines: [{ kind: "OTHER", label: "Workshop materials", cents: "27005" }] });
+      await campus.financeChange(owner.actor, id, { engine: "TVET", requestKey: randomUUID(), action: "ISSUE",
+        parentId: schedule.id, username: learner.username, due: financeInput.until });
+      const openFinance = async (person, view) => {
+        await signIn(person);
+        await page.goto("/learning?view=" + view);
+        await page.getByRole("button", { name: "Institutional fees and receipts" }).click();
+      };
+      await openFinance(sponsor, "guardians");
+      await expect(page.getByText("Financial records unavailable.")).toBeVisible();
+      await expect(page.getByText("Outstanding · LRD 270.05")).toHaveCount(0);
+      await openFinance(learner, "campus");
+      await page.getByLabel("Access ends (local time)").fill(new Date(+now()+86400000).toISOString().slice(0,16));
+      page.once("dialog", dialog => dialog.accept());
+      await page.getByRole("button", { name: "Share financial history" }).click();
+      await expect(page.getByRole("button", { name: "Revoke financial access" })).toBeVisible();
+      await openFinance(sponsor, "guardians");
+      await expect(page.getByText("Outstanding · LRD 270.05")).toBeVisible();
+      await expect(page.getByText("Record manual payment")).toHaveCount(0);
+      const consent = await db.institutionalEntry.findFirstOrThrow({ where: { campusId: id, sponsorId: sponsor.id, action: "GRANT" } });
+      await campus.financeConsent(learner.actor, id, { engine: "TVET", action: "REVOKE", requestKey: randomUUID(), parentId: consent.id });
+      await expect(page.getByText("Outstanding · LRD 270.05")).toHaveCount(0, { timeout: 18000 });
+      await expect(page.getByText("Reopen to check current access.")).toBeVisible();
+      await openFinance(sponsor, "guardians");
+      await expect(page.getByText("Financial records unavailable.")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       return;
     }
@@ -257,8 +285,8 @@ async function runCampus(page, context, training) {
     await page.getByRole("button", { name: "Institutional fees and receipts" }).click();
     const finance = page.locator(".bw-institutional");
     await finance.getByText("New fee schedule").click();
-    await finance.getByLabel("Academic year").fill("2029–2030");
-    await finance.getByLabel("Term", { exact: true }).fill("First semester");
+    await finance.getByLabel("Academic period").selectOption(semester.id);
+    await finance.getByLabel("Program or class").selectOption(grade.id);
     await finance.getByLabel("Valid from").fill("2026-01-01");
     await finance.getByLabel("Valid through").fill("2030-03-31");
     await finance.getByLabel("Description").fill("School tuition");

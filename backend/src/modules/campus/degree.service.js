@@ -183,6 +183,17 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       trim(data,"available");
     }
     if (registrar) {
+      // Project only registrar decisions. A later archive must not erase
+      // graduation, transfer or suspension evidence from the register.
+      const decisions = await db.virtualCampusAudit.findMany({
+        where: { ...key, action: "DEGREE_STATUS" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...slice("progression"),
+        select: { id: true, createdAt: true, data: true },
+      });
+      data.progression = decisions.map(({ id, createdAt, data }) => ({
+        id, createdAt, number: data.number, previous: data.previous, status: data.status,
+      }));
+      trim(data, "progression");
       data.source = manager ? await db.program.findMany({ where: { organizationId:key.campusId, status:"PUBLISHED" },
         select:{id:true,title:true}, orderBy:[{title:"asc"},{id:"asc"}], ...slice("source") }) : [];
       const eligible = accepted(key.campusId);
@@ -543,7 +554,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         const row = await change(ctx, kind, data);
         await notifyClass(ctx,kind,data,row);
         await ctx.db.virtualCampusAudit.create({ data: { campusId: id, actorId: actor.accountId, action: "DEGREE_" + kind.toUpperCase(),
-          data: { recordId: row.id, ...(row.status && { status: row.status }), ...(row.number && { number: row.number }) } } });
+          data: { recordId: row.id, ...(kind === "status" && { previous: data.expected }), ...(row.status && { status: row.status }), ...(row.number && { number: row.number }) } } });
         return { id: row.id, ...(row.number && { number: row.number }) };
       });
     },

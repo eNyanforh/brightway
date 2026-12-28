@@ -11,7 +11,7 @@ const key = { requestKey: z.uuid(), engine };
 const target = { ...key, parentId: z.uuid() };
 const line = z.strictObject({ kind: z.enum(["TUITION", "REGISTRATION", "OTHER"]), label, cents: amount });
 const command = z.discriminatedUnion("action", [
-  z.strictObject({ ...key, action: z.literal("SCHEDULE"), year: label, term: label, programId: z.uuid().optional(),
+  z.strictObject({ ...key, action: z.literal("SCHEDULE"), year: label.optional(), term: label.optional(), periodId: z.uuid().optional(), programId: z.uuid().optional(),
     effective: z.iso.date(), until: z.iso.date(), currency: z.enum(["USD", "LRD"]), lines: z.array(line).min(1).max(30) }),
   z.strictObject({ ...target, action: z.literal("ISSUE"), username: label, due: z.iso.date() }),
   z.strictObject({ ...target, action: z.literal("PAYMENT"), cents: amount, reference: label.toUpperCase() }),
@@ -29,15 +29,28 @@ const active = { status: "ACTIVE" };
 const enrolled = { status: { in: ["ACTIVE", "COMPLETED"] } };
 const history = { include: { children: { include: { children: true }, orderBy: { createdAt: "asc" } } } };
 
-async function learner(db, campusId, engine, account, programId) {
+// Names are copied when issued. Scope every catalog lookup to the campus
+// even for administrators with memberships in multiple institutions.
+async function feeCatalog(db, campusId, engine) {
+  const programs = { GRADE_SCHOOL: db.gradeSchoolClass, TVET: db.tvetProgram, HIGHER_EDUCATION: db.degreeProgram };
+  const periods = { GRADE_SCHOOL: db.gradeSchoolPeriod, TVET: db.tvetIntake, HIGHER_EDUCATION: db.degreeTerm };
+  const select = engine === "TVET" ? { programId: true, startsOn: true } : { year: { select: { name: true } } };
+  const options = await periods[engine].findMany({ where: { campusId }, select: { id: true, name: true, ...select }, orderBy: { name: "asc" } });
+  return {
+    periods: options.map(p => ({ id: p.id, term: p.name, year: p.year?.name ?? String(p.startsOn.getUTCFullYear()), programId: p.programId })),
+    programs: await programs[engine].findMany({ where: { campusId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+  };
+}
+
+async function learner(db, campusId, engine, account, programId, periodId) {
   const where = { campusId, ...active, account: { ...account, ...active } };
   let row;
   if (engine === "GRADE_SCHOOL") row = await db.gradeSchoolStudent.findFirst({
-    where: { ...where, registrations: { some: { ...active, ...(programId && { section: { classId: programId } }) } } } });
+    where: { ...where, registrations: { some: { ...active, periodId, ...(programId && { section: { classId: programId } }) } } } });
   if (engine === "TVET") row = await db.tvetLearner.findFirst({
-    where: { ...where, enrolments: { some: { ...enrolled, programId } } } });
+    where: { ...where, enrolments: { some: { ...enrolled, intakeId: periodId, programId } } } });
   if (engine === "HIGHER_EDUCATION") row = await db.degreeStudent.findFirst({
-    where: { ...where, ...(programId && { curriculum: { programId } }) } });
+    where: { ...where, ...(periodId && { registrations: { some: { termId: periodId } } }), ...(programId && { curriculum: { programId } }) } });
   if (!row) throw denied();
   return row;
 }
@@ -104,12 +117,18 @@ async function prepareChange(db, campusId, input, now) {
   const scope = { campusId, engine };
   const today = now().toISOString().slice(0, 10);
   if (action === "SCHEDULE") {
-    const { year, term, programId, effective, until, currency, lines } = input;
+    const { periodId, effective, until, currency, lines } = input;
     if (until < effective) invalid("Check fee dates.");
-    const programs = { GRADE_SCHOOL: db.gradeSchoolClass, TVET: db.tvetProgram, HIGHER_EDUCATION: db.degreeProgram };
-    if (programId && !await programs[engine].findFirst({ where: { campusId, id: programId } })) throw denied();
+    const catalog = await feeCatalog(db, campusId, engine);
+    const period = catalog.periods.find(p => p.id === periodId);
+    if (periodId && !period) throw denied();
+    const year = period?.year ?? input.year, term = period?.term ?? input.term;
+    if (!year || !term) throw fail(400, "Select an academic period or supply the year and term.");
+    const programId = input.programId ?? period?.programId;
+    const program = catalog.programs.find(p => p.id === programId);
+    if (programId && (!program || (period?.programId && programId !== period.programId))) throw denied();
     return { currency, cents: lines.reduce((sum, l) => sum + BigInt(l.cents), 0n),
-      details: { year, term, effective, until, lines, ...(programId && { programId }) } };
+      details: { year, term, effective, until, lines, ...(periodId && { periodId }), ...(program && { programId, programName: program.name }) } };
   }
   const get = (id, action) => db.institutionalEntry.findFirst({ where: { ...scope, id, action }, ...history });
   if (action === "ISSUE") {
@@ -117,7 +136,7 @@ async function prepareChange(db, campusId, input, now) {
     if (!fee) throw denied();
     const { effective, until, programId } = fee.details;
     if (today < effective || today > until || input.due < today) invalid("Check fee validity and due date.");
-    const student = await learner(db, campusId, engine, { username: input.username }, programId);
+    const student = await learner(db, campusId, engine, { username: input.username }, programId, fee.details.periodId);
     if (fee.children.some(i => i.learnerId === student.accountId && !i.children.some(e => e.action === "CANCEL")))
       invalid("This schedule has already been invoiced for this learner.");
     return { parentId, learnerId: student.accountId, currency: fee.currency, cents: fee.cents,
@@ -198,8 +217,9 @@ export function institutionalFinance({ transaction, access, now }) {
         const scope = { campusId, engine: selected };
         const fees = await db.institutionalEntry.findMany({ where: { ...scope, action: "SCHEDULE" }, orderBy: { createdAt: "desc" } });
         const rows = await invoices(db, scope, true);
+        const catalog = await feeCatalog(db, campusId, selected);
         await manage(db, actor, campusId, selected);
-        return { invoices: rows, schedules: fees.map(f => ({ id: f.id, actorId: f.actorId, ...f.details, currency: f.currency, cents: String(f.cents) })) };
+        return { ...catalog, invoices: rows, schedules: fees.map(f => ({ id: f.id, actorId: f.actorId, ...f.details, currency: f.currency, cents: String(f.cents) })) };
       });
     },
     async financeChange(actor, campusId, body) {

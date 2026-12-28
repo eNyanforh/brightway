@@ -74,7 +74,7 @@ link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,deci
       await assert.rejects(sponsored(), { status: 403 });
       await campus.financeConsent(student.actor, org.id, { ...scope, action: "GRANT", expires: "2030-03-01T00:00:00Z", requestKey: randomUUID() });
       const fee = await campus.financeChange(owner.actor, org.id, { engine: "TVET", action: "SCHEDULE", requestKey: randomUUID(),
-        year: "2030", term: "Spring", effective: "2030-01-01", until: "2030-03-31", programId: p.id, currency: "USD",
+        periodId: i.id, effective: "2030-01-01", until: "2030-03-31", programId: p.id, currency: "USD",
         lines: [{ kind: "TUITION", label: "Mechanics", cents: "45050" }] });
       await campus.financeChange(owner.actor, org.id, { engine: "TVET", action: "ISSUE", requestKey: randomUUID(),
         parentId: fee.id, username: student.username, due: "2030-03-31" });

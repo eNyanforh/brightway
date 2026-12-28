@@ -232,7 +232,7 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       const change = (body, actor = owner.actor, id = org.id) => campus.financeChange(actor, id, { engine, requestKey: randomUUID(), ...body });
       const platform = () => db.billingLedgerEntry.count();
       const count = await platform();
-      const fee = await change({ action: "SCHEDULE", year: "2030", term: "A", effective: "2030-01-01", until: "2030-05-01",
+      const fee = await change({ action: "SCHEDULE", periodId: period.id, effective: "2030-01-01", until: "2030-05-01",
         currency: "LRD", lines: [{ kind: "TUITION", label: "Tuition", cents: "10001" }, { kind: "OTHER", label: "Lab", cents: "2" }] });
       const issue = { action: "ISSUE", requestKey: randomUUID(), username: student.username, due: "2030-02-28", parentId: fee.id };
       const invoice = await change(issue);
@@ -243,6 +243,15 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await assert.rejects(change({ ...issue, due: "2030-03-01" }), { status: 409 });
       const personal = async (who = student, query = scope) => (await campus.personalFinance(who.actor, org.id, query)).invoices;
       assert.deepEqual(await personal(second), []);
+      const future = { action: "SCHEDULE", periodId: later.id, effective: "2030-01-01", until: "2030-05-01",
+        currency: "LRD", lines: [{ kind: "TUITION", label: "Updated tuition", cents: "29999" }] };
+      await assert.rejects(change(future, owner.actor, abroad.id), { status: 403 });
+      const futureFee = await change(future);
+      await assert.rejects(change({ ...issue, requestKey: randomUUID(), parentId: futureFee.id }), { status: 403 });
+      const otherClass = await cfg("classes", { name: "Other class" });
+      const wrongProgram = await change({ ...future, periodId: period.id, programId: otherClass.id });
+      await assert.rejects(change({ ...issue, requestKey: randomUUID(), parentId: wrongProgram.id }), { status: 403 });
+      assert.equal((await personal())[0].outstanding, "10003");
       assert.equal((await personal())[0].outstanding, "10003");
       const pay = { action: "PAYMENT", parentId: invoice.id, reference: "test01", cents: "6002", requestKey: randomUUID() };
       await assert.rejects(change(pay, teacher.actor), { status: 403 });
@@ -253,8 +262,11 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       const winner = results.findIndex(r => r.status === "fulfilled");
       const receipt = results[winner].value;
       assert.deepEqual(await change(race[winner]), receipt);
+      await assert.rejects(change({ ...race[winner], requestKey: randomUUID(), cents: "1" }), { status: 409 });
       const [partial] = await personal();
       assert.equal(partial.outstanding, "4001");
+      assert.equal(partial.periodId, period.id);
+      assert.equal(partial.term, "First semester");
       assert.equal(partial.entries[0].id, receipt.id);
       assert.equal(partial.entries[0].reference, undefined);
       await assert.rejects(db.institutionalEntry.update({ where: receipt, data: { cents: 1n } }), /immutable/);
@@ -298,6 +310,35 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
         assert.equal((await response.json()).data.invoices[0].id, invoice.id);
         assert.equal((await get(student, "/statement")).status, 200);
       } finally { server.close(); }
+    });
+    await t.test("registrar repeats and transfers use the last activated placement without auto-activation", async () => {
+      const cl = await cfg("classes", { name: "Grade 9" });
+      const source = await cfg("sections", { classId: cl.id, name: "North", capacity: 2 });
+      const destination = await cfg("sections", { classId: cl.id, name: "South", capacity: 1 });
+      const local = (person, sectionId, periodId) => ({ username: person.username, sectionId, periodId, electiveIds: [] });
+      const transfer = { ...local(outsider, destination.id, later.id), source: "RETURNING", progression: "TRANSFER" };
+      const repeat = { ...local(guardian, source.id, later.id), source: "RETURNING", progression: "REPEAT" };
+      for (const person of [outsider, guardian]) {
+        const prior = await school.register(owner.actor, org.id, { ...local(person, source.id, period.id), source: "DIRECT" });
+        if (person === outsider) await assert.rejects(school.register(owner.actor, org.id, transfer), { status: 400 });
+        await school.changeStatus(owner.actor, org.id, "registration", prior.id, { expectedVersion: 1, status: "ACTIVE" });
+      }
+      await assert.rejects(school.register(owner.actor, org.id, { ...transfer, sectionId: source.id }), { status: 400 });
+      await assert.rejects(school.register(owner.actor, org.id, { ...repeat, sectionId: section.id }), { status: 400 });
+      const moved = await school.register(owner.actor, org.id, transfer);
+      assert.equal((await school.register(owner.actor, org.id, transfer)).id, moved.id);
+      await assert.rejects(school.register(owner.actor, org.id, { ...transfer, username: guardian.username }), { status: 409 });
+      const retained = await school.register(owner.actor, org.id, repeat);
+      for (const row of [moved, retained]) {
+        assert.equal(row.previousPeriodId, period.id);
+        assert.equal(row.status, "PRE_REGISTERED");
+        await assert.rejects(db.gradeSchoolRegistration.update({ where: { id: row.id }, data: { previousPeriodId: null } }), /immutable/);
+      }
+      assert.equal(moved.progression, "TRANSFER");
+      assert.equal(retained.progression, "REPEAT");
+      await assert.rejects(school.learnerReport(outsider.actor, moved.id), { status: 403 });
+      await school.changeStatus(owner.actor, org.id, "registration", moved.id, { expectedVersion: 1, status: "ACTIVE" });
+      assert.equal((await school.learnerReport(outsider.actor, moved.id)).registration.id, moved.id);
     });
     await t.test("suspension revokes student access",async()=>{
       const member = await db.gradeSchoolStudent.findUnique({ where: { id: r1.studentId } });

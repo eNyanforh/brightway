@@ -74,12 +74,23 @@ it('recovers from an interrupted dashboard request on explicit retry',async()=>{
 it('distinguishes the current official result from previous course grades',async()=>{
   const current={revision:2,grade:'A',gradePoints:'4',earned:85,maximum:100,createdAt:'2030-01-10'};
   campusApi.degree.mockResolvedValue({...dashboard,me:{number:'A1',curriculum:{level:1,program:{name:'English'}}},
+    termTotals:[{id:"fall",year:"2029",name:"Fall",courses:1,listedCredits:3,earned:85,maximum:100}],
     history:[],credits:[],available:[],transcript:[{id:'enrollment',
       offering:{course:{...offering.course,credits:3},term:{name:'Fall',year:{name:'2029'}}},
       results:[current,{...current,revision:1,grade:'B',gradePoints:'3',earned:80}]}]});
   open();
   await screen.findByText(/Official grade A · 85\/100/);
+  expect(screen.getByText(/1 course result · 3 listed credits · 85\/100 assessment points/)).toBeTruthy();
   fireEvent.click(screen.getByText('Previous results'));
   expect(screen.getByText(/Revision 1 · B · 80\/100/)).toBeTruthy();
   expect(screen.queryByText(/Official grade B/)).toBeNull();
+});
+
+it('shows graduation before archival in registrar status history',async()=>{
+  campusApi.degree.mockResolvedValue({...dashboard, registrar:true, admission:[], source:[], requirements:[], requests:[],
+    faculty:[],department:[],program:[],curriculum:[],year:[],term:[],course:[],student:[],
+    progression:[{id:'archive',number:'BW-12',previous:'GRADUATED',status:'ARCHIVED',createdAt:'2030-02-01'}]});
+  open();
+  fireEvent.click(await screen.findByText('Student status history'));
+  expect(screen.getByText(/BW-12 · GRADUATED → ARCHIVED/)).toBeTruthy();
 });

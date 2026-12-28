@@ -456,7 +456,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
         assert.equal((await campus.degreeDashboard(owner.actor,school.id)).transcript,undefined);
         const engine = "HIGHER_EDUCATION";
         const change = fields => campus.financeChange(owner.actor, school.id, { engine, requestKey: randomUUID(), ...fields });
-        const fee = await change({ action: "SCHEDULE", year: "2030", term: "Spring", programId: program.id,
+        const fee = await change({ action: "SCHEDULE", periodId: termId, programId: program.id,
           effective: "2030-01-01", until: "2030-03-31", currency: "USD", lines: [{ kind: "REGISTRATION", label: "Lab", cents: "1000" }] });
         const invoice = await change({ action: "ISSUE", parentId: fee.id, username: await username(one), due: "2030-03-31" });
         const mine = () => campus.personalFinance(one.actor, school.id, { engine });
@@ -633,6 +633,18 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(await db.platformNotification.count({where:{eventKey:"degree:post:"+afterSuspension.id+":0"}}),0);
       await assert.rejects(files.readMaterial(one.actor, path), { status: 403 });
       await files.removeMaterial(owner.actor, path);
+      await issue("status", { studentId, expected: "SUSPENDED", status: "ACTIVE" });
+      await issue("status", { studentId, expected: "ACTIVE", status: "GRADUATED" });
+      await assert.rejects(issue("status", { studentId, expected: "GRADUATED", status: "ACTIVE" }), { status: 409 });
+      await issue("status", { studentId, expected: "GRADUATED", status: "ARCHIVED" });
+      const { progression } = await campus.degreeDashboard(owner.actor, school.id);
+      assert.deepEqual(progression.slice(0, 2).map(e => [e.previous, e.status]), [
+        ["GRADUATED", "ARCHIVED"], ["ACTIVE", "GRADUATED"],
+      ]);
+      assert.equal(progression[0].number, students[0].number);
+      assert.equal((await campus.degreeDashboard(two.actor, school.id)).progression, undefined);
+      await assert.rejects(room(one.actor), { status: 403 });
+      assert.equal(await db.degreeResult.count({ where: { campusId: school.id, studentId, offeringId } }), 2);
       assert.equal(objects.size, 0);
     });
     await t.test("fresh staff invitations cannot resurrect previous academic grants", async () => {

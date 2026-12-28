@@ -508,6 +508,9 @@ function Dashboard({ data, id, busy, save, changePage }) {
         <button disabled={busy} onClick={()=>{if(window.confirm("Archive this course and close all its classrooms?")) save("archive",{type:"course",id:row.id});}}>Archive course</button>
       </article>)}
     </details>}
+    {data.registrar && data.progression?.length > 0 && <details><summary>Student status history</summary>
+      {data.progression.map(event => <p key={event.id}>{event.number} · {event.previous && event.previous + " → "}{event.status} · {new Date(event.createdAt).toLocaleString()}</p>)}
+    </details>}
     {data.registrar && <section><h2>Academic records</h2>{["faculty","department","program","curriculum","year","term","course","student"].map(k =>
       <details key={k}><summary>{label(k)} records</summary>{data[k].filter(filter).map(row => <p key={row.id}>{describe(row)} {row.status} {row.archived && "Archived"}</p>)}</details>)}</section>}
   </>;
