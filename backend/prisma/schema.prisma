@@ -2426,6 +2426,10 @@ model GradeSchoolStudent {
   @@unique([campusId, id])
 }
 model GradeSchoolRegistration {
+  previousPeriodId String?
+  progression String?
+  previous GradeSchoolRegistration? @relation("SchoolProgression", fields:[campusId,studentId,previousPeriodId], references:[campusId,studentId,periodId], onDelete:Restrict,onUpdate:Restrict)
+  successors GradeSchoolRegistration[] @relation("SchoolProgression")
   attempts GradeSchoolAttempt[]
   billingCharge BillingCharge?
   id String @id @default(uuid())

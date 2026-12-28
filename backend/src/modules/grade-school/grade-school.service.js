@@ -169,13 +169,14 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async register(actor, campusId, input) {
       const data = s.parse(s.registration, input);
       return work(actor, campusId, true, true, async db => {
-        await get(db, "gradeSchoolPeriod", campusId, data.periodId);
+        const destination = await get(db, "gradeSchoolPeriod", campusId, data.periodId);
         const section = await get(db, "gradeSchoolSection", campusId, data.sectionId);
         const account = await db.account.findUnique({ where: { username: data.username }, select: { id: true, status: true } });
         if (account?.status !== "ACTIVE") throw s.fail(400, "An active BrightWay student account is required.");
         let student = await db.gradeSchoolStudent.findUnique({ where: { campusId_accountId: { campusId, accountId: account.id } } });
         if (student && ["SUSPENDED", "FORMER"].includes(student.status)) throw s.fail(409, "Restore the student membership before registering another period.");
-        if (data.source === "RETURNING" && (!student || !await db.gradeSchoolRegistration.findFirst({ where: { studentId: student.id, periodId: { not: data.periodId }, activatedAt: { not: null } } }))) throw s.fail(400, "Returning registration requires a previous activated school registration.");
+        if (data.progression && data.source !== "RETURNING") throw s.fail(400,"Only returning registrations can record progression.");
+        const progression = data.source === "RETURNING" ? data.progression ?? "CONTINUE" : null;
         if (data.admissionId) {
           const admission = await db.admissionApplication.findFirst({ where: { id: data.admissionId, degreeStudent: null, applicantId: account.id, status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId } } });
           if (!admission) throw s.fail(400, "Select an accepted admission for this student and school.");
@@ -185,17 +186,31 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         if (student) {
           const previous = await db.gradeSchoolRegistration.findUnique({ where: { campusId_studentId_periodId: { campusId, studentId: student.id, periodId: data.periodId } }, include: { electives: true } });
           if (previous) {
-            if (previous.sectionId !== data.sectionId || previous.source !== data.source || previous.admissionId !== data.admissionId || JSON.stringify(previous.electives.map(e => e.offeringId).sort()) !== JSON.stringify([...data.electiveIds].sort())) throw conflict();
+            if ((previous.progression && previous.progression !== progression) || (!previous.progression && data.progression) || previous.sectionId !== data.sectionId || previous.source !== data.source || previous.admissionId !== data.admissionId || JSON.stringify(previous.electives.map(e => e.offeringId).sort()) !== JSON.stringify([...data.electiveIds].sort())) throw conflict();
             await chargeRegistration(db, previous, actor);
             return previous;
           }
         }
+        let previousPeriodId = null;
+        if (progression) {
+          const prior = student && await db.gradeSchoolRegistration.findFirst({
+            where:{campusId,studentId:student.id,activatedAt:{not:null},period:{endsOn:{lt:destination.startsOn}}},
+            include:{section:true,student:{select:{accountId:true}}},orderBy:[{period:{endsOn:"desc"}},{id:"desc"}],
+          });
+          if (!prior) throw s.fail(400,"Returning registration requires a previous activated school registration.");
+          const sameClass = prior.section.classId === section.classId;
+          if (progression === "PROMOTE" && sameClass) throw s.fail(400,"Select a different class for promotion.");
+          if (progression === "REPEAT" && !sameClass) throw s.fail(400,"A repeat placement must retain the same class.");
+          if (progression === "TRANSFER" && prior.sectionId === section.id) throw s.fail(400,"Select a different section for transfer.");
+          if (prior.student.accountId === actor.accountId) throw s.fail(403,"Another registrar must approve your progression.");
+          previousPeriodId = prior.periodId;
+        }
         if (await db.gradeSchoolRegistration.count({ where: { campusId, sectionId: data.sectionId, periodId: data.periodId, status: { not: "FORMER" } } }) >= section.capacity) throw s.fail(409, "This section has reached its capacity for the period.");
         if (!student) student = await db.gradeSchoolStudent.create({ data: { campusId, accountId: account.id } });
-        const row = await db.gradeSchoolRegistration.create({ data: { campusId, studentId: student.id, periodId: data.periodId, sectionId: data.sectionId, admissionId: data.admissionId, source: data.source } });
+        const row = await db.gradeSchoolRegistration.create({ data: { campusId, studentId: student.id, periodId: data.periodId, sectionId: data.sectionId, admissionId: data.admissionId, source: data.source, previousPeriodId, progression } });
         await chargeRegistration(db, row, actor);
         if (data.electiveIds.length) await db.gradeSchoolElective.createMany({ data: data.electiveIds.map(offeringId => ({ campusId, registrationId: row.id, offeringId })) });
-        await audit(db, actor, campusId, "REGISTERED", { registrationId: row.id, studentId: student.id, periodId: data.periodId, sectionId: data.sectionId, source: data.source, admissionId: data.admissionId, electiveIds: data.electiveIds });
+        await audit(db, actor, campusId, "REGISTERED", { previousPeriodId, progression, registrationId: row.id, studentId: student.id, periodId: data.periodId, sectionId: data.sectionId, source: data.source, admissionId: data.admissionId, electiveIds: data.electiveIds });
         await notify(db, { recipientId: account.id, eventKey: "school-registration:" + row.id, kind: "CAMPUS_REGISTRATION", title: "Your school registration is confirmed. Campus access is being finalized.", href: ownHref, actorAccountId: actor.accountId });
         return row;
       });

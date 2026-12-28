@@ -24,7 +24,7 @@ export const year = z.strictObject({ name: text(100), startsOn: date, endsOn: da
 export const period = z.strictObject({ yearId: id, name: text(100), kind: z.enum(["TERM", "SEMESTER"]), startsOn: date, endsOn: date }).refine(v => v.endsOn > v.startsOn);
 export const offering = z.strictObject({ periodId: id, sectionId: id, subjectId: id, mode: z.enum(["COMPULSORY", "ELECTIVE"]) });
 export const assignment = z.strictObject({ expectedVersion: version, username: username.nullable() });
-export const registration = z.strictObject({ username, periodId: id, sectionId: id, source: z.enum(["DIRECT", "ADMISSION", "RETURNING"]), admissionId: id.nullable().default(null), electiveIds: z.array(id).max(50).refine(unique).default([]) }).refine(v => (v.source === "ADMISSION") === Boolean(v.admissionId));
+export const registration = z.strictObject({ progression:z.enum(["CONTINUE","PROMOTE","REPEAT","TRANSFER"]).optional(), username, periodId: id, sectionId: id, source: z.enum(["DIRECT", "ADMISSION", "RETURNING"]), admissionId: id.nullable().default(null), electiveIds: z.array(id).max(50).refine(unique).default([]) }).refine(v => (v.source === "ADMISSION") === Boolean(v.admissionId));
 export const status = z.strictObject({ expectedVersion: version, status: z.enum(["ACTIVE", "SUSPENDED", "FORMER"]) });
 export const guardian = z.strictObject({ studentId: id, username, relationship: text(60) });
 export const guardianDecision = z.strictObject({ expectedVersion: version, decision: z.enum(["CONFIRM", "REVOKE"]) });
