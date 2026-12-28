@@ -1,3 +1,7 @@
+# Agent 4 · Round 2
+
+See HANDOVER.md and PROGRESS.md for the current candidate. Earlier assignments below are historical.
+
 # Agent 3 · signup through publication over HTTP
 
 Check the exact latest draft #246 SHA for both Node jobs and all seven workflows. Require six live combined cases, including a denied pre-verification post, one post after approval and expired cookie rejection on both layouts. Next complete the remaining organization publishing and admissions browser evidence for S14.03. S14.07 needs representative inputs. No release actions.

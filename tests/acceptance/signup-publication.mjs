@@ -41,7 +41,7 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
   const config = { prisma, now, storage, policy: reviewPolicy({ MANUAL_IDENTITY_RETENTION_DAYS: "30" }) };
   const processImage = async bytes => ({ bytes, width: 640, height: 640 });
   const photos = createPhotoService({ ...config, process: processImage });
-  let mail, account, publication;
+  let mail;
   const verification = createSignupEmailService({ prisma, now, secret: randomUUID(),
     sender: { check() {}, async send(message) { mail = message; } } });
   const register = createRegistrationService({ prisma, photos, verification });
@@ -68,7 +68,7 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     if (res.headersSent) return next(error);
     res.status(error.status || 500).json({ success: false, message: "Synthetic request denied" });
   });
-  const server = app.listen(0, "127.0.0.1");
+  const server = app.listen(5000, "127.0.0.1");
   await once(server, "listening");
   const api = "http://127.0.0.1:" + server.address().port + "/api/v1";
   try {
@@ -77,13 +77,12 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
       const background = backgroundMessaging(route);
       if (background) return background;
       const request = route.request();
-      const { pathname, search } = new URL(request.url());
+      const { pathname } = new URL(request.url());
       const path = pathname.slice("/api/v1".length);
       if (path.startsWith("/auth/") || path === "/profile/me" || path.startsWith("/explore/posts") || path === "/posts/me") {
-        const response = await route.fetch({ url: api + path + search });
-        if (path === "/auth/register" && response.ok()) account = (await response.json()).data.account;
-        if (path === "/posts/me" && request.method() === "POST" && response.ok()) publication = (await response.json()).data;
-        return route.fulfill({ response });
+        // Vite proxies /api to localhost:5000. Keep cancellation and cookies
+        // in the browser instead of fulfilling a detached fetch after navigation.
+        return route.continue();
       }
       if (["/work/access", "/learning/discover", "/opportunities"].includes(path)) {
         const data = path === "/work/access" ? { hasWork: false } : { items: [], nextCursor: null };
@@ -110,7 +109,12 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     for (const id of ["password", "confirmPassword"]) await page.locator("#register-" + id).fill("Synthetic signup passphrase only");
     await next();
     await page.locator("#register-photo").setInputFiles({ name: "portrait.png", mimeType: "image/png", buffer: Buffer.from("synthetic portrait") });
+    const registered = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/v1/auth/register" && response.request().method() === "POST");
     await next();
+    const registration = await registered;
+    expect(registration.ok()).toBe(true);
+    const { account } = (await registration.json()).data;
     await expect(page).toHaveURL(/\/login$/);
     const owner = await prisma.account.findUniqueOrThrow({ where: { email } });
     expect(owner.id).toBe(account.id);
@@ -160,7 +164,9 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     const published = page.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/v1/posts/me" && response.request().method() === "POST");
     await editor.getByRole("button", { name: "Publish achievement" }).click();
-    expect((await published).status()).toBe(201);
+    const result = await published;
+    expect(result.status()).toBe(201);
+    const publication = (await result.json()).data;
     await expect(editor).toHaveCount(0);
     expect(publication.post.member.verified).toBe(true);
     expect(publication.post.member.username).toBe(owner.username);

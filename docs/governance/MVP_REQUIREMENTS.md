@@ -10,6 +10,8 @@ V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFI
 
 Implementation 96/102 (94.1%). Verification 74/102 (72.5%). Human sign-off remains separate.
 
+S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit.
+
 ### Round 2 · additional scoped results at 504bb99f71b5925c0e811fc27eb95ed4f27ae2df
 
 S02.02, S03.04, S07.02 and S14.05 join the source and implementation index below. [Both Node jobs](https://github.com/eNyanforh/brightway/actions/runs/52377779888) exercised organizations-flow.test.jsx, organizations.test.js and messaging.routes.test.js. [Fresh and restored SQL](https://github.com/eNyanforh/brightway/actions/runs/52377779875) each passed 109 tests including campus-foundation.database.test.js and learning.database.test.js with backend/test-support/discovery-stream.js. A real loopback HTTP client observed typing, cancellation, reconnection and withdrawal of the live stream after a block. No physical network or hosted credit. The same revision's [combined run](https://github.com/eNyanforh/brightway/actions/runs/52377779850) matched 118 migrations and 203 tables, verified read-only previous service behavior and recovered two private classroom files. Earlier limitations remain where not explicitly addressed.

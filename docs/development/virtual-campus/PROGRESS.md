@@ -1,3 +1,7 @@
+# Agent 4 · HTTP acceptance repair
+
+S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit.
+
 # Agent 3 · real signup routes
 
 At 504bb99f71b5925c0e811fc27eb95ed4f27ae2df, BrightWay checks 52377779888 passed Node 22.23.3 and 24.22.1 with 523 backend passes, 59 database-only skips, 534 frontend passes, zero React lint warnings, build, Prisma, audits and 109 database passes per runtime. Fresh and restored suites each passed 109 with no skips in 52377779875. Discovery and live stream reconnect/revocation passed. Combined 52377779850 passed six journeys and recovery probes. Campus browser 52377779847 passed 14. Jobs 52377779859 passed all three widths. Private package 52377779856 passed. Management browser 52377779861 passed 204 with ten layout exclusions. All seven passed. See PR body for exact latest runs.

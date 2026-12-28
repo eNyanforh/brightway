@@ -1,3 +1,7 @@
+# Agent 4 · draft #246
+
+S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit. Check node --check tests/acceptance/signup-publication.mjs, git diff --check and seven candidate runs including six combined journeys before proceeding to D14 and remaining integration coverage. Hosted gates remain open.
+
 # Final MVP directive · 28 December 2026
 
 [Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
