@@ -835,7 +835,48 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
       {e.history?.length > 0 && (
         <details>
           <summary>Entry history</summary>
-          {e.history.map((h) => (
+          <EntryHistory key={e.version} row={row} host={host} e={e} />
+        </details>
+      )}
+    </article>
+  );
+}
+function EntryHistory({ row, host, e }) {
+  const [events, setEvents] = useState(e.history);
+  const [more, setMore] = useState(e.moreHistory);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
+  async function older() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const result = await api.entries(row.id, host, {
+        historyFor: e.id,
+        before: events.at(-1).version,
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      setEvents((previous) => [...previous, ...result.events]);
+      setMore(result.more);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      if ([401, 403, 404].includes(err.status)) {
+        setEvents([]);
+        setMore(false);
+      }
+      setError(err.message || "History unavailable. Try again.");
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+  return (
+    <>
+          {events.map((h) => (
             <div key={h.version}>
               <p>
                 {h.action} · round {h.round} {h.reason} · {new Date(h.createdAt).toLocaleString()} {h.note}
@@ -873,9 +914,13 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
               )}
             </div>
           ))}
-        </details>
+      {error && <p role="alert">{error}</p>}
+      {more && (
+        <button type="button" disabled={loading} onClick={older}>
+          {loading ? "Loading history…" : "Load older events"}
+        </button>
       )}
-    </article>
+    </>
   );
 }
 function Project({ row, e, busy, run, picker, act }) {

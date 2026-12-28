@@ -281,7 +281,7 @@ function view(e, user, role, locked, termsRevision) {
                     revision: h.snapshot.revision,
                   }
                 : {}),
-              ...(h.action === "SUBMIT" && role !== "REVIEWER"
+              ...(h.action === "SUBMIT" && (role ? role !== "REVIEWER" : h.snapshot.roster?.includes(user))
                 ? {
                     project: h.snapshot.project,
                     files: historicProjectFiles(e, h, user, role),
@@ -367,8 +367,10 @@ export function participation({
         }),
   });
   async function read(actor, key, org, q = {}) {
-    const { page, state, name, start, end } = parse(
+    const { page, state, name, start, end, historyFor, before } = parse(
       z.strictObject({
+        historyFor: identifier.optional(),
+        before: z.coerce.number().int().positive().max(2147483647).optional(),
         start: z.iso.date().optional(),
         end: z.iso.date().optional(),
         page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -379,6 +381,25 @@ export function participation({
     );
     return scope(actor, key, org, async (db, row, c, role, locked) => {
       const user = actor.accountId;
+      const history = {
+        where: {
+          ...(!role ? { action: { not: "NOTE" } } : {}),
+          ...(before ? { version: { lt: before } } : {}),
+        },
+        orderBy: { version: "desc" },
+        take: 31,
+      };
+      if (historyFor || before) {
+        if (!historyFor || !before) throw fail(400, "Choose an entry and history version.");
+        const entry = await db.challengeEntry.findFirst({
+          where: { ...whereFor(row.id, user, role), id: historyFor },
+          include: { ...include, history },
+        });
+        if (!entry) throw denied();
+        const events = view(entry, user, role, locked, row.competitionRevision).history;
+        if (!events) throw denied();
+        return { events: events.slice(0, 30), more: events.length > 30 };
+      }
       if (start && end && start > end)
         throw fail(400, "Choose an end date on or after the start date.");
       const base = {
@@ -416,7 +437,7 @@ export function participation({
         where,
         include: {
           ...include,
-          history: { orderBy: { version: "desc" }, take: 30 },
+          history,
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         take: 11,
@@ -499,7 +520,8 @@ export function participation({
         items: entries
           .slice(0, 10)
           .map((e) => ({
-            ...view(e, user, role, locked, row.competitionRevision),
+            ...view({ ...e, history: e.history.slice(0, 30) }, user, role, locked, row.competitionRevision),
+            moreHistory: e.history.length > 30 && (role ? role !== "COORDINATOR" : e.members.some((m) => m.accountId === user && ["ACTIVE", "ENDED"].includes(m.state))),
             projectWindow: projectWindow(row, c, +now(), e.round),
             canQualify: ["ADMIN", "MANAGER"].includes(role) &&
               e.state === "APPROVED" && e.submitted &&

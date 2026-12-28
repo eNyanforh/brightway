@@ -668,6 +668,12 @@ export async function journey({
     const history = (await read(lead)).items[0].history.filter((h) => h.action === "SUBMIT");
     assert.equal(history[0].acceptedDeclaration, acceptedDeclaration);
     assert.deepEqual(history.slice(0, 2).map((h) => h.round), [2, 1]);
+    const cursor = { historyFor: e.id, before: history[0].version };
+    const earlier = await service.participation(lead.actor, id, null, cursor);
+    assert.equal(earlier.events.some((h) => h.version >= cursor.before || h.action === "NOTE"), false);
+    assert.equal(earlier.events.find((h) => h.action === "SUBMIT").round, 1);
+    await assert.rejects(service.participation(third.actor, id, null, cursor), { status: 403 });
+    await assert.rejects(service.participation(lead.actor, id, null, { before: 2 }), { status: 400 });
     advance("2030-03-01T12:00:00Z");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
     await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
