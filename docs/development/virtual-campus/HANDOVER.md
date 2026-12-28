@@ -1,3 +1,7 @@
+# Final MVP directive · 28 December 2026
+
+Start with [freeze and originals](../../governance/MVP_SCOPE_FREEZE.md) and ACTIVE_TASK.md. Draft #246 inherited at fa64112064043bbd70beaa5aaed4d5ad37048de6. Earlier missing-master statements are historical. Check the latest PR body for exact SHA evidence.
+
 # Round 2 handover · Agent 1
 
 Current branch integration/agent3-campus-245 only. Verify remote draft #246 head and PR evidence before continuing. No recovery replay. See [current task](ACTIVE_TASK.md), [role cards](ROLE_CASES.md), [decisions](OWNER_DECISIONS.md), [recovery](RECOVERY.md) and [matrix](ACCEPTANCE.md). Use hosted credentials only after separate approval. All supervisory signatures pending.

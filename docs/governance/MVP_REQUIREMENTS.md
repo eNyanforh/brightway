@@ -1,0 +1,96 @@
+# Original sprint inventory
+
+IDs are sprint and bullet number on pages 3–6. Evidence reconciliation in progress.
+
+- S01.01 Initialize the brand-new BrightWay frontend and backend codebases; configure React/Vite, Express, Prisma and PostgreSQL.
+- S01.02 Build Person, Account, Profile, Demography, mandatory professional Profile Photo, Education, Experience, Skills and Interests.
+- S01.03 Implement authentication, password reset and 2FA.
+- S01.04 Implement backend-calculated profile completion.
+- S01.05 Build manual individual, education, experience and profile-photo verification workflows.
+- S01.06 Enforce locked verification rules: verified name protection, photo review after verification, 7-day verification target and 14-day public-removal rule for unresolved credentials.
+- S01.07 Create the first BrightWay Admin verification workspace.
+- S01.08 Acceptance: a user can register, complete the applicable profile, undergo verification, become Verified and unlock verified-only public publishing.
+- S02.01 Build OrganizationRequest, Organization, global operating locations and organization types.
+- S02.02 Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?'
+- S02.03 Implement the 72-hour organization verification target.
+- S02.04 Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance.
+- S02.05 Do not require organization evidence-document uploads in the MVP.
+- S02.06 Ensure no organization becomes public or operational before BrightWay verification.
+- S03.01 Build OrganizationMembership, roles and granular permissions.
+- S03.02 Implement Personal/Organization context switching without creating duplicate accounts.
+- S03.03 Use the same core staffing architecture for schools and non-school organizations.
+- S03.04 Prepare permission extensions for Virtual Campus, but do not grant Campus permissions unless Virtual Campus is active.
+- S03.05 Audit sensitive membership and permission changes.
+- S04.01 Build Follow for individuals and organizations.
+- S04.02 Build person-to-person Connection Requests, Received/Sent request views, acceptance and My Connections.
+- S04.03 Build blocking and enforce it across network, messaging and recommendations.
+- S04.04 Build Profile Views with locked notification behavior: Person -> Person can notify; Organization -> Person notifies; organization profile views do not notify the organization.
+- S04.05 Deduplicate repeated profile-view notifications.
+- S05.01 Build verified-only public posting, commenting and reposting; verified organizations publish through authorized staff.
+- S05.02 Build appreciation and content interaction records.
+- S05.03 Build Explore with For You and Following feeds.
+- S05.04 Build People, Organization, Opportunity and Program discovery/search foundations.
+- S05.05 Use deterministic weighted recommendations first; machine learning is not required for MVP.
+- S05.06 Enforce all visibility, block and verification rules in backend queries.
+- S06.01 Build Jobs, Scholarships, Challenges and Events.
+- S06.02 Give every Opportunity type its locked unique gradient card identity.
+- S06.03 Build organization-defined questions and the internal Apply/Participate/Register flows.
+- S06.04 Do not implement external application URLs or redirects.
+- S06.05 Build applicant status tracking and organization review permissions.
+- S06.06 Keep applications private to the applicant and authorized organization staff.
+- S07.01 Build global education/training Programs and Admission Cycles.
+- S07.02 Build Learning > Discover for institutions, programs and open admissions.
+- S07.03 Support global country/location filtering.
+- S07.04 Build on-BrightWay admission applications and organization review.
+- S07.05 Keep Admission separate from official Virtual Campus registration/enrolment.
+- S07.06 Organizations outside Liberia may use Discover/Programs/Admissions even though Virtual Campus is unavailable to them.
+- S08.01 Build direct messaging for connected individuals.
+- S08.02 Support text, images, documents and shared BrightWay content.
+- S08.03 Implement sent, delivered and read states.
+- S08.04 Add Active Now, Last Active and typing indicators, subject to privacy.
+- S08.05 Build official BrightWay-to-user/organization messaging with the actual Admin actor retained in audit.
+- S08.06 Build the global Notification service with only All and Unread tabs in the primary UI.
+- S09.01 Build ProductAvailability and VirtualCampus eligibility services.
+- S09.02 Virtual Campus is available only to eligible organizations operating in Liberia at MVP.
+- S09.03 Use verified operating location, not merely headquarters country, for eligibility.
+- S09.04 Build Virtual Campus activation, status, shared Campus permissions, announcements and settings.
+- S09.05 Organizations that do not activate Virtual Campus receive no Campus academic or billing permissions.
+- S09.06 Support the two Campus engines: Grade School and TVET.
+- S10.01 Build Subjects/Courses, Classes and Sections, Academic Years and Terms/Semesters.
+- S10.02 Build period-aware subject offerings and compulsory/elective status.
+- S10.03 Build teacher assignment with uniqueness for Academic Period + Class/Section + Subject.
+- S10.04 Build admissions-to-registration and returning-student registration workflows.
+- S10.05 Implement PRE_REGISTERED, ACTIVE, SUSPENDED and FORMER student states as applicable.
+- S10.06 Build schedules, subject-based attendance, draft/final attendance, assessments and grades.
+- S10.07 Send parent/guardian absence alerts only after final attendance submission.
+- S10.08 Keep Learning > My Campus restricted to students/learners; teachers use organization context.
+- S11.01 Build TVET Programs/Trades, Intakes/Cohorts, Sections, optional Modules and schedules.
+- S11.02 Build instructor assignments scoped to Program/Intake/Section/Module as applicable.
+- S11.03 Build learner enrolment and learner records.
+- S11.04 Build TVET attendance and applicable Parent/Guardian/Sponsor notifications.
+- S11.05 Support both score-based and competency-based/practical assessments.
+- S11.06 Support Competent and Not Yet Competent outcomes.
+- S11.07 Build completion and Certificate/Achievement records.
+- S11.08 Do not add online course delivery; Online Learning remains Post-MVP.
+- S12.01 Build BillingAccount, ledger, charges, payments, payment allocation and adjustments.
+- S12.02 Grade School rule: US$1 per officially registered student per semester.
+- S12.03 TVET rule: US$1 per unique learner per Program/Intake duration; modules never create extra platform charges.
+- S12.04 Admission acceptance alone must not create a BrightWay Campus charge.
+- S12.05 Support bulk Grade School payment of outstanding registrations.
+- S12.06 Implement the locked 30-day Grade School payment window and one-week prior student notice before applicable access enforcement.
+- S12.07 Keep institution tuition/program/material fees separate from BrightWay platform charges.
+- S12.08 Use database uniqueness/idempotency to prevent duplicate charges.
+- S13.01 Complete Admin dashboard and permission-driven internal roles.
+- S13.02 Build Verification Admin, Support Admin, Billing Admin, Moderation Admin, Agent and Super Admin workspaces.
+- S13.03 Add Opportunity/content oversight, reports and moderation cases.
+- S13.04 Complete official BrightWay messaging controls.
+- S13.05 Expose operational queues and actionable metrics without turning the MVP into a full BI platform.
+- S13.06 Ensure every sensitive action has an immutable audit trail.
+- S14.01 Complete server-side authorization testing across users, organizations, classes, programs and Admin roles.
+- S14.02 Test 2FA, rate limiting, validation, upload security, privacy and contact visibility.
+- S14.03 Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET.
+- S14.04 Prove retry/idempotency behavior cannot duplicate billing charges.
+- S14.05 Test realtime messaging/presence and unreliable-network behavior.
+- S14.06 Validate database migrations, backup/restore, audit integrity and production configuration.
+- S14.07 Performance-test critical feeds, search, messaging and Campus operations.
+- S14.08 Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules.

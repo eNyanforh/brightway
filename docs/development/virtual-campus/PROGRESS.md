@@ -104,3 +104,7 @@ New candidate adds stage bucket and credential separation checks, keyboard and n
 Parent 7b73d9e630d86080790314783fbecd9087e1a2b8 passed the four combined journeys including browser offline/keyboard retry, restored database and prior-service read probe in job 161853292095. Its classroom bytes remained in memory. The next candidate captures synthetic uploads independently, matches the restored inventory and tests service access against the clone. Also reserve the Campus bucket in both preflight checks and record D15. Recheck the exact candidate Actions evidence on draft #246 before relying on any counts. Prior 30b3ce3 management run was superseded and cancelled.
 
 Next task after CI is the owner-authorized isolated Campus preview and witnessed role package, starting with U01, S01 and T01. Keep production-mode package closed. See PR body for final per-head results, failures and unresolved gates.
+
+## Final MVP freeze · 28 December 2026
+
+A01–05. Confirmed parent fa64112064043bbd70beaa5aaed4d5ad37048de6, draft #246. Compared git hash-object of both uploads with published blob IDs. Retrieved 32 master sections, 13 tables and 92 sprint bullets. New governance and root AGENTS.md supersede historical missing-source notes. Next complete traceability and check billing dispatch. Hosted resources and human acceptance remain open.

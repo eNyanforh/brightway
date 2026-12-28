@@ -1,3 +1,7 @@
+# Final MVP acceptance
+
+The original master and sprints are now [preserved](../../governance/MVP_SCOPE_FREEZE.md). Use [full platform matrix](../../governance/MVP_REQUIREMENTS.md) alongside the Campus evidence below. Historical missing-source statements no longer apply.
+
 # Agent 1 · Round 2 · NOT READY
 
 Use the historical A–H matrix below with [19 role cases](ROLE_CASES.md), [owner decisions](OWNER_DECISIONS.md) and [recovery procedure](RECOVERY.md). No original BrightWay_COMPLETE_MASTER_ARCHITECTURE.docx, separate approved Campus master or VR AI University blueprint located. Trace checked-in requirements only. Current test revision and job references are recorded in draft PR #246.
