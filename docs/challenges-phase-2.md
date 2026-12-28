@@ -89,7 +89,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |50|Reports and exports|Partial — browser CSV against three SQL totals and date-filtered service checks|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
 |52|Concurrency|PostgreSQL — last place and conflicting saves|
-|53|Backup and restore|Partial — CI checks migration history and marker|
+|53|Backup and restore|Partial — marker and migration history passed on 69f55cb. Added populated restore comparison before fixture cleanup. CI verification pending. Hosted objects excluded.|
 |54|Jobs|PostgreSQL — shared journey|
 |55|Scholarships|PostgreSQL — shared journey|
 |56|Phase 1|PostgreSQL — legacy journey|

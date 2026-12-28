@@ -723,6 +723,19 @@ export async function journey({
     advance("2030-03-01T12:00:00Z");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
     await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
+    // Compare a real logical restore before the surrounding test cleans up.
+    const container = process.env.CHALLENGE_TEST_CONTAINER;
+    if (container && process.env.GITHUB_ACTIONS === "true") {
+      assert.match(container, /^[a-f0-9]{12,64}$/);
+      assert.equal(process.env.HIRING_WIDTH, "1280");
+      const { execFileSync } = await import("node:child_process");
+      const { readFileSync } = await import("node:fs");
+      execFileSync("docker", ["exec", "-i", container, "bash", "-se"], {
+        input: readFileSync(new URL("./participation-restore.sh", import.meta.url)),
+        stdio: ["pipe", "inherit", "inherit"],
+        timeout: 90000,
+      });
+    }
   } finally {
     advance(original);
   }

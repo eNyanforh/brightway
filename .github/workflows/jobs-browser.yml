@@ -65,6 +65,7 @@ jobs:
           COMPETITION_LIVE: "1"
           COMPETITION_SHELL: ${{ matrix.width == 1280 && '1' || '0' }}
           HIRING_LIVE: "1"
+          CHALLENGE_TEST_CONTAINER: ${{ matrix.width == 1280 && job.services.postgres.id || '' }}
           HIRING_WIDTH: ${{ matrix.width }}
         run: node --test test/opportunities.database.test.js
       - name: Verify logical backup and restore inside disposable PostgreSQL
