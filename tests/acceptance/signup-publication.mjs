@@ -182,6 +182,42 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     expect(pending.uploadedPhotoAssetId).not.toBe(current.photoId);
     const publicPost = (await posts.feed(actor, { view: "for-you" })).items.find(item => item.id === publication.post.id);
     expect(publicPost.member).toMatchObject({ name: "Synthetic Graduate", photoId: current.photoId, verified: true });
+    // Exercise the real session endpoint through Vite. Keep the main journey's
+    // background traffic separate from the CDP link interruption.
+    const probe = await page.context().newPage();
+    try {
+      const endpoint = clientUrl + "/api/v1/auth/me";
+      expect((await probe.goto(endpoint)).status()).toBe(200);
+      const cdp = await probe.context().newCDPSession(probe);
+      await cdp.send("Network.enable");
+      const read = () => probe.evaluate(async url => {
+        try { return (await fetch(url, { cache: "no-store" })).status; }
+        catch { return "offline"; }
+      }, endpoint);
+      const original = page.viewportSize();
+      for (const width of isMobile ? [360, 390] : [1280, 768]) {
+        const slow = width === 360 || width === 768;
+        const link = { latency: slow ? 400 : 50, downloadThroughput: slow ? 50000 : 1250000,
+          uploadThroughput: slow ? 50000 : 375000, connectionType: slow ? "cellular3g" : "cellular4g" };
+        await cdp.send("Network.emulateNetworkConditions", { ...link, offline: false });
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: width === 360 ? 4 : 1 });
+        await page.setViewportSize({ width, height: original.height });
+        await probe.setViewportSize({ width, height: original.height });
+        const publishedBody = page.getByText(body, { exact: true }).first();
+        await publishedBody.scrollIntoViewIfNeeded();
+        await expect(publishedBody).toBeInViewport();
+        const start = Date.now();
+        expect(await read()).toBe(200);
+        console.log("SESSION", width, link.connectionType, Date.now() - start);
+        await cdp.send("Network.emulateNetworkConditions", { ...link, offline: true });
+        expect(await read()).toBe("offline");
+        await cdp.send("Network.emulateNetworkConditions", { ...link, offline: false });
+        expect(await read()).toBe(200);
+      }
+      await page.setViewportSize(original);
+    } finally {
+      await probe.close();
+    }
     await organizationJourney({ page, prisma, api, clientUrl });
     await prisma.session.update({ where: { id: actor.sessionId }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expect(sessions.authenticate(cookie.value)).rejects.toMatchObject({ status: 401 });
