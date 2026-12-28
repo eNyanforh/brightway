@@ -1,3 +1,9 @@
+# Agent 5 · sole developer · 28 December 2026
+
+Owner transferred all frozen MVP workstreams from Agent 4 on draft #246, integration/agent3-campus-245 at b34e02e810dc076aaa9a46e1316531cbe89be6be. Earlier assignments below are historical. No merge, deployment, production access, paid provisioning or live payments.
+
+Seven passing workflows confirmed on that parent including restored-data checks and pinned rollback. Continue S14.07 staged synthetic workloads, S13.06 audit mapping and S14.01 role reconciliation. Check the PR for exact subsequent revisions and pending gates.
+
 ### Agent 4 · rollback compatibility · 28 December 2026
 
 At 070d0dd61d12291346410323de56f7e49c983efa, [combined job](https://github.com/eNyanforh/brightway/actions/runs/52385262199/job/162035763327) passed six browser cases and the restored manifest comparisons, then failed schema equality at line 40. [SQL job](https://github.com/eNyanforh/brightway/actions/runs/52385262297/job/162035763975) passed 110/110 twice with zero skips. S14.03 retains scoped browser credit. No new row closed. Verify the successor and its rollback probe on draft #246.
