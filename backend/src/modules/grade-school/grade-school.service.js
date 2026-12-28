@@ -244,7 +244,15 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         if (kind !== "student" && data.status === "ACTIVE") {
           const member = await get(db, "gradeSchoolStudent", campusId, row.studentId);
           if (["SUSPENDED", "FORMER"].includes(member.status)) throw s.fail(409, "Restore the student membership first.");
-          if (member.status === "PRE_REGISTERED") await db.gradeSchoolStudent.update({ where: { id: member.id }, data: { status: "ACTIVE", version: { increment: 1 } } });
+          if (member.status === "PRE_REGISTERED") {
+            const activated = await db.gradeSchoolStudent.update({
+              where: { id: member.id }, data: { status: "ACTIVE", version: { increment: 1 } },
+            });
+            await audit(db, actor, campusId, "STATUS_CHANGED", {
+              kind: "student", recordId: member.id, from: member.status, to: activated.status,
+              version: activated.version, registrationId: row.id,
+            });
+          }
           // A FORMER registration retains history but no longer reserves a seat.
           const section = await get(db, "gradeSchoolSection", campusId, row.sectionId);
           if (await db.gradeSchoolRegistration.count({ where: { campusId, periodId: row.periodId, sectionId: row.sectionId, status: { not: "FORMER" } } }) > section.capacity) throw s.fail(409, "Section capacity is exceeded.");

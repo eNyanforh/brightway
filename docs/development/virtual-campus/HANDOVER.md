@@ -2,7 +2,7 @@
 
 Owner transferred all frozen MVP workstreams from Agent 4 on draft #246, integration/agent3-campus-245 at b34e02e810dc076aaa9a46e1316531cbe89be6be. Earlier assignments below are historical. No merge, deployment, production access, paid provisioning or live payments.
 
-Seven passing workflows confirmed on that parent including restored-data checks and pinned rollback. Continue S14.07 staged synthetic workloads, S13.06 audit mapping and S14.01 role reconciliation. Check the PR for exact subsequent revisions and pending gates.
+Seven passing workflows confirmed on that parent including restored-data checks and pinned rollback. At 0d9de1afa4daef47cb6346c11cb7607f5bb39274 the staged workload and emulated browser probes passed execution. Three read targets missed at stress. See [readiness report](../../governance/AGENT5_READINESS.md) for changed areas, role mapping and exact baseline. Next check the PR head’s pilot job (node backend/test-support/pilot-workload.mjs in isolated CI), fresh/restored database suites for both implicit membership events and restricted grants, combined browser and rollback evidence, and all seven results. Inspect TRANSACTIONS and PILOT lines. Retain open gates and investigate any residual stress misses. Check the PR for exact subsequent revisions and pending gates.
 
 ### Agent 4 · rollback compatibility · 28 December 2026
 

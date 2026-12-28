@@ -30,9 +30,22 @@ test("isolated runtime audit preflight requires note cleanup and rejects destruc
     }
     await blocked(/cleanup permission missing/);
     await db.query('GRANT UPDATE (note) ON "ManualIdentityAudit" TO ' + role);
+    await blocked(/Notification state permission missing/);
+    await db.query('GRANT UPDATE ("readAt", "dismissedAt") ON "OpportunityApplicationEvent", "AdmissionApplicationEvent" TO ' + role);
     await db.query("SET LOCAL ROLE " + role);
     await db.query(sql);
     await db.query("RESET ROLE");
+    for (const [table, privilege] of [
+      ["BillingLedgerEntry", "DELETE"], ["BillingAdjustment", "UPDATE"],
+      ["CampusPaymentAllocation", "TRUNCATE"], ["BillingSemester", "TRIGGER"],
+      ["NetworkEvent", "DELETE"], ["NetworkFollowEvent", "UPDATE (action)"],
+      ["CompetitionEvent", "UPDATE (snapshot)"], ["ChallengeChange", "DELETE"],
+      ["OpportunityApplicationEvent", "UPDATE (feedback)"], ["AdmissionApplicationEvent", 'UPDATE ("actorId")'],
+    ]) {
+      await db.query(`GRANT ${privilege} ON "${table}" TO ${role}`);
+      await blocked(new RegExp("Unexpected runtime privileges for " + table));
+      await db.query(`REVOKE ${privilege} ON "${table}" FROM ${role}`);
+    }
     // Transaction-local fault in the disposable database. Rollback restores the guard.
     await db.query("SAVEPOINT missing_guard");
     await db.query('ALTER TABLE "ManagementAction" DISABLE TRIGGER audit_update_guard');

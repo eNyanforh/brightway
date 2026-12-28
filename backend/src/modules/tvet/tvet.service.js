@@ -131,7 +131,15 @@ export function createTvetService({prisma,now=()=>new Date()}) {
   async status(actor,campusId,kind,id,input){const data=s.parse(s.state,input),member=kind==="learners";return work(actor,campusId,true,[REGISTER],async db=>{
    const model=member?"tvetLearner":"tvetEnrolment",row=await get(db,model,campusId,id,member?undefined:{intake:true});if(row.version!==data.expectedVersion)throw conflict();
    const transitions=member?{PRE_REGISTERED:["ACTIVE","FORMER"],ACTIVE:["SUSPENDED","FORMER"],SUSPENDED:["ACTIVE","FORMER"],FORMER:["ACTIVE"]}:{PRE_REGISTERED:["ACTIVE","WITHDRAWN"],ACTIVE:["SUSPENDED","WITHDRAWN"],SUSPENDED:["ACTIVE","WITHDRAWN"],WITHDRAWN:[],COMPLETED:[]};if(!transitions[row.status]?.includes(data.status))throw s.fail(409,"This learner status transition is unavailable.");
-   const learner=member?row:await get(db,"tvetLearner",campusId,row.learnerId);if(!member&&data.status==="ACTIVE"){if(!row.intake.startedAt)throw s.fail(409,"Start the intake after confirming its completion requirements before activating learners.");if(["SUSPENDED","FORMER"].includes(learner.status))throw s.fail(409,"Restore the learner membership first.");if(learner.status==="PRE_REGISTERED")await db.tvetLearner.update({where:{id:learner.id},data:{status:"ACTIVE",version:{increment:1}}});}
+   const learner=member?row:await get(db,"tvetLearner",campusId,row.learnerId);if(!member&&data.status==="ACTIVE"){if(!row.intake.startedAt)throw s.fail(409,"Start the intake after confirming its completion requirements before activating learners.");if(["SUSPENDED","FORMER"].includes(learner.status))throw s.fail(409,"Restore the learner membership first.");if (learner.status === "PRE_REGISTERED") {
+     const activated = await db.tvetLearner.update({
+       where: { id: learner.id }, data: { status: "ACTIVE", version: { increment: 1 } },
+     });
+     await audit(db, actor, campusId, "STATUS_CHANGED", {
+       kind: "learners", id: learner.id, from: learner.status, to: activated.status,
+       version: activated.version, enrolmentId: row.id,
+     });
+   }}
    const updated=await db[model].update({where:{id:row.id},data:{status:data.status,version:{increment:1},...(!member&&data.status==="ACTIVE"&&!row.activatedAt?{activatedAt:now()}:{})}});await audit(db,actor,campusId,"STATUS_CHANGED",{kind,id:row.id,from:row.status,to:updated.status,version:updated.version});await notify(db,{recipientId:learner.accountId,eventKey:`tvet-status:${kind}:${row.id}:${updated.version}`,kind:"CAMPUS_STATUS",title:"Your training Campus status has changed.",href:ownHref,actorAccountId:actor.accountId});return updated;
   });},
   async schedule(actor,campusId,input){const data=s.parse(s.schedule,input);return work(actor,campusId,true,[MANAGE],async db=>{const a=await get(db,"tvetAssignment",campusId,data.assignmentId,assignmentInclude);if(!a.instructorId)throw s.fail(409,"Assign an instructor before scheduling training.");await scheduleConflict(db,a,data);const row=await db.tvetSchedule.create({data:{campusId,...data}});await audit(db,actor,campusId,"SCHEDULED",{scheduleId:row.id,...data});return row;});},

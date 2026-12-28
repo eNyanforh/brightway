@@ -107,6 +107,17 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await assert.rejects(school.register(owner.actor, org.id, { ...input, username: outsider.username, electiveIds: [] }), { status: 409 });
       await assert.rejects(school.changeStatus(teacher.actor, org.id, "registration", r1.id, { expectedVersion: 1, status: "ACTIVE" }), { status: 403 });
       for (const r of [r1, r2]) await school.changeStatus(owner.actor, org.id, "registration", r.id, { expectedVersion: 1, status: "ACTIVE" });
+      await assert.rejects(school.changeStatus(owner.actor, org.id, "registration", r1.id, {
+        expectedVersion: 1, status: "ACTIVE",
+      }), { status: 409 });
+      const transitions = await db.virtualCampusAudit.findMany({ where: {
+        campusId: org.id, action: "SCHOOL_STATUS_CHANGED",
+        data: { path: ["recordId"], equals: r1.studentId },
+      } });
+      assert.deepEqual(transitions.map(({ actorId, data }) => ({ actorId, data })), [{
+        actorId: owner.id, data: { kind: "student", recordId: r1.studentId, from: "PRE_REGISTERED",
+          to: "ACTIVE", version: 2, registrationId: r1.id },
+      }]);
       assert.equal((await school.subject(other.actor, org.id, optional.id)).students.length, 1);
       await assert.rejects(school.learnerReport(second.actor, r1.id), { status: 403 });
       assert.equal((await school.myCampus(teacher.actor)).items.length, 0);

@@ -8,7 +8,11 @@ Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 97/102 (95.1%). Verification 85/102 (83.3%). Human sign-off remains separate.
+Implementation 98/102 (96.1%). Verification 86/102 (84.3%). Human sign-off remains separate.
+
+### Agent 5 · 28 December 2026
+
+[Engineering, security, performance and role evidence](AGENT5_READINESS.md). 86 V, 12 I, 0 P, 0 N and 4 B. S14.07 earns scoped performance-test credit at 0d9de1afa4daef47cb6346c11cb7607f5bb39274. Three read targets missed at stress. This records execution of the required test, with no capacity or release approval. All remaining I and B rows retain their gates.
 
 ### Agent 4 · rollback compatibility · 28 December 2026
 
@@ -55,7 +59,7 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 | S11 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S12 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S13 | 6 | 3 | 3 | 0 | 0 | 0 |
-| S14 | 8 | 3 | 2 | 1 | 0 | 2 |
+| S14 | 8 | 4 | 2 | 0 | 0 | 2 |
 | DG | 5 | 2 | 2 | 0 | 0 | 1 |
 | IF | 5 | 2 | 2 | 0 | 0 | 1 |
 
@@ -169,14 +173,14 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S13.03 | S13 | Add Opportunity/content oversight, reports and moderation cases. | V | management-operations.database. Four listing types, draft protection, conflicts, stale version, assignment, removal replay and audit count |
 | S13.04 | S13 | Complete official BrightWay messaging controls. | V | Official actor records in messaging test |
 | S13.05 | S13 | Expose operational queues and actionable metrics without turning the MVP into a full BI platform. | I | Reconcile actions and queue counts with operational staff |
-| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | I | Per-table trigger and restricted-role checks added. Full transition-to-event coverage review remains open |
-| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | I | Mixed-role, cross-tenant and revoked access tests added. Reconcile remaining authority paths with the supervised role matrix |
+| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | I | Check membership activation events, trigger coverage and restricted-role event grants in AGENT5_READINESS.md. Full transition-to-event coverage review remains open |
+| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | I | Mixed-role, cross-tenant and revoked access tests added. See 19-case mapping in AGENT5_READINESS.md. Confirm remaining role-specific paths independently |
 | S14.02 | S14 | Test 2FA, rate limiting, validation, upload security, privacy and contact visibility. | I | Verify hosted upload, scanner and rate policy |
 | S14.03 | S14 | Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET. | V | [Six combined cases](https://github.com/eNyanforh/brightway/actions/runs/52383525163) at 1790f41 on desktop and mobile Chromium. Real Express, PostgreSQL, applicant UI and separate School, Degree and TVET fixtures. Synthetic MFA sessions, mail, evidence processing and organization profile. No hosted or supervised evidence. |
 | S14.04 | S14 | Prove retry/idempotency behavior cannot duplicate billing charges. | V | Billing retry and uniqueness database test |
 | S14.05 | S14 | Test realtime messaging/presence and unreliable-network behavior. | V | The messaging route test covers pending connection limits. discovery-stream.js uses a real event stream, typing changes, cancellation, reconnection and a block. Physical unreliable networks remain untested. |
 | S14.06 | S14 | Validate database migrations, backup/restore, audit integrity and production configuration. | B | Hosted coordinated recovery, monitoring and staging proof required |
-| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | See pilot-workload.mjs and PROGRESS.md. Synthetic load only. Pilot distributions, device and network traces and agreed targets pending |
+| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | V | [Four stages](https://github.com/eNyanforh/brightway/actions/runs/52390453944/job/162053363725) and emulated session probes. 7,400 mixed operations, zero failures or 429. Three read misses at 100 sessions. See AGENT5_READINESS.md. |
 | S14.08 | S14 | Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules. | B | Owner, security and institutional release signatures |
 | DG.01 | DG | Dedicated staff workspace, learner-only discovery and scoped duties | V | Workspace separation and scoped delegate tests |
 | DG.02 | DG | Degree admissions, registration, academic periods and progression history | I | Verify representative progression records with registrar |

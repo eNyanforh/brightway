@@ -61,6 +61,17 @@ test("Sprint 11 SQL: TVET enrolment, competencies, completion and certificates",
       await checkRegistrar({ db, campus, owner, org, scope: "TVET", account, service: tvet, input, expectedId: e1.id });
       e2=await tvet.enrol(owner.actor,org.id,{username:second.username,intakeId:i.id,sectionId:sec.id,source:"ADMISSION",admissionId:admission.id});await assert.rejects(tvet.enrol(owner.actor,org.id,{...input,username:outsider.username}),{status:409});assert.equal((await tvet.myCampus(student.actor)).items[0].status,"PRE_REGISTERED");await assert.rejects(tvet.learnerReport(student.actor,e1.id),{status:403});await assert.rejects(tvet.status(owner.actor,org.id,"enrolments",e1.id,{expectedVersion:1,status:"ACTIVE"}),{status:409});
       assert.equal((await createOrganizationService({prisma:db,now}).workAccess(student.id,student.actor.sessionId)).hasWork,true);i=await start(i);await cfg("modules",{programId:p.id,name:"Future curriculum",required:true});await assert.rejects(tvet.createAssessment(owner.actor,org.id,{assignmentId:a1.id,title:"Late requirement",kind:"COMPETENCY",heldOn:"2030-02-01"}),{status:409});for(const e of [e1,e2])await tvet.status(owner.actor,org.id,"enrolments",e.id,{expectedVersion:1,status:"ACTIVE"});e1.version=2;e2.version=2;
+      await assert.rejects(tvet.status(owner.actor, org.id, "enrolments", e1.id, {
+        expectedVersion: 1, status: "ACTIVE",
+      }), { status: 409 });
+      const transitions = await db.virtualCampusAudit.findMany({ where: {
+        campusId: org.id, action: "TVET_STATUS_CHANGED",
+        data: { path: ["id"], equals: e1.learnerId },
+      } });
+      assert.deepEqual(transitions.map(({ actorId, data }) => ({ actorId, data })), [{
+        actorId: owner.id, data: { kind: "learners", id: e1.learnerId, from: "PRE_REGISTERED",
+          to: "ACTIVE", version: 2, enrolmentId: e1.id },
+      }]);
     });
     await t.test("sponsor confirmation and draft attendance remain private",async()=>{
       link=await tvet.linkSupporter(owner.actor,org.id,{learnerId:e1.learnerId,username:guardian.username,relationship:"SPONSOR"});await assert.rejects(tvet.learnerReport(guardian.actor,e1.id,true),{status:403});await assert.rejects(tvet.supporterDecision(owner.actor,link.id,{expectedVersion:1,decision:"CONFIRM"},org.id),{status:403});await assert.rejects(tvet.supporterDecision(outsider.actor,link.id,{expectedVersion:1,decision:"CONFIRM"}),{status:404});

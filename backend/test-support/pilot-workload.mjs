@@ -22,6 +22,8 @@ const chat = createMessagingService(config), feed = createOrganizationPosts(conf
 const rows = (length, fn) => Array.from({ length }, (_, i) => fn(i));
 const now = new Date(), historical = i => new Date(+now - 3600000 - i * 1000);
 
+// Reserve four of each school's existing learners for transactional probes.
+const placements = [];
 async function institution(owner, index, learners) {
   const name = "Synthetic school " + index;
   const request = await db.organizationRequest.create({ data: {
@@ -44,8 +46,11 @@ async function institution(owner, index, learners) {
   const grade = await configure("classes", { name: "Grade 10" });
   const students = learners.map(({ accountId }) => ({ id: randomUUID(), campusId: id, accountId }));
   await db.gradeSchoolStudent.createMany({ data: students });
+  const reserved = students.splice(-4);
   for (let start = 0; start < students.length; start += 40) {
     const section = await configure("sections", { classId: grade.id, name: "Group " + start, capacity: 40 });
+    if (start + 40 >= students.length) placements.push({ owner, campusId: id, reserved,
+      periodId: period.id, sectionId: section.id });
     await db.gradeSchoolRegistration.createMany({ data: students.slice(start, start + 40).map(student => ({
       campusId: id, studentId: student.id, periodId: period.id, sectionId: section.id, source: "DIRECT",
     })) });
@@ -55,7 +60,34 @@ async function institution(owner, index, learners) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function stage(concurrency, operations) {
+async function registerPair({ owner, campusId, reserved, periodId, sectionId }, users) {
+  const student = reserved.pop();
+  const username = users.find(user => user.id === student.accountId).username;
+  const input = { username, periodId, sectionId, source: "DIRECT", electiveIds: [] };
+  const times = [];
+  const [first, replay] = await Promise.all(rows(2, async () => {
+    const start = performance.now();
+    const record = await school.register(owner, campusId, input);
+    times.push(performance.now() - start);
+    return record;
+  }));
+  assert.equal(first.id, replay.id);
+  assert.equal(first.studentId, student.id);
+  assert.equal(await db.gradeSchoolRegistration.count({ where: { campusId, studentId: student.id, periodId } }), 1);
+  const charges = await db.billingCharge.findMany({ where: { campusId, learnerAccountId: student.accountId } });
+  assert.equal(charges.length, 1);
+  assert.equal(charges[0].schoolRegistrationId, first.id);
+  const chargeId = charges[0].id;
+  const entries = await db.billingLedgerEntry.findMany({ where: { campusId, chargeId } });
+  assert.deepEqual(entries.map(x => [x.kind, x.amountCents]), [["CHARGE", 100]]);
+  assert.equal(await db.billingAudit.count({ where: { campusId, action: "CHARGE_CREATED",
+    data: { path: ["chargeId"], equals: chargeId } } }), 1);
+  assert.equal(await db.virtualCampusAudit.count({ where: { campusId, action: "SCHOOL_REGISTERED",
+    data: { path: ["registrationId"], equals: first.id } } }), 1);
+  return times;
+}
+
+async function stage(concurrency, operations, users) {
   const samples = operations.map(() => []);
   const accepted = new Set();
   let throttled = 0, failures = 0;
@@ -83,7 +115,17 @@ async function stage(concurrency, operations) {
       await sleep(800 + (i * 31 + step * 17) % 400);
     }
   });
+  // Concurrent retry pairs use the existing three administrative sessions.
+  await sleep(10000);
+  const probes = await Promise.allSettled(placements.map(p => registerPair(p, users)));
   await Promise.all(workers);
+  const timings = probes.flatMap(probe => {
+    if (probe.status === "rejected") throw probe.reason;
+    return probe.value;
+  });
+  assert.equal(timings.length, 6);
+  console.log("TRANSACTIONS", JSON.stringify({ concurrency, registrationAttempts: 6, registrations: 3,
+    charges: 3, ledgerEntries: 3, p95: Math.ceil(Math.max(...timings)), target: 1500 }));
   const attempts = concurrency * 40;
   console.log("PILOT", JSON.stringify({ concurrency, attempts, throttled, failures, errorRate: failures / attempts }));
   for (const [i, times] of samples.entries()) {
@@ -129,6 +171,9 @@ try {
   await assert.rejects(school.registrations(actors[0], ids[1]), { status: 403 });
   assert.deepEqual(await Promise.all([db.account.count(), db.organizationPost.count(), db.directMessage.count(),
     db.gradeSchoolStudent.count(), db.organization.count()]), [1000, 10000, 20000, 500, 3]);
+  // Ensure fresh seed statistics before measuring. Do not depend on when
+  // the disposable cluster's autovacuum first observes the bulk inserts.
+  await db.$executeRaw`ANALYZE "OrganizationPost", "Person", "Account", "DirectMessage", "GradeSchoolRegistration"`;
   const operations = [
     { label: "Explore", target: 750, async run(i) {
       const page = await feed.feed(actors[i], { view: "for-you" });
@@ -162,6 +207,6 @@ try {
   ];
   for (const concurrency of [10, 25, 50, 100]) {
     await assert.rejects(chat.detail(actors[0], threads[1]), { status: 404 });
-    await stage(concurrency, operations);
+    await stage(concurrency, operations, users);
   }
 } finally { await db.$disconnect(); }
