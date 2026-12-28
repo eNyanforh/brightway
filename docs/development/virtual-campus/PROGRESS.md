@@ -1,3 +1,9 @@
+# Agent 3 · 28 December 2026
+
+Inherited 1a2accd2a219f5c24d87930e462466c108f5fce3 against 1cfd5d919ea266fb37a0f43d4b46a7d13522dafa. Reviewed eight commits since 0a8ad58. No newer lock, submitted reviews, unresolved threads or local recovery checkout. Runs 52362619855 and 52362619870 fail on the same public trigger in temporary-schema replay. Run 52362619929 passed signup and TVET on both layouts but stalled at Degree approval twice. Four other workflows passed. No acceptance credit transferred.
+
+## Earlier records
+
 # Agent 4 checkpoint · 2026-12-28
 
 [Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.

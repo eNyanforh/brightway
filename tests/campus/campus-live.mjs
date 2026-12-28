@@ -252,6 +252,20 @@ async function runCampus(page, context, training) {
     // Continue through the API with the same browser cookie jar. No synthetic
     // campus responses are used for the grade book or the roster.
     const root = `http://127.0.0.1:${server.address().port}/api/v1/organization-workspace/${id}/campus`;
+    // The owner also exercised finance and setup. Reserve capacity for the
+    // real dashboard read, approval and refresh in the same account window.
+    const paceApproval = async response => {
+      const quota = response.headers().ratelimit;
+      const remaining = Number(quota?.match(/\br=(\d+)/)?.[1]);
+      const reset = Number(quota?.match(/\bt=(\d+)/)?.[1]);
+      console.info("Degree registrar remaining requests", remaining, "reset seconds", reset);
+      expect(remaining).toBeGreaterThanOrEqual(0);
+      if (remaining < 5) {
+        expect(reset).toBeGreaterThanOrEqual(0);
+        expect(reset).toBeLessThanOrEqual(60);
+        await new Promise(resolve => setTimeout(resolve, reset * 1000));
+      }
+    };
     const api = async (path, data, method = "POST", denied = false) => {
       const send = () => page.request.fetch(root + path, { method, headers: { Origin: origin }, data });
       let response = await send();
@@ -268,6 +282,7 @@ async function runCampus(page, context, training) {
         return;
       }
       expect(response.ok(), path + ": " + result.message).toBe(true);
+      if (path === "/degree/registerTerm") await paceApproval(response);
       return result.data;
     };
     await signIn(owner);
@@ -480,6 +495,7 @@ async function runCampus(page, context, training) {
     await expect(page.getByText("Open classroom",{exact:true})).toHaveCount(0);
     await signIn(owner);
     await page.goto(`/campus/${id}/degree`);
+    await expect(page.getByRole("heading", { name: "Registration requests" })).toBeVisible();
     page.once("dialog", dialog => dialog.accept());
     await page.getByRole("button",{name:"Approve request"}).click();
     await expect(page.getByText("No requests awaiting review.")).toBeVisible();

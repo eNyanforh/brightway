@@ -1,3 +1,9 @@
+# Agent 3 · round 2
+
+Restore historical migration isolation and diagnose the Degree registration browser limit. Check both Node jobs and all seven workflows on the published revision. Reconcile S01.08, S14.03 and S14.07 using candidate logs. Keep institutional and hosted gates separate.
+
+## Earlier records
+
 # Agent 2 · MVP acceptance
 
 Verify the profile and credential journey, Event reviewer revocation, concurrent profile notifications, D14 permissions and bounded read tests on draft #246. Reconcile the ledger against exact runs.

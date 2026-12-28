@@ -1,3 +1,9 @@
+# Agent 3 · round 2 · exclusive BrightWay MVP ownership
+
+2026-12-28 · Owner transferred all 14 sprints and approved additions from Agent 2 at 1a2accd2a219f5c24d87930e462466c108f5fce3. Sole writer on integration/agent3-campus-245 until explicit transfer. Draft #246 remains frozen. No merge, deployment, production access, paid provisioning or payment activation.
+
+## Earlier records
+
 # Agent 2 · exclusive BrightWay MVP ownership
 
 2026-12-28 · Owner transferred sole responsibility from Agent 1 to Agent 2 for all 14 sprints and approved additions on draft #246, integration/agent3-campus-245. Preserve history and feature freeze. No merge, deployment, production data or live payments.
