@@ -282,8 +282,8 @@ function Workspace({ row, host }) {
                     }}
                   >
                     <p>
-                      Reports cover entries created during the selected UTC
-                      dates. Name and status filter the list only.
+                      Reports cover entries created during the selected UTC dates.
+                      {data.role !== "COORDINATOR" && " Name and status filter the list only."}
                     </p>
                     <label>
                       Created from
@@ -301,28 +301,32 @@ function Workspace({ row, host }) {
                         defaultValue={filters.end}
                       />
                     </label>
-                    <label>
-                      Team or username
-                      <input name="name" defaultValue={filters.name} />
-                    </label>
-                    <label>
-                      Registration status
-                      <select name="state" defaultValue={filters.state}>
-                        <option value="">All</option>
-                        {Object.entries(states).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    {data.role !== "COORDINATOR" && (
+                      <>
+                        <label>
+                          Team or username
+                          <input name="name" defaultValue={filters.name} />
+                        </label>
+                        <label>
+                          Registration status
+                          <select name="state" defaultValue={filters.state}>
+                            <option value="">All</option>
+                            {Object.entries(states).map(([k, v]) => (
+                              <option key={k} value={k}>{v}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
                     <button disabled={busy} className="bw-op-secondary">
                       Filter registrations
                     </button>
                   </form>
                 </>
               )}
-              {!data.items.length && <p>No matching entries.</p>}
+              {data.role === "COORDINATOR"
+                ? <p>Coordinator access includes aggregate reports, not individual registrations or private files.</p>
+                : !data.items.length && <p>No matching entries.</p>}
               {data.items.map((e) => (
                 <Entry
                   key={e.id + ":" + e.round}

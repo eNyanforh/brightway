@@ -386,6 +386,10 @@ export function participation({
     );
     return scope(actor, key, org, async (db, row, c, role, locked) => {
       const user = actor.accountId;
+      const aggregateOnly = role === "COORDINATOR";
+      // Coordinators manage registration availability, not private applicant
+      // dossiers. Filtering an aggregate by a username would expose a roster.
+      if (aggregateOnly && (historyFor || before || name || state)) throw denied();
       const history = {
         where: {
           ...(!role ? { action: { not: "NOTE" } } : {}),
@@ -438,7 +442,7 @@ export function participation({
             : []),
         ],
       };
-      const entries = await db.challengeEntry.findMany({
+      const entries = aggregateOnly ? [] : await db.challengeEntry.findMany({
         where,
         include: {
           ...include,
@@ -905,14 +909,27 @@ export function participation({
           case "ASSIGN": {
             check(admin && d.username && e.state === "PENDING");
             const reviewer = await db.account.findFirst({
-              where: { username: d.username.toLowerCase() },
+              where: {
+                username: d.username.toLowerCase(),
+                status: "ACTIVE",
+                emailVerifiedAt: { not: null },
+              },
               select: { id: true },
             });
+            const currentMembership = reviewer && await db.organizationMembership.findFirst({
+              where: {
+                organizationId: row.organizationId,
+                accountId: reviewer.id,
+                enabled: true,
+                permissions: { has: "organization.applications.review" },
+              },
+              select: { accountId: true },
+            });
             check(
-              reviewer &&
+              currentMembership &&
                 (await access(db, { accountId: reviewer.id }, row)) ===
                   "REVIEWER",
-              "Assign an existing competition eligibility reviewer.",
+              "Assign an active competition eligibility reviewer with current review permission.",
             );
             patch.reviewer = recipient = reviewer.id;
             break;
@@ -1361,6 +1378,7 @@ export function participation({
     async readEntryFile(actor, key, org, fileId) {
       const verify = () =>
         scope(actor, key, org, async (db, row, c, role) => {
+          if (role === "COORDINATOR") throw denied();
           const asset = await db.challengeAsset.findUnique({
             where: { id: parse(identifier, fileId) },
           });

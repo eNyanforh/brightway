@@ -77,8 +77,16 @@ export async function journey({
     role: "REVIEWER",
     username: reviewer.username,
   });
+  const coordinator = await person("coord");
+  await db.organizationMembership.create({
+    data: { organizationId: org.id, accountId: coordinator.id, role: "STAFF",
+      permissions: ["organization.opportunities.manage"] },
+  });
+  await service.competition(owner.actor, org.id, draft.id, {
+    expectedVersion: 2, action: "ASSIGN", role: "COORDINATOR", username: coordinator.username,
+  });
   const row = await service.setStatus(owner.actor, org.id, draft.id, {
-    expectedVersion: 2,
+    expectedVersion: 3,
     status: "PUBLISHED",
   });
   const id = row.id;
@@ -110,6 +118,16 @@ export async function journey({
     status: 409,
   });
   let e = await run(lead, null, "CREATE", { team: "Coastal innovators" });
+  const coordinatorReport = await service.participation(coordinator.actor, id, org.id);
+  assert.equal(coordinatorReport.role, "COORDINATOR");
+  assert.equal(coordinatorReport.totals.entries, 1);
+  assert.deepEqual(coordinatorReport.items, []);
+  assert.equal(coordinatorReport.more, false);
+  for (const q of [{ name: lead.username }, { state: "DRAFT" }, { historyFor: e.id, before: 2 }])
+    await assert.rejects(service.participation(coordinator.actor, id, org.id, q), { status: 403 });
+  await assert.rejects(run(coordinator, e, "NOTE", { message: "Private note" }, true), { status: 403 });
+  assert.equal((await service.competition(coordinator.actor, org.id, id)).role, "COORDINATOR");
+  console.log("Coordinator sees aggregate reports and configuration but cannot query private applicant entries");
   await assert.rejects(run(lead, null, "CREATE"), { status: 409 });
   e = await run(lead, e, "INVITE", { username: member.username });
   assert.equal((await read(member)).items[0].invited, true);
@@ -222,6 +240,7 @@ export async function journey({
     (f) => f.purpose === "logo",
   );
   assert.equal(logo.contentType, "image/webp");
+  await assert.rejects(documents.readEntryFile(coordinator.actor, id, org.id, logo.id), { status: 403 });
   assert.equal(await db.challengeUploadCleanup.findUnique({ where: { id: logo.id } }), null);
   assert.equal(
     (
@@ -348,7 +367,30 @@ export async function journey({
     (await read(member)).items[0].members.find((m) => m.leader).profile ===
       undefined,
   );
+  // A retained competition assignment is not sufficient if organization
+  // membership, review permission or account status has subsequently changed.
+  const reviewerMembership = { organizationId: org.id, accountId: reviewer.id };
+  const noticeKey = "challenge:entry:" + e.id + ":" + (e.version + 1);
+  for (const revoked of [{ enabled: false }, { permissions: [] }]) {
+    await db.organizationMembership.updateMany({ where: reviewerMembership, data: revoked });
+    try {
+      await assert.rejects(staff(e, "ASSIGN", { username: reviewer.username }), { status: 409 });
+      assert.equal(await db.platformNotification.count({ where: { eventKey: noticeKey } }), 0);
+      assert.equal((await db.challengeEntry.findUniqueOrThrow({ where: { id: e.id } })).reviewer, null);
+    } finally {
+      await db.organizationMembership.updateMany({ where: reviewerMembership,
+        data: { enabled: true, permissions: ["organization.applications.review"] } });
+    }
+  }
+  await db.account.update({ where: { id: reviewer.id }, data: { status: "SUSPENDED" } });
+  try {
+    await assert.rejects(staff(e, "ASSIGN", { username: reviewer.username }), { status: 409 });
+    assert.equal(await db.platformNotification.count({ where: { eventKey: noticeKey } }), 0);
+  } finally {
+    await db.account.update({ where: { id: reviewer.id }, data: { status: "ACTIVE" } });
+  }
   e = await staff(e, "ASSIGN", { username: reviewer.username });
+  console.log("Reviewer assignment rejected stale membership, permission and account status");
   assert.equal(
     (await service.participation(reviewer.actor, id, org.id)).items.length,
     1,
@@ -831,6 +873,19 @@ export async function journey({
     );
   }
   if (visit && process.env.COMPETITION_SHELL === "1") {
+    await visit({
+      db, org, service, user: coordinator, role: "STAFF", application: row, now, width: 390,
+      destination: "/organization-workspace/" + org.id + "/applications?challenge=" + id,
+    }, async (page) => {
+      await page.getByText(/Coordinator access includes aggregate reports/).waitFor();
+      assert.equal(await page.getByText("Coastal innovators", { exact: true }).count(), 0);
+      assert.equal(await page.getByLabel("Team or username").count(), 0);
+      assert.equal(await page.getByLabel("Registration status").count(), 0);
+      await page.getByText("Registration report", { exact: true }).click();
+      await page.getByRole("button", { name: "Export aggregate CSV" }).waitFor();
+      await auditControls(page, page.getByText("Registration report", { exact: true }).locator("xpath=ancestor::details[1]"));
+      console.log("Coordinator report-only mobile view passed scoped axe and roster isolation");
+    });
     await visit({
       db, org, service, user: owner, role: "PUBLISH", signIn: true,
       application: row, now, width: 1280,
