@@ -13,7 +13,9 @@ function dbTarget(value) {
   let u;
   try { u = new URL(value); } catch { fail("database URL"); }
   if (!["postgres:", "postgresql:"].includes(u.protocol) ||
-      !u.hostname || !u.pathname.slice(1) || u.hash ||
+      !/^([a-z0-9-]+\.)*[a-z0-9-]+$/i.test(u.hostname) || u.hostname.endsWith(".") ||
+      !/^\/[a-zA-Z0-9_-]+$/.test(u.pathname) || u.hash ||
+      u.searchParams.getAll("sslmode").length !== 1 ||
       u.searchParams.get("sslmode") !== "verify-full" ||
       [...u.searchParams.keys()].some(k => k !== "sslmode"))
     fail("database URL (TLS verify-full and no extra options required)");
@@ -21,6 +23,8 @@ function dbTarget(value) {
 }
 export function validateChallengesTargets(env) {
   validateStagingEnvironment(env);
+  if (env.NODE_TLS_REJECT_UNAUTHORIZED === "0" || env.PGSSLMODE && env.PGSSLMODE !== "verify-full")
+    fail("TLS environment override");
   if (env.CHALLENGES_STAGING_ACK !== "synthetic-only-approved-targets")
     fail("CHALLENGES_STAGING_ACK");
   const direct = dbTarget(required(env, "DIRECT_URL"));
@@ -51,7 +55,9 @@ export function validateChallengesTargets(env) {
       backup !== required(env,"CHALLENGES_APPROVED_BACKUP_BUCKET") ||
       restore !== required(env,"CHALLENGES_APPROVED_RECOVERY_BUCKET"))
     fail("approved R2 targets");
-  if (new URL(env.CLIENT_URL).origin !== required(env,"CHALLENGES_STAGING_ORIGIN"))
+  const origin = new URL(env.CLIENT_URL);
+  if (/(^|[.\/-])(prod|production|live)([.\/-]|$)/i.test(origin.hostname) ||
+      origin.origin !== required(env,"CHALLENGES_STAGING_ORIGIN"))
     fail("approved HTTPS origin");
   required(env,"CHALLENGES_BACKUP_ACCESS_KEY_ID");
   required(env,"CHALLENGES_BACKUP_SECRET_ACCESS_KEY");
@@ -89,7 +95,7 @@ async function realProbes(env) {
       try {
         await db.connect();
         const q = await db.query(empty ?
-          "SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema') AND table_type='BASE TABLE'" :
+          "SELECT count(*)::int AS n FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp_%' AND c.relkind IN ('r','p','v','m','f','S')" :
           "SELECT 1 AS n");
         return q.rows[0].n === (empty?0:1);
       } finally { await db.end(); }
@@ -112,7 +118,9 @@ async function realProbes(env) {
     },
     async health(origin) {
       const response=await fetch(new URL("/api/v1/health",origin),{redirect:"error",signal:AbortSignal.timeout(10000)});
-      return response.ok && (await response.json()).success===true;
+      if (!response.ok) return false;
+      const body=await response.json();
+      return body.success===true && body.data?.status==="healthy" && body.data?.service==="brightway-backend";
     },
   };
 }
