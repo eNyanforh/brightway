@@ -35,11 +35,14 @@ export function createManagementCases({ prisma, now = () => new Date() }) {
   }
   async function noConflict(db, actorId, row) {
     if (row.targetType === "OPPORTUNITY") {
-      const listing = await db.opportunity.findUnique({ where: { id: row.targetId }, select: { organizationId: true, authorId: true } });
+      const listing = await db.opportunity.findUnique({ where: { id: row.targetId }, select: { organizationId: true, authorId: true,
+        collaborators: { where: { state: "ACCEPTED" }, select: { organizationId: true } } } });
       if (!listing) throw fail(404, "This opportunity is unavailable.");
       if (actorId === row.createdByStaffId || (await conflictAccounts(db, actorId)).includes(listing.authorId))
         throw fail(403, "Another moderator must review this opportunity.");
-      return noConflict(db, actorId, { ...row, targetType: "ORGANIZATION", targetId: listing.organizationId });
+      const hosts = [listing.organizationId, ...listing.collaborators.map(c => c.organizationId)].sort();
+      for (const targetId of hosts) await noConflict(db, actorId, { ...row, targetType: "ORGANIZATION", targetId });
+      return;
     }
     if (row.targetType === "ORGANIZATION") await db.organization.updateMany({ where:{id:row.targetId},data:{accessVersion:{increment:0}} });
     const accounts = await conflictAccounts(db, actorId);

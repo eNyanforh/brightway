@@ -259,7 +259,10 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       const otherClass = await cfg("classes", { name: "Other class" });
       const wrongProgram = await change({ ...future, periodId: period.id, programId: otherClass.id });
       await assert.rejects(change({ ...issue, requestKey: randomUUID(), parentId: wrongProgram.id }), { status: 403 });
-      assert.equal((await personal())[0].outstanding, "10003");
+      const revised = { ...future, periodId: period.id, lines: [{ kind: "TUITION", label: " TUITION ", cents: "12000" }] };
+      await assert.rejects(change({ ...revised, lines: [...revised.lines, ...revised.lines] }), { status: 409 });
+      const replacement = await change(revised);
+      await assert.rejects(change({ ...issue, requestKey: randomUUID(), parentId: replacement.id }), { status: 409 });
       assert.equal((await personal())[0].outstanding, "10003");
       const pay = { action: "PAYMENT", parentId: invoice.id, reference: "test01", cents: "6002", requestKey: randomUUID() };
       await assert.rejects(change(pay, teacher.actor), { status: 403 });
@@ -311,10 +314,20 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await change({ action: "PAYMENT", parentId: invoice.id, cents: "10000", reference: "final" });
       assert.equal((await personal())[0].status, "SETTLED");
       await assert.rejects(change({ action: "CANCEL", parentId: invoice.id, reason: "Invalid", evidence: "Memo 3" }), { status: 409 });
+      const extraFee = await change({ ...revised, lines: [{ kind: "OTHER", label: "Materials", cents: "500" }] });
+      const addOn = { ...issue, requestKey: randomUUID(), parentId: extraFee.id };
+      const extra = await change(addOn);
+      const cancellation = await change({ action: "CANCEL", parentId: extra.id, reason: "Materials returned", evidence: "Return 4" });
+      await assert.rejects(change({ ...addOn, requestKey: randomUUID() }), { status: 409 });
+      await change({ ...approve, requestKey: randomUUID(), parentId: cancellation.id }, reviewer);
+      assert.equal((await personal()).find(i => i.id === extra.id).status, "CANCELLED");
+      const reissue = await change({ ...addOn, requestKey: randomUUID() });
+      assert.notEqual(reissue.id, extra.id);
       const tomorrow = new Date("2030-02-02T00:00:00Z");
       const nextDay = createCampusService({ prisma: db, now: () => tomorrow });
       for (const actor of [supervisor, reviewer]) await db.session.update({ where: { id: actor.sessionId }, data: { mfaVerifiedAt: tomorrow } });
       const [daily] = (await nextDay.financeOverview(supervisor, org.id, scope)).collections;
+      assert.equal(daily.cancellations, 1);
       assert.deepEqual(daily.totals.LRD, { PAYMENT: "16002", REVERSE: "6002", CREDIT: "3" });
       const close = { engine, requestKey: randomUUID(), action: "CLOSE", day: daily.day, snapshot: daily.snapshot, reason: "Balanced", evidence: "Batch 4" };
       await assert.rejects(nextDay.financeChange(reviewer, org.id, close), { status: 403 });
@@ -334,7 +347,9 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await assert.rejects(personal(sponsor, query), { status: 403 });
       await assert.rejects(campus.financeConsent(second.actor, org.id, grant), { status: 403 });
       const permission = await campus.financeConsent(student.actor, org.id, grant);
-      assert.equal((await personal(sponsor, query))[0].id, invoice.id);
+      const shared = await personal(sponsor, query);
+      assert.deepEqual(shared.map(i => i.id).sort(), [invoice.id, extra.id, reissue.id].sort());
+      assert.doesNotMatch(JSON.stringify(shared), /Deposit log|Batch 4|Memo 2|Matched deposit|Return 4/);
       await assert.rejects(school.learnerReport(sponsor.actor, r1.id, true), { status: 403 });
       await assert.rejects(personal(guardian, query), { status: 403 });
       const laterService = createCampusService({ prisma: db, now: () => new Date(grant.expires) });
@@ -357,7 +372,10 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
         const response = await get(owner);
         assert.equal(response.status, 200);
         assert.equal(response.headers.get("cache-control"), "no-store");
-        assert.equal((await response.json()).data.invoices[0].id, invoice.id);
+        const overview = (await response.json()).data;
+        assert.deepEqual(overview.invoices.map(i => i.id).sort(), [invoice.id, extra.id, reissue.id].sort());
+        assert.equal(overview.requests.filter(r => r.decision === "APPROVE").length, 3);
+        assert.equal(overview.requests.filter(r => r.decision === "REJECT").length, 1);
         assert.equal((await get(student, "/statement")).status, 200);
       } finally { server.close(); }
     });

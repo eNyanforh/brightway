@@ -114,12 +114,24 @@ async function append(db, actor, campusId, input, now, prepare) {
   return { id };
 }
 
+// A new schedule ID or a price change cannot by itself authorize a second charge.
+const normalized = value => value.trim().replace(/\s+/g, " ").toLowerCase();
+const feeKey = line => line.kind + ":" + normalized(line.label);
+function overlappingFees(a, b) {
+  const samePeriod = a.periodId && b.periodId ? a.periodId === b.periodId :
+    normalized(a.year) === normalized(b.year) && normalized(a.term) === normalized(b.term);
+  if (!samePeriod || (a.programId && b.programId && a.programId !== b.programId)) return false;
+  const existing = new Set(a.lines.map(feeKey));
+  return b.lines.some(line => existing.has(feeKey(line)));
+}
+
 async function prepareChange(db, campusId, input, now) {
   const { engine, action, parentId, reason } = input;
   const scope = { campusId, engine };
   const today = now().toISOString().slice(0, 10);
   if (action === "SCHEDULE") {
     const { periodId, effective, until, currency, lines } = input;
+    if (new Set(lines.map(feeKey)).size !== lines.length) invalid("Each fee needs a distinct description within its category.");
     if (until < effective) invalid("Check fee dates.");
     const catalog = await feeCatalog(db, campusId, engine);
     const period = catalog.periods.find(p => p.id === periodId);
@@ -139,8 +151,10 @@ async function prepareChange(db, campusId, input, now) {
     const { effective, until, programId } = fee.details;
     if (today < effective || today > until || input.due < today) invalid("Check fee validity and due date.");
     const student = await learner(db, campusId, engine, { username: input.username }, programId, fee.details.periodId);
-    if (fee.children.some(i => i.learnerId === student.accountId && !i.children.some(e => e.action === "CANCEL")))
-      invalid("This schedule has already been invoiced for this learner.");
+    const issued = await db.institutionalEntry.findMany({ where: { ...scope, learnerId: student.accountId,
+      action: "ISSUE", children: { none: { action: "CANCEL" } } }, select: { parentId: true, details: true } });
+    if (issued.some(i => i.parentId === parentId || overlappingFees(i.details, fee.details)))
+      invalid("An existing invoice includes this fee for the same learner and period.");
     return { parentId, learnerId: student.accountId, currency: fee.currency, cents: fee.cents,
       details: { ...fee.details, due: input.due } };
   }

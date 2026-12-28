@@ -15,7 +15,7 @@ async function fixture() {
   const now=()=>new Date(),ops=createManagementOperations({prisma:db,now}),cases=createManagementCases({prisma:db,now});
   async function staff(caps=[],root=false) {const row=await managementStaffFixture(db,{username:`ops_${randomUUID().slice(0,8)}`,email:`${randomUUID()}@management.example.invalid`},caps);staffIds.push(row.id);if(root)await db.managementStaff.update({where:{id:row.id},data:{isSuperAdmin:true}});const session=await managementSessionFixture(db,row);return {staffId:row.id,sessionId:session.id};}
   async function account() {const row=await db.account.create({data:{username:`usr_${randomUUID().slice(0,8)}`,email:`${randomUUID()}@example.invalid`,passwordHash:"scrypt$synthetic-unusable",person:{create:{firstName:"Synthetic",lastName:"Operator",phoneNumber:"+231770000001"}}}});accounts.push(row);return row;}
-  async function organization(owner) {const investigator=await staff(["organization-agent"]);const request=await db.organizationRequest.create({data:{applicantId:owner.id,idempotencyKey:randomUUID(),inputHash:"0".repeat(64),fingerprint:randomUUID().replaceAll("-","").padEnd(64,"0"),name:`Synthetic ${tag}`,type:"SCHOOL",representativeRole:"Director",countryCode:"LR",region:"Montserrado",city:"Monrovia",address:"Synthetic location",offersTraining:true,status:"APPROVED",assignedAgentId:investigator.staffId,decidedById:root.staffId,decidedAt:new Date(),decisionReason:"Synthetic completed independent investigation.",targetAt:new Date()}});requests.push(request.id);const row=await db.organization.create({data:{requestId:request.id,name:request.name,type:"SCHOOL",offersTraining:true,verifiedAt:new Date(),username:`org_${tag}`}});organizations.push(row.id);await db.organizationMembership.create({data:{organizationId:row.id,accountId:owner.id,role:"PRIMARY_ADMIN",permissions:[]}});return row;}
+  async function organization(owner) {const investigator=await staff(["organization-agent"]);const request=await db.organizationRequest.create({data:{applicantId:owner.id,idempotencyKey:randomUUID(),inputHash:"0".repeat(64),fingerprint:randomUUID().replaceAll("-","").padEnd(64,"0"),name:`Synthetic ${tag}`,type:"SCHOOL",representativeRole:"Director",countryCode:"LR",region:"Montserrado",city:"Monrovia",address:"Synthetic location",offersTraining:true,status:"APPROVED",assignedAgentId:investigator.staffId,decidedById:root.staffId,decidedAt:new Date(),decisionReason:"Synthetic completed independent investigation.",targetAt:new Date()}});requests.push(request.id);const row=await db.organization.create({data:{requestId:request.id,name:request.name,type:"SCHOOL",offersTraining:true,verifiedAt:new Date(),username:`org_${tag}_${organizations.length}`}});organizations.push(row.id);await db.organizationMembership.create({data:{organizationId:row.id,accountId:owner.id,role:"PRIMARY_ADMIN",permissions:[]}});return row;}
   async function personal(account) { const session=await db.session.create({data:{accountId:account.id,tokenHash:randomUUID(),expiresAt:new Date(Date.now()+3600000)}});return {accountId:account.id,sessionId:session.id}; }
   const root=await staff([],true);
   return {db,ops,cases,root,staff,account,organization,personal,
@@ -133,6 +133,13 @@ test("opportunity reports protect drafts and applicant data, require independent
       assert.deepEqual(Object.keys(opportunity).sort(), ["description", "organization", "title", "type", "version"]);
       assert.equal(opportunity.type, type);
       await assert.rejects(f.cases.action(related, id, action(1, "ASSIGN_SELF")), { status: 403 });
+      if (type === "CHALLENGE") {
+        const collaborator = await f.account(), host = await f.organization(collaborator);
+        const conflicted = await f.staff(["moderation-agent"]);
+        await f.db.managementConflict.create({ data: { staffId: conflicted.staffId, accountId: collaborator.id, reason: "Related to an accepted co-host." } });
+        await f.db.opportunityCollaborator.create({ data: { opportunityId: listing.id, organizationId: host.id, state: "ACCEPTED", respondedAt: new Date() } });
+        await assert.rejects(f.cases.action(conflicted, id, action(1, "ASSIGN_SELF")), { status: 403 });
+      }
       const remove = { ...action(2, "REMOVE_OPPORTUNITY"), opportunityVersion: opportunity.version };
       await assert.rejects(f.cases.action(moderator, id, { ...remove, expectedVersion: 1 }), { status: 403 });
       await f.cases.action(moderator, id, action(1, "ASSIGN_SELF"));
@@ -148,6 +155,7 @@ test("opportunity reports protect drafts and applicant data, require independent
   } finally {
     try {
       if (org) {
+        await f.db.opportunityCollaborator.deleteMany({ where: { opportunity: { organizationId: org.id } } });
         await f.db.opportunity.deleteMany({ where: { organizationId: org.id } });
         await clearOrganizationProfiles(f.db, [org.id]);
       }

@@ -233,6 +233,27 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.deepEqual(own.counts, {});
       await assert.rejects(campus.permissionMembers(worker.actor, school.id), { status: 403 });
     });
+    await t.test("pause hides both engines and shared grants until an authorized resume", async () => {
+      const before = await campus.availability(worker.actor, school.id);
+      assert.ok(before.permissions.includes(ANNOUNCE));
+      assert.deepEqual(Object.keys(before.enginePermissions).sort(), ["GRADE_SCHOOL", "TVET"]);
+      const settings = { displayName: "Dual education provider", contactEmail: null, expectedVersion: version };
+      version = (await campus.settings(owner.actor, school.id, settings)).version;
+      await assert.rejects(campus.settings(owner.actor, school.id, settings), { status: 409 });
+      version = (await campus.pause(owner.actor, school.id, { expectedVersion: version })).version;
+      const paused = await campus.availability(worker.actor, school.id);
+      assert.equal(paused.campus.status, "PAUSED");
+      assert.deepEqual(paused.permissions, []);
+      assert.deepEqual(paused.enginePermissions, {});
+      await assert.rejects(campus.workspace(worker.actor, school.id), { status: 409 });
+      await assert.rejects(campus.announcements(worker.actor, school.id), { status: 409 });
+      await assert.rejects(campus.resume(worker.actor, school.id, { expectedVersion: version }), { status: 403 });
+      version = (await campus.resume(owner.actor, school.id, { expectedVersion: version })).version;
+      const after = await campus.availability(worker.actor, school.id);
+      assert.deepEqual(after.permissions, before.permissions);
+      assert.deepEqual(after.enginePermissions, before.enginePermissions);
+      assert.equal((await campus.announcements(worker.actor, school.id)).items[0].title, "Shared Campus");
+    });
     await t.test("database guards reject cross-tenant grants, record moves, unsafe deletion and audit mutation", async () => {
       await campus.setup(other.actor, outside.id, { engine: "TVET", displayName: "Other Campus", contactEmail: null, expectedVersion: 0 });
       await assert.rejects(db.campusPermissionGrant.create({ data: { campusId: school.id, membershipId: outsiderMember.id, scope: "TVET", permission: TEACH } }), { code: "P2003" });
@@ -462,7 +483,16 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
         const mine = () => campus.personalFinance(one.actor, school.id, { engine });
         assert.equal((await mine()).invoices[0].id, invoice.id);
         assert.deepEqual((await campus.personalFinance(two.actor, school.id, { engine })).invoices, []);
-        await change({ action: "CANCEL", parentId: invoice.id, reason: "Reissue with corrected charges" });
+        const cancellation = await change({ action: "CANCEL", parentId: invoice.id,
+          reason: "Reissue with corrected charges", evidence: "Reissue memo 1" });
+        assert.equal((await mine()).invoices[0].outstanding, "1000");
+        const review = { engine, action: "REVIEW", parentId: cancellation.id, requestKey: randomUUID(),
+          decision: "APPROVE", reason: "Checked reissue memo" };
+        await assert.rejects(change(review), { status: 403 });
+        const finance = await account("finance");
+        await db.organizationMembership.create({ data: { organizationId: school.id, accountId: finance.id,
+          role: "STAFF", permissions: ["organization.campus.billing.manage"] } });
+        await campus.financeChange(finance.actor, school.id, review);
         assert.equal((await mine()).invoices[0].outstanding, "0");
         assert.equal((await mine()).invoices[0].status, "CANCELLED");
         await assert.rejects(db.degreeAttempt.delete({where:{id:published.attempts[0].id}}),/append-only/);

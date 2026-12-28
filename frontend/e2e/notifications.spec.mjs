@@ -84,6 +84,13 @@ test("the inbox defers focus reads while saving and clears private rows on denia
   state.waitForDismiss = dismiss.promise;
   await page.goto("/notifications");
   await expect(page.getByText(visitor.fullName, { exact: true })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Notification views" });
+  await expect(tabs.getByRole("button")).toHaveText(["All", "Unread"]);
+  await expect(tabs.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const unread = tabs.getByRole("button", { name: "Unread", exact: true });
+  await unread.click();
+  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(visitor.fullName, { exact: true })).toBeVisible();
   const before = state.inboxReads;
   try {
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
