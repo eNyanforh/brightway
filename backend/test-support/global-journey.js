@@ -57,6 +57,16 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
     await assert.rejects(events.reviewDetail(reviewer.actor, org.id, app.id), { status: 403 });
     await assert.rejects(events.reviewDetail(otherOwner.actor, foreign.id, app.id), { status: 404 });
     await assert.rejects(events.application(outsider.actor, app.id), { status: 404 });
+    const where = { organizationId_accountId: { organizationId: org.id, accountId: reviewer.id } };
+    const membership = await db.organizationMembership.findUniqueOrThrow({ where });
+    await db.organizationMembership.update({ where, data: { permissions: [...membership.permissions, "organization.applications.review"] } });
+    try {
+      const delegated = await events.reviewDetail(reviewer.actor, org.id, app.id);
+      assert.equal(delegated.answers[question.id], form.answers[question.id]);
+    } finally {
+      await db.organizationMembership.update({ where, data: { permissions: membership.permissions } });
+    }
+    await assert.rejects(events.reviewDetail(reviewer.actor, org.id, app.id), { status: 403 });
     const reviewed = await events.reviewDetail(owner.actor, org.id, app.id);
     assert.equal(reviewed.answers[question.id], form.answers[question.id]);
     await events.decide(owner.actor, org.id, app.id, { expectedVersion: reviewed.version, status: "SELECTED" });
@@ -69,8 +79,8 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
     } });
     await assert.rejects(notifications.viewProfile(reviewer.actor, applicant.username, org.id), { status: 403 });
     const view = () => notifications.viewProfile(owner.actor, applicant.username, org.id);
-    assert.equal((await view()).viewingOrganization.id, org.id);
-    await view();
+    const concurrent = await Promise.all([view(), view()]);
+    for (const result of concurrent) assert.equal(result.viewingOrganization.id, org.id);
     const notices = (await notifications.list(applicant.actor)).items.filter(n => n.href === "/organizations/" + org.id);
     assert.equal(notices.length, 1);
     assert.equal(notices[0].title, org.name + " viewed your profile.");

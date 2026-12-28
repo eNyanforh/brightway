@@ -1,3 +1,4 @@
+import { completeProfile, clearCredentials } from "../test-support/profile-journey.js";
 import { createRegistrationService } from "../src/modules/auth/registration.service.js";
 import { createSignupEmailService } from "../src/modules/auth/signup-email.service.js";
 import { createPhotoService, draftHash } from "../src/modules/photos/photo.service.js";
@@ -72,17 +73,17 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const created = await db.profile.findUniqueOrThrow({ where: { personId: registered.person.id } });
     assert.equal(created.photoId, photo.id);
     assert.equal(created.countryCode, "US");
-    // Exercise the existing legacy repair path on this same account before review.
-    const { identityRevision: repairRevision } = await db.person.update({ where: { id: registered.person.id }, data: { birthDate: null, phoneNumber: "+231770000000" } });
     accounts.push(await managementStaffFixture(db, { username: `reviewer_${marker.replaceAll("-", "").slice(0, 12)}`, email: `reviewer_${marker}@example.invalid` }, ["identity-reviewer", "moderation-agent"], date));
     const [owner, reviewer] = accounts;
-    const profile = await db.profile.update({ where: { id: created.id }, data: {
-      version: 1, locality: "City", headline: "Developer", careerFieldMode: "EXPLORING", skills: ["JavaScript"], interests: ["Technology"],
-      educationMode: "RECORDS", experienceMode: "RECORDS",
-      educationRecords: { create: { institution: "Fixture school", qualification: "Diploma", startMonth: "2018-09", endMonth: "2020-06", current: false, description: "", status: "VERIFIED" } },
-      experienceRecords: { create: { organization: "Fixture employer", role: "Developer", type: "EMPLOYMENT", startMonth: "2020-07", endMonth: "2023-06", current: false, description: "", status: "VERIFIED" } },
-    } });
-    assert.equal(profile.version, 1, "The complete-profile fixture must represent a saved profile revision.");
+    const credentialReviewer = await managementStaffFixture(db, {
+      username: "cred_" + marker.slice(0, 8), email: "cred_" + marker + "@example.invalid",
+    }, ["credential-reviewer"], date);
+    accounts.push(credentialReviewer);
+    const credentialSession = await managementSessionFixture(db, credentialReviewer, date);
+    const profile = await completeProfile(db, owner, credentialReviewer, credentialSession, config.now);
+    assert.equal((await reviews.owner(owner.id)).canSubmit, true);
+    // Preserve the legacy repair exercise after verifying the ordinary path.
+    const { identityRevision: repairRevision } = await db.person.update({ where: { id: registered.person.id }, data: { birthDate: null } });
     const legacy = await reviews.owner(owner.id);
     assert.equal(legacy.eligibility.requirementsMet, true); assert.equal(legacy.identityDetailsComplete, false);
     assert.deepEqual(legacy.missingIdentityFields, ["birthDate"]); assert.equal(legacy.canSubmit, false);
@@ -542,6 +543,7 @@ test("database manual identity requests serialize retries and decisions, revoke 
     }), { status: 400 });
     const like = liked => posts.setLike(viewerActor, "member", postId, { liked });
     assert.deepEqual(await like(true), { reaction: { liked: true, count: 1 } });
+    assert.deepEqual(await like(true), { reaction: { liked: true, count: 1 } }, "Retry must not double-count appreciation");
     assert.deepEqual(await like(false), { reaction: { liked: false, count: 0 } });
     assert.deepEqual(await like(true), { reaction: { liked: true, count: 1 } });
     await assert.rejects(posts.setLike(viewerActor, "organization", postId, { liked: true }), { status: 404 });
@@ -737,6 +739,7 @@ test("database manual identity requests serialize retries and decisions, revoke 
       // Synthetic post-review decisions create durable ManagementAction rows.
       // Remove only this fixture reviewer’s test audit entries before deleting staff.
       if (accounts[1]) await db.managementAction.deleteMany({ where: { actorId: accounts[1].id, targetType: "MEMBER_POST" } });
+      await clearCredentials(db, people);
       await cleanupManagementFixtures(db, ids);
       await db.manualIdentityReviewer.deleteMany({ where: { accountId: { in: ids } } });
       await db.session.deleteMany({ where: { accountId: { in: ids } } });

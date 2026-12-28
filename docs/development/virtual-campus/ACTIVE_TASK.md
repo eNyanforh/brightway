@@ -1,4 +1,8 @@
-# Agent 1 · final MVP acceptance
+# Agent 2 · MVP acceptance
+
+Verify the profile and credential journey, Event reviewer revocation, concurrent profile notifications, D14 permissions and bounded read tests on draft #246. Reconcile the ledger against exact runs.
+
+## Previous checkpoint
 
 [Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
 

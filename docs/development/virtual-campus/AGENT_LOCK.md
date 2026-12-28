@@ -1,4 +1,8 @@
-# Exclusive Virtual Campus ownership
+# Agent 2 · exclusive BrightWay MVP ownership
+
+2026-12-28 · Owner transferred sole responsibility from Agent 1 to Agent 2 for all 14 sprints and approved additions on draft #246, integration/agent3-campus-245. Preserve history and feature freeze. No merge, deployment, production data or live payments.
+
+## Historical transfers
 
 [Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
 
