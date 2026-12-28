@@ -8,7 +8,13 @@ Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 96/102 (94.1%). Verification 74/102 (72.5%). Human sign-off remains separate.
+Implementation 96/102 (94.1%). Verification 76/102 (74.5%). Human sign-off remains separate.
+
+### Agent 4 · scoped grants and application outcomes
+
+S06.05 and S06.06 verified for automated scope at 4006cb43cb19cdb7192e27a804ca70176282334b. [Fresh and restored PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52381836949/job/162024092438) each passed 109 with zero skips, including learning.database.test.js and global-journey.js. The Event case covers both authorized and unauthorized reviewers, revocation, applicant status and notification isolation.
+
+D14 / S14.01 / S14.03 follow-up adds separate engine registration grants and two browser application paths in tests/acceptance/organization-journey.mjs. See PROGRESS.md for local evidence. S14.03 and S14.07 remain partial pending full candidate journeys and representative workload inputs respectively.
 
 S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit.
 
@@ -33,7 +39,7 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 | S03 | 5 | 4 | 1 | 0 | 0 | 0 |
 | S04 | 5 | 5 | 0 | 0 | 0 | 0 |
 | S05 | 6 | 4 | 2 | 0 | 0 | 0 |
-| S06 | 6 | 2 | 4 | 0 | 0 | 0 |
+| S06 | 6 | 4 | 2 | 0 | 0 | 0 |
 | S07 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S08 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S09 | 6 | 6 | 0 | 0 | 0 | 0 |
@@ -106,8 +112,8 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S06.02 | S06 | Give every Opportunity type its locked unique gradient card identity. | V | Computed gradients for all four types on Explore and directory, mocked desktop and mobile listings |
 | S06.03 | S06 | Build organization-defined questions and the internal Apply/Participate/Register flows. | V | opportunities.database and global-journey.js. Internal submissions, missing required answer rejection, private Event answer review, Challenge opt-in and upload checks |
 | S06.04 | S06 | Do not implement external application URLs or redirects. | I | Check every editor and direct API rejects external application workflow |
-| S06.05 | S06 | Build applicant status tracking and organization review permissions. | I | Check Event outcome, notification target and revoked reviewer |
-| S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. | I | Exercise Event draft, unrelated reviewer and foreign organization denial |
+| S06.05 | S06 | Build applicant status tracking and organization review permissions. | V | global-journey.js verifies Event selection, notification target and reviewer revocation |
+| S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. | V | global-journey.js verifies Event draft privacy, unrelated reviewer and foreign organization denial |
 | S07.01 | S07 | Build global education/training Programs and Admission Cycles. | V | SQL program lifecycle and admission windows |
 | S07.02 | S07 | Build Learning > Discover for institutions, programs and open admissions. | V | discovery-stream.js checks institution, program and open cycle IDs through the three authenticated Discover queries, alongside directory and Event discovery. |
 | S07.03 | S07 | Support global country/location filtering. | V | Ghana and Liberia filter fixtures |

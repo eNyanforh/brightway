@@ -12,7 +12,7 @@ const closed = () => fail(409, "Invitation has expired or already been handled."
 
 export function studentInvitations({ transaction, access, now }) {
   const manager = (db, actor, id, engine, write) => access(db, actor, id, {
-    requireActive: true, scope: engine, capability: "organization.campus.academics.manage", write, lock: write,
+    requireActive: true, scope: engine, capability: "organization.campus.register", write, lock: write,
   });
 
   async function recipient(db, actor, id, write) {

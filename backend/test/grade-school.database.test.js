@@ -1,3 +1,4 @@
+import { checkRegistrar } from "../test-support/registrar-boundary.js";
 import express from "express";
 import { createSessionService, tokenHash } from "../src/modules/auth/session.service.js";
 import { createCampusRoutes } from "../src/modules/campus/campus.routes.js";
@@ -85,6 +86,7 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
     await t.test("pre-registration, acceptance and returning routes, capacity, optional electives and learner access", async () => {
       const input = { username: student.username, periodId: period.id, sectionId: section.id, source: "DIRECT", electiveIds: [optional.id] };
       r1 = await school.register(owner.actor, org.id, input);
+      await checkRegistrar({ db, campus, owner, org, scope: "GRADE_SCHOOL", account, service: school, input, expectedId: r1.id });
       assert.equal(r1.status, "PRE_REGISTERED");
       assert.equal((await createOrganizationService({ prisma: db, now }).workAccess(student.id, student.actor.sessionId)).hasWork, true);
       assert.equal((await school.register(owner.actor, org.id, input)).id, r1.id);
@@ -424,10 +426,10 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await db.organizationMembership.updateMany({ where: { organizationId: org.id, accountId: teacher.id }, data: { enabled: false } });
       await assert.rejects(school.subject(teacher.actor, org.id, offering.id), { status: 403 });
       await db.organizationMembership.updateMany({ where: { organizationId: org.id, accountId: teacher.id }, data: { enabled: true } });
-      await campus.pause(owner.actor, org.id, { expectedVersion: 2 });
+      await campus.pause(owner.actor, org.id, { expectedVersion: 4 });
       await assert.rejects(school.subject(teacher.actor, org.id, offering.id), { status: 409 });
       await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });
-      await campus.resume(owner.actor, org.id, { expectedVersion: 3 });
+      await campus.resume(owner.actor, org.id, { expectedVersion: 5 });
       await db.organizationOperatingLocation.updateMany({ where: { organizationId: org.id }, data: { countryCode: "GH" } });
       await assert.rejects(school.setup(owner.actor, org.id), { status: 409 });
       await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });

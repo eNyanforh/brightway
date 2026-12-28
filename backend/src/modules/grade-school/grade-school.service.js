@@ -8,6 +8,7 @@ import * as s from "./grade-school.schema.js";
 
 // D08. A financial or unrecognized legacy relationship cannot authorize academic reads.
 const academicRelationships = ["parent", "guardian", "legal guardian"];
+const REGISTER = "organization.campus.register";
 const MANAGE = "organization.campus.academics.manage", TEACH = "organization.campus.teach";
 const identity = { id: true, username: true, person: { select: { firstName: true, middleName: true, lastName: true } } };
 const person = a => ({ id: a.id, username: a.username, fullName: [a.person.firstName, a.person.middleName, a.person.lastName].filter(Boolean).join(" ") });
@@ -25,18 +26,22 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     try { return await prisma.$transaction(work, { timeout: 15000 }); }
     catch (e) { if (["P2002", "P2034"].includes(e.code)) throw conflict(); throw e; }
   }
-  async function staff(db, actor, campusId, write, managerOnly = false) {
+  async function staff(db, actor, campusId, write, required) {
     const ctx = await campus.authorize(db, actor, s.identifier(campusId), { write, lock: write, requireActive: true, scope: "GRADE_SCHOOL" });
     if (!configuredEngines(ctx.organization.campus).includes("GRADE_SCHOOL")) throw s.fail(409, "These operations require a Grade School Campus.");
     ctx.manager = ctx.grants.includes(MANAGE);
-    if (!ctx.manager && (managerOnly || !ctx.grants.includes(TEACH))) throw s.fail(403, "Academic management or assigned teaching permission is required.");
+    ctx.registrar = ctx.grants.includes(REGISTER);
+    if (!required.some(permission => ctx.grants.includes(permission))) {
+      throw s.fail(403, "This operation requires an assigned Campus permission.");
+    }
     return ctx;
   }
-  async function work(actor, campusId, write, managerOnly, fn) {
+  async function work(actor, campusId, write, required, fn) {
     return tx(async db => {
-      const ctx = await staff(db, actor, campusId, write, managerOnly);
+      const ctx = await staff(db, actor, campusId, write, required);
       const result = await fn(db, ctx);
-      await staff(db, actor, campusId, false, managerOnly);
+      const current = await staff(db, actor, campusId, false, required);
+      if (ctx.grants.some(grant => !current.grants.includes(grant))) throw s.fail(403, "Campus permissions changed.");
       return result;
     });
   }
@@ -107,7 +112,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
   const service = {
     async acceptedAdmissions(actor, campusId, input = {}) {
       const q = s.parse(s.query, input);
-      return work(actor, campusId, false, true, async db => {
+      return work(actor, campusId, false, [REGISTER], async db => {
         const where = { status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId }, schoolRegistration: null, degreeStudent: null,
           ...(q.q ? { applicant: { OR: [{ username: { contains: q.q, mode: "insensitive" } }, { person: { firstName: { contains: q.q, mode: "insensitive" } } }, { person: { lastName: { contains: q.q, mode: "insensitive" } } }] } } : {}) };
         if (q.cursor && !await db.admissionApplication.findFirst({ where: { ...where, id: q.cursor } })) throw s.fail(404, "Admission page is unavailable.");
@@ -118,7 +123,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async setup(actor, campusId, input = {}) {
       const q = s.parse(s.query, input);
-      return work(actor, campusId, false, false, async (db, ctx) => {
+      return work(actor, campusId, false, [MANAGE, TEACH, REGISTER], async (db, ctx) => {
         const [subjects, classes, years] = await Promise.all([
           db.gradeSchoolSubject.findMany({ where: { campusId }, orderBy: { name: "asc" } }),
           db.gradeSchoolClass.findMany({ where: { campusId }, include: { sections: { orderBy: { name: "asc" } } }, orderBy: { name: "asc" } }),
@@ -126,15 +131,15 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         ]);
         const periodId = q.periodId || years.flatMap(y => y.periods).sort((a, b) => b.startsOn - a.startsOn)[0]?.id || null;
         if (periodId) await get(db, "gradeSchoolPeriod", campusId, periodId);
-        const offerings = periodId ? await db.gradeSchoolOffering.findMany({ where: { campusId, periodId, ...(!ctx.manager ? { teacherId: actor.accountId } : {}) }, include: offeringInclude, orderBy: { id: "asc" } }) : [];
-        return { campusId, displayName: ctx.organization.campus.displayName, canManage: ctx.manager, periodId, subjects, classes, years, offerings: offerings.map(projectOffering) };
+        const offerings = periodId ? await db.gradeSchoolOffering.findMany({ where: { campusId, periodId, ...(!ctx.manager && !ctx.registrar ? { teacherId: actor.accountId } : {}) }, include: offeringInclude, orderBy: { id: "asc" } }) : [];
+        return { campusId, displayName: ctx.organization.campus.displayName, canManage: ctx.manager, canRegister: ctx.registrar, canTeach: ctx.grants.includes(TEACH), periodId, subjects, classes, years, offerings: offerings.map(projectOffering) };
       });
     },
     async configure(actor, campusId, kind, input) {
       const definitions = { subjects: [s.subject, "gradeSchoolSubject"], classes: [s.schoolClass, "gradeSchoolClass"], sections: [s.section, "gradeSchoolSection"], years: [s.year, "gradeSchoolYear"], periods: [s.period, "gradeSchoolPeriod"], offerings: [s.offering, "gradeSchoolOffering"] };
       if (!definitions[kind]) throw s.fail(404, "Academic setup operation is unavailable.");
       const [schema, model] = definitions[kind], data = s.parse(schema, input);
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [MANAGE], async db => {
         if (kind === "sections") await get(db, "gradeSchoolClass", campusId, data.classId);
         if (kind === "periods") {
           const year = await get(db, "gradeSchoolYear", campusId, data.yearId);
@@ -152,7 +157,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async assign(actor, campusId, offeringId, input) {
       const data = s.parse(s.assignment, input);
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [MANAGE], async db => {
         const row = await get(db, "gradeSchoolOffering", campusId, offeringId, offeringInclude);
         if (row.version !== data.expectedVersion) throw conflict();
         let teacherId = null;
@@ -170,7 +175,8 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async register(actor, campusId, input) {
       const data = s.parse(s.registration, input);
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [REGISTER], async (db, ctx) => {
+        if (data.progression && data.progression !== "CONTINUE" && !ctx.manager) throw s.fail(403, "Academic permission required for progression.");
         const destination = await get(db, "gradeSchoolPeriod", campusId, data.periodId);
         const section = await get(db, "gradeSchoolSection", campusId, data.sectionId);
         const account = await db.account.findUnique({ where: { username: data.username }, select: { id: true, status: true } });
@@ -201,6 +207,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
           });
           if (!prior) throw s.fail(400,"Returning registration requires a previous activated school registration.");
           const sameClass = prior.section.classId === section.classId;
+          if (!ctx.manager && prior.sectionId !== section.id) throw s.fail(403, "Academic permission required to change placement.");
           if (progression === "PROMOTE" && sameClass) throw s.fail(400,"Select a different class for promotion.");
           if (progression === "REPEAT" && !sameClass) throw s.fail(400,"A repeat placement must retain the same class.");
           if (progression === "TRANSFER" && prior.sectionId === section.id) throw s.fail(400,"Select a different section for transfer.");
@@ -219,18 +226,18 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async registrations(actor, campusId, input = {}) {
       const q = s.parse(s.query, input);
-      return work(actor, campusId, false, true, async db => {
+      return work(actor, campusId, false, [MANAGE, REGISTER], async (db, ctx) => {
         const where = { campusId, ...(q.periodId ? { periodId: q.periodId } : {}), ...(q.q ? { student: { account: { OR: [{ username: { contains: q.q, mode: "insensitive" } }, { person: { firstName: { contains: q.q, mode: "insensitive" } } }, { person: { lastName: { contains: q.q, mode: "insensitive" } } }] } } } : {}) };
         if (q.cursor && !await db.gradeSchoolRegistration.findFirst({ where: { ...where, id: q.cursor } })) throw s.fail(404, "Registration page is unavailable.");
         const rows = await db.gradeSchoolRegistration.findMany({ where, include: registrationInclude, orderBy: { id: "asc" }, take: 51, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}) });
         const students = rows.slice(0, 50);
-        const guardians = await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: students.map(r => r.studentId) } }, include: { guardian: { select: identity } } });
+        const guardians = !ctx.registrar ? [] : await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: students.map(r => r.studentId) } }, include: { guardian: { select: identity } } });
         return { items: students.map(projectRegistration), nextCursor: rows.length > 50 ? rows[49].id : null, guardians: guardians.map(g => ({ ...g, guardian: person(g.guardian) })) };
       });
     },
     async changeStatus(actor, campusId, kind, recordId, input) {
       const data = s.parse(s.status, input), model = kind === "student" ? "gradeSchoolStudent" : "gradeSchoolRegistration";
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [REGISTER], async db => {
         const row = await get(db, model, campusId, recordId);
         if (row.version !== data.expectedVersion) throw conflict();
         if (!s.transitions[row.status].includes(data.status) && !(kind === "student" && row.status === "FORMER" && data.status === "ACTIVE")) throw s.fail(409, "This student status transition is unavailable.");
@@ -251,7 +258,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async linkGuardian(actor, campusId, input) {
       const data = s.parse(s.guardian, input);
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [REGISTER], async db => {
         const student = await get(db, "gradeSchoolStudent", campusId, data.studentId);
         const guardian = await db.account.findUnique({ where: { username: data.username }, select: { id: true, status: true, emailVerifiedAt: true } });
         if (guardian?.status !== "ACTIVE" || !guardian.emailVerifiedAt || guardian.id === student.accountId) throw s.fail(400, "Choose a different, active guardian with a verified BrightWay email.");
@@ -286,7 +293,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
       return tx(async db => {
         await live(db, actor, true);
         let ctx;
-        if (campusId) ctx = await staff(db, actor, campusId, true, true);
+        if (campusId) ctx = await staff(db, actor, campusId, true, [REGISTER]);
         const row = await db.gradeSchoolGuardian.findFirst({ where: { id: s.identifier(linkId), ...(campusId ? { campusId } : { guardianId: actor.accountId }) } });
         if (!row) throw s.fail(404, "Guardian relationship is unavailable.");
         // Serializes guardian confirmations/revocations with final attendance notifications.
@@ -301,12 +308,13 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         }
         const updated = await db.gradeSchoolGuardian.update({ where: { id: row.id }, data: { status: data.decision === "CONFIRM" ? "CONFIRMED" : "REVOKED", confirmedAt: data.decision === "CONFIRM" ? now() : null, version: { increment: 1 } } });
         await audit(db, actor, row.campusId, "GUARDIAN_" + data.decision, { guardianLinkId: row.id, studentId: row.studentId, guardianId: row.guardianId });
+        if (campusId) await staff(db, actor, campusId, false, [REGISTER]);
         return { id: updated.id, version: updated.version, status: updated.status };
       });
     },
     async createSchedule(actor, campusId, input) {
       const data = s.parse(s.schedule, input);
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [MANAGE], async db => {
         const row = await get(db, "gradeSchoolOffering", campusId, data.offeringId, offeringInclude);
         if (!row.teacherId) throw s.fail(409, "Assign a teacher before scheduling this subject.");
         await scheduleConflict(db, row, data);
@@ -316,7 +324,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
       });
     },
     async removeSchedule(actor, campusId, scheduleId) {
-      return work(actor, campusId, true, true, async db => {
+      return work(actor, campusId, true, [MANAGE], async db => {
         const row = await get(db, "gradeSchoolSchedule", campusId, scheduleId);
         await audit(db, actor, campusId, "SCHEDULE_REMOVED", { ...row });
         await db.gradeSchoolSchedule.delete({ where: { id: row.id } });
@@ -324,7 +332,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
       });
     },
     async subject(actor, campusId, offeringId) {
-      return work(actor, campusId, false, false, async (db, ctx) => {
+      return work(actor, campusId, false, [MANAGE, TEACH], async (db, ctx) => {
         const row = await subjectAccess(db, ctx, actor, campusId, offeringId);
         const [students, attendance, assessments] = await Promise.all([
           roster(db, row), db.gradeSchoolAttendance.findMany({ where: { campusId, offeringId: row.id }, include: { records: true }, orderBy: { heldOn: "desc" } }),
@@ -336,7 +344,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async createSession(actor, campusId, kind, input) {
       const data = s.parse(kind === "attendance" ? s.attendance : s.assessment, input);
-      return work(actor, campusId, true, false, async (db, ctx) => {
+      return work(actor, campusId, true, [MANAGE, TEACH], async (db, ctx) => {
         const offering = await subjectAccess(db, ctx, actor, campusId, data.offeringId);
         await dateWithin(db, campusId, offering, data.heldOn);
         if (!!data.instructions !== !!data.deadline) throw s.fail(400,"Provide both instructions and a deadline.");
@@ -361,7 +369,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     },
     async submit(actor, campusId, kind, recordId, input) {
       const data = s.parse(s.submission(kind), input), isAttendance = kind === "attendance";
-      return work(actor, campusId, true, false, async (db, ctx) => {
+      return work(actor, campusId, true, [MANAGE, TEACH], async (db, ctx) => {
         const model = isAttendance ? "gradeSchoolAttendance" : "gradeSchoolAssessment";
         const row = await get(db, model, campusId, recordId);
         const offering = await subjectAccess(db, ctx, actor, campusId, row.offeringId);
@@ -470,7 +478,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
       });
     },
     async staffReport(actor, campusId, registrationId) {
-      return work(actor, campusId, false, true, async db => report(db, await get(db, "gradeSchoolRegistration", campusId, registrationId, registrationInclude)));
+      return work(actor, campusId, false, [MANAGE], async db => report(db, await get(db, "gradeSchoolRegistration", campusId, registrationId, registrationInclude)));
     },
   };
   return service;

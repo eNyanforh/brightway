@@ -1,3 +1,9 @@
+# Agent 4 · scoped enrollment and cross-product acceptance
+
+D14 / S14.01 · migration 20261228230000_scoped_registrars adds engine-specific register eligibility without automatic grants. Existing non-primary School and TVET staff require an explicit grant from the primary administrator. See campus-permissions.js, student-invitations.js, both academic services, workspace components, ROLE_CASES.md and registrar-boundary.js. Academic setup, teaching, progression changes, certification and billing remain separate. On local tree f6a6062b480fddf5195e9da69dce1f1285a1e164 after prisma migrate deploy, node --test --test-concurrency=1 test/{campus-foundation,grade-school,tvet}.database.test.js passed 39/39 on isolated PostgreSQL 16. npm test --workspace frontend -- campus grade-school tvet passed 72/72. Scoped backend unit run passed 22 with four database-only skips.
+
+S14.03 · signup-publication.mjs and organization-journey.mjs passed both layouts via local Playwright Chromium with a temporary loopback-only database harness. The committed runner still requires isolated Actions. Organization assignment, findings, approval, program, admission cycle and Event publication and decisions use HTTP. Applicant uses browser forms. Management sessions, MFA state and organization profile are fixtures. Independent workflows and institutional evidence remain required. S06.05 and S06.06 are reconciled in MVP_REQUIREMENTS.md against 4006cb4.
+
 # Agent 4 · HTTP acceptance repair
 
 S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit.

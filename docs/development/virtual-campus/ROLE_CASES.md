@@ -26,11 +26,11 @@ S01 · SHA ___ UTC ___ tenant alias ___ device ___ actual ___ redacted UI and au
 
 ### S02 · Registrar
 
-Account `uat-s02` requires academics.manage (school). Start with returning pupil and new applicant.
+Account `uat-s02` requires register (GRADE_SCHOOL). Start with returning pupil and new applicant.
 
 1. Run admission and waiting state, register and activate S04 once.
 2. Link separate S05 and S06.
-3. Review repeat or transfer history with test placement.
+3. Verify denial of promotion, repeat and transfer without academic authority. S01 records the decision. Review placement history, then revoke register and retry.
 
 Pass when observed — Admission alone produces no platform charge. Activation charges once per applicable semester. Prior placement remains.
 Denial checks — Duplicate activation cannot double charge. No billing grant from academic duties.
@@ -141,10 +141,10 @@ T03 · SHA ___ UTC ___ tenant alias ___ device ___ actual ___ redacted UI and au
 
 ### T04 · Registrar
 
-Account `uat-t04` requires academics.manage (TVET). Start with t01 intake, T03 applicant.
+Account `uat-t04` requires register (TVET). Start with t01 intake, T03 applicant.
 
 1. Enroll and activate trainee, check intake fee once.
-2. With T01 verify completion conditions, issue eligible certificate once and exercise reasoned revocation on fixture.
+2. Verify T04 cannot complete or certify. T01 verifies completion conditions, issues an eligible certificate once and exercises reasoned revocation. Revoke T04 registration access and retry.
 
 Pass when observed — Intake and prior results preserved. Certificate snapshot and revocation history survive reload.
 Denial checks — Deny early completion and duplicate issuance. No finance rights.

@@ -1,3 +1,4 @@
+import { mountOrganizationJourney, organizationJourney } from "./organization-journey.mjs";
 import express from "express";
 import { once } from "node:events";
 import { createAuthRoutes } from "../../backend/src/modules/auth/auth.routes.js";
@@ -59,6 +60,7 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
   const options = { sessions, clientUrl, nodeEnv: "test" };
   const app = express();
   app.use(express.json());
+  mountOrganizationJourney(app, options, config);
   app.use("/api/v1", createPhotoRoutes({ ...options, photos }));
   app.use("/api/v1/auth", createSignupEmailRoutes({ ...options, verification }),
     createAuthRoutes({ ...options, register }), createSessionRoutes(options));
@@ -79,14 +81,11 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
       const request = route.request();
       const { pathname } = new URL(request.url());
       const path = pathname.slice("/api/v1".length);
-      if (path.startsWith("/auth/") || path === "/profile/me" || path.startsWith("/explore/posts") || path === "/posts/me") {
+      if (/^\/(auth|learning|admission-cycles|admission-applications|opportunities|applications)(\/|$)/.test(path) ||
+          path === "/profile/me" || path === "/work/access" || path.startsWith("/explore/posts") || path === "/posts/me") {
         // Vite proxies /api to localhost:5000. Keep cancellation and cookies
         // in the browser instead of fulfilling a detached fetch after navigation.
         return route.continue();
-      }
-      if (["/work/access", "/learning/discover", "/opportunities"].includes(path)) {
-        const data = path === "/work/access" ? { hasWork: false } : { items: [], nextCursor: null };
-        return route.fulfill({ json: { success: true, data } });
       }
       return route.fulfill({ status: 404, json: { success: false, message: "No synthetic resource" } });
     });
@@ -173,6 +172,7 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     expect(await prisma.memberPost.count({ where: { authorId: owner.id, body, moderationStatus: "PUBLISHED" } })).toBe(1);
     await page.reload();
     await expect(page.getByText(body, { exact: true }).first()).toBeVisible();
+    await organizationJourney({ page, prisma, api, clientUrl });
     await prisma.session.update({ where: { id: actor.sessionId }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expect(sessions.authenticate(cookie.value)).rejects.toMatchObject({ status: 401 });
     const expired = await page.request.get(api + "/auth/me");

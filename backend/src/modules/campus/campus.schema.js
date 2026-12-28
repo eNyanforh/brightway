@@ -25,7 +25,7 @@ export const CAMPUS_PERMISSIONS = Object.freeze({
   "organization.campus.manage": "Manage Virtual Campus settings",
   "organization.campus.announcements.manage": "Publish Campus announcements",
   "organization.campus.academics.manage": "Manage Campus academic operations",
-  "organization.campus.register": "Manage degree enrollment",
+  "organization.campus.register": "Manage registration and enrollment",
   "organization.campus.teach": "Teach assigned Campus subjects",
   "organization.campus.billing.manage": "Manage Campus billing",
 });

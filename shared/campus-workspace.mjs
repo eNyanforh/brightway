@@ -12,13 +12,13 @@ export const CAMPUS_AREAS = Object.freeze([
 ]);
 export function campusAreas({ permissions = [], enginePermissions = {}, organizationPermissions = [], degreeAssignment = false }) {
   const has = p => permissions.includes('organization.campus.' + p);
-  const academic = engine => (enginePermissions[engine] || []).some(p => ['organization.campus.academics.manage', 'organization.campus.teach'].includes(p));
+  const academic = engine => (enginePermissions[engine] || []).some(p => ['organization.campus.academics.manage', 'organization.campus.teach', 'organization.campus.register'].includes(p));
   const manager = Object.values(enginePermissions).some(p => p.includes('organization.campus.academics.manage'));
   const allowed = {
     overview: degreeAssignment || permissions.length > 0 || Object.values(enginePermissions).some(p => p.length) || organizationPermissions.some(p => ['organization.members.manage', 'organization.admissions.review'].includes(p)),
-    degree: degreeAssignment || academic('HIGHER_EDUCATION') || (enginePermissions.HIGHER_EDUCATION || []).includes('organization.campus.register'),
+    degree: degreeAssignment || academic('HIGHER_EDUCATION'),
     'grade-school': academic('GRADE_SCHOOL'), tvet: academic('TVET'),
-    enrollment: manager || organizationPermissions.includes('organization.admissions.review'),
+    enrollment: Object.values(enginePermissions).some(p => p.includes('organization.campus.register')) || organizationPermissions.includes('organization.admissions.review'),
     staff: has('manage') || organizationPermissions.includes('organization.members.manage'),
     billing: has('billing.manage'), announcements: permissions.length > 0 || Object.values(enginePermissions).some(p => p.length),
     reports: has('manage') || manager,

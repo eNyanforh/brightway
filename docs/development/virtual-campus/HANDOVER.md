@@ -1,3 +1,7 @@
+# Agent 4 · scoped enrollment and cross-product acceptance
+
+Parent 4006cb43cb19cdb7192e27a804ca70176282334b passed six workflows. Combined 52381836950 was still installing Chromium at inspection. Check the exact new draft #246 head for seven green runs and six combined cases. Reconcile S14.03, S06.04 and S05 against logs. Owner workload volumes, target percentiles, devices and networks are outstanding for S14.07. No release actions. See PROGRESS.md for local results.
+
 # Agent 4 · draft #246
 
 S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit. Check node --check tests/acceptance/signup-publication.mjs, git diff --check and seven candidate runs including six combined journeys before proceeding to D14 and remaining integration coverage. Hosted gates remain open.
