@@ -7,6 +7,7 @@ export async function discoverDegrees(db, accountId, rollout) {
     select: { enabled: true },
   });
   if (!product?.enabled) return [];
+  // Organization and location verifiedAt are required DateTime columns.
   return db.degreeStudent.findMany({
     where: {
       accountId, status: "ACTIVE", campusId: { in: rollout.organizationIds },
@@ -14,8 +15,8 @@ export async function discoverDegrees(db, accountId, rollout) {
       configuration: { campus: {
         status: "ACTIVE", configurationStatus: "READY", enabledEngines: { has: "HIGHER_EDUCATION" },
         organization: {
-          status: "ACTIVE", type: "SCHOOL", verifiedAt: { not: null }, request: { status: "APPROVED" },
-          locations: { some: { countryCode: "LR", verifiedAt: { not: null } } },
+          status: "ACTIVE", type: "SCHOOL", request: { status: "APPROVED" },
+          locations: { some: { countryCode: "LR" } },
         },
       } },
     },

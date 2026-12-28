@@ -59,7 +59,23 @@ test("Sprint 11 SQL: TVET enrolment, competencies, completion and certificates",
       assert.equal((await createOrganizationService({prisma:db,now}).workAccess(student.id,student.actor.sessionId)).hasWork,true);i=await start(i);await cfg("modules",{programId:p.id,name:"Future curriculum",required:true});await assert.rejects(tvet.createAssessment(owner.actor,org.id,{assignmentId:a1.id,title:"Late requirement",kind:"COMPETENCY",heldOn:"2030-02-01"}),{status:409});for(const e of [e1,e2])await tvet.status(owner.actor,org.id,"enrolments",e.id,{expectedVersion:1,status:"ACTIVE"});e1.version=2;e2.version=2;
     });
     await t.test("sponsor confirmation and draft attendance remain private",async()=>{
-      link=await tvet.linkSupporter(owner.actor,org.id,{learnerId:e1.learnerId,username:guardian.username,relationship:"SPONSOR"});await assert.rejects(tvet.learnerReport(guardian.actor,e1.id,true),{status:403});await assert.rejects(tvet.supporterDecision(owner.actor,link.id,{expectedVersion:1,decision:"CONFIRM"},org.id),{status:403});await assert.rejects(tvet.supporterDecision(outsider.actor,link.id,{expectedVersion:1,decision:"CONFIRM"}),{status:404});link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,decision:"CONFIRM"});
+      link=await tvet.linkSupporter(owner.actor,org.id,{learnerId:e1.learnerId,username:guardian.username,relationship:"SPONSOR"});await assert.rejects(tvet.learnerReport(guardian.actor,e1.id,true),{status:403});await assert.rejects(tvet.supporterDecision(owner.actor,link.id,{expectedVersion:1,decision:"CONFIRM"},org.id),{status:403});await assert.rejects(tvet.supporterDecision(outsider.actor,link.id,{expectedVersion:1,decision:"CONFIRM"}),{status:404});
+      const relationships = async () => (await tvet.supporters(guardian.actor)).items;
+      assert.deepEqual((await relationships())[0].registrations, []);
+      const setLearner = status => db.account.update({ where: { id: student.id }, data: { status } });
+      await setLearner("SUSPENDED");
+      try {
+        assert.deepEqual(await relationships(), []);
+        await assert.rejects(tvet.supporterDecision(guardian.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" }), { status: 403 });
+      } finally { await setLearner("ACTIVE"); }
+link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,decision:"CONFIRM"});
+      assert.deepEqual((await relationships())[0].registrations.map(item => item.id), [e1.id]);
+      await setLearner("SUSPENDED");
+      try {
+        assert.deepEqual(await relationships(), []);
+        await assert.rejects(tvet.learnerReport(guardian.actor, e1.id, true), { status: 403 });
+      } finally { await setLearner("ACTIVE"); }
+
       att=await tvet.createAttendance(teacher.actor,org.id,{assignmentId:a1.id,heldOn:"2030-02-01",startsAt:480});await assert.rejects(tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:true,records:[{enrolmentId:e1.id,status:"ABSENT"}]}),{status:400});att=await tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:false,records:[{enrolmentId:e1.id,status:"ABSENT"},{enrolmentId:e2.id,status:"PRESENT"}]});assert.equal((await tvet.learnerReport(guardian.actor,e1.id,true)).attendance.length,0);assert.equal(await db.platformNotification.count({where:{eventKey:{startsWith:"tvet-absence:"},recipientId:guardian.id}}),0);
     });
     await t.test("audit failure rolls attendance back and competing finalization sends one alert",async()=>{

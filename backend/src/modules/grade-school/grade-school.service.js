@@ -253,8 +253,14 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async guardianRequests(actor) {
       return tx(async db => {
         await live(db, actor);
-        const rows = await db.gradeSchoolGuardian.findMany({ where: { guardianId: actor.accountId, status: { not: "REVOKED" } }, include: { student: { include: { account: { select: identity }, campus: { select: { displayName: true, organization: { select: { profilePhotoId: true } } } }, registrations: { include: { period: true, section: { include: { schoolClass: true } } }, orderBy: { createdAt: "desc" } } } } }, orderBy: { createdAt: "desc" } });
-        return { items: rows.map(r => ({ id: r.id, campusId: r.campusId, version: r.version, status: r.status, relationship: r.relationship, schoolName: r.student.campus.displayName,
+        const rows = await db.gradeSchoolGuardian.findMany({ where: { guardianId: actor.accountId, status: { not: "REVOKED" }, student: { status: "ACTIVE", account: { status: "ACTIVE" } } }, include: { student: { include: { account: { select: identity }, campus: { select: { displayName: true, organization: { select: { profilePhotoId: true } } } }, registrations: { where: { status: "ACTIVE" }, include: { period: true, section: true }, orderBy: { createdAt: "desc" } } } } }, orderBy: { createdAt: "desc" } });
+        const allowed = new Set();
+        for (const id of new Set(rows.map(row => row.campusId))) {
+          try { await eligible(db, id); allowed.add(id); }
+          catch (error) { if (error.status !== 403) throw error; }
+        }
+        await live(db, actor);
+        return { items: rows.filter(row => allowed.has(row.campusId)).map(r => ({ id: r.id, campusId: r.campusId, version: r.version, status: r.status, relationship: r.relationship, schoolName: r.student.campus.displayName,
           student: person(r.student.account), registrations: r.status === "CONFIRMED" ? r.student.registrations.map(v => ({ id: v.id, period: v.period.name, section: v.section.name, status: v.status })) : [] })) };
       });
     },
@@ -271,7 +277,11 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         const current = await db.gradeSchoolGuardian.findUnique({ where: { id: row.id } });
         if (current.version !== data.expectedVersion || current.status === "REVOKED") throw conflict();
         if (data.decision === "CONFIRM" && (campusId || current.status !== "PENDING")) throw s.fail(403, "Only the invited guardian can confirm this relationship.");
-        if (data.decision === "CONFIRM") await eligible(db, row.campusId);
+        if (data.decision === "CONFIRM") {
+          await eligible(db, row.campusId);
+          if (!await db.gradeSchoolStudent.findFirst({ where: { id: row.studentId, campusId: row.campusId,
+            status: "ACTIVE", account: { status: "ACTIVE" } }, select: { id: true } })) throw s.fail(403, "Student unavailable.");
+        }
         const updated = await db.gradeSchoolGuardian.update({ where: { id: row.id }, data: { status: data.decision === "CONFIRM" ? "CONFIRMED" : "REVOKED", confirmedAt: data.decision === "CONFIRM" ? now() : null, version: { increment: 1 } } });
         await audit(db, actor, row.campusId, "GUARDIAN_" + data.decision, { guardianLinkId: row.id, studentId: row.studentId, guardianId: row.guardianId });
         return { id: updated.id, version: updated.version, status: updated.status };
@@ -346,7 +356,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
             return [registration.studentId, registration.id];
           }));
           if (absent.size) {
-            const guardians = await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: [...absent.keys()] }, status: "CONFIRMED", guardian: { status: "ACTIVE" } }, select: { id: true, studentId: true, guardianId: true } });
+            const guardians = await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: [...absent.keys()] }, status: "CONFIRMED", student: { status: "ACTIVE", account: { status: "ACTIVE" } }, guardian: { status: "ACTIVE" } }, select: { id: true, studentId: true, guardianId: true } });
             await notifyClass(db, guardians.map(guardian => ({ recipientId: guardian.guardianId, eventKey: `school-absence:${row.id}:${absent.get(guardian.studentId)}:${guardian.id}`, kind: "CAMPUS_ABSENCE",
               title: "A confirmed student's subject absence was finalized. View the Campus record.", href: "/learning?view=guardians", actorAccountId: actor.accountId })));
           }
@@ -376,7 +386,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async learnerReport(actor, registrationId, asGuardian = false) {
       return tx(async db => {
         await live(db, actor);
-        const where = { id: s.identifier(registrationId), status: "ACTIVE", student: { status: "ACTIVE", ...(asGuardian ? { guardians: { some: { guardianId: actor.accountId, status: "CONFIRMED" } } } : { accountId: actor.accountId }) } };
+        const where = { id: s.identifier(registrationId), status: "ACTIVE", student: { status: "ACTIVE", account: { status: "ACTIVE" }, ...(asGuardian ? { guardians: { some: { guardianId: actor.accountId, status: "CONFIRMED" } } } : { accountId: actor.accountId }) } };
         const registration = await db.gradeSchoolRegistration.findFirst({ where, include: registrationInclude });
         if (!registration) throw s.fail(403, "Active registration and authorized student or confirmed guardian access are required.");
         await eligible(db, registration.campusId);
