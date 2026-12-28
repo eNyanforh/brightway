@@ -76,7 +76,7 @@ Object.assign(process.env,{ PATH, HOME, TERM: TERM||"dumb", NODE_ENV:"developmen
   DATABASE_URL:url, DIRECT_URL:url, MFA_ENCRYPTION_KEY:cfg.key, MANAGEMENT_MFA_ENCRYPTION_KEY:cfg.staffKey,
   MANAGEMENT_EMAIL_SECRET:cfg.mail, EMAIL_VERIFICATION_SECRET:cfg.verify, EMAIL_FROM:"owner@example.invalid",
   RESEND_API_KEY:random(), R2_ACCOUNT_ID:random().slice(0,32), R2_ACCESS_KEY_ID:random(), R2_SECRET_ACCESS_KEY:random(),
-  R2_BUCKET:"bw-photo", R2_IDENTITY_BUCKET:"bw-identity", R2_POST_BUCKET:"bw-post", R2_MESSAGE_BUCKET:"bw-message",
+  CAMPUS_SCAN_ATTACHMENTS:"true",CAMPUS_PRIVATE_STORAGE:"true",R2_CAMPUS_BUCKET:"bw-campus",R2_BUCKET:"bw-photo", R2_IDENTITY_BUCKET:"bw-identity", R2_POST_BUCKET:"bw-post", R2_MESSAGE_BUCKET:"bw-message",
   R2_APPLICATION_BUCKET:"bw-application", MANUAL_IDENTITY_RETENTION_DAYS:"30",
   VIRTUAL_CAMPUS_PREVIEW_ENABLED:"true", VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS:Object.values(cfg.schools).join(",") });
 const object = (bucket,key) => dir+"/objects/"+createHash("sha256").update(bucket+"\0"+key).digest("hex");
@@ -116,11 +116,12 @@ S3Client.prototype.send = async function(command) {
 const { default:app } = await import("../src/app.js");
 const server = app.listen(5000,"127.0.0.1");
 await new Promise((resolve,reject)=>server.once("listening",resolve).once("error",reject));
-const web=spawn("../node_modules/.bin/vite",["--host","127.0.0.1","--port","5173","--strictPort"],{cwd:"../frontend",stdio:"inherit"});
-const close=()=>{web.kill();server.close();server.closeAllConnections();};
+const web=spawn("../node_modules/.bin/vite",["--host","127.0.0.1","--port","5173","--strictPort"],{cwd:"../frontend",stdio:"inherit",env:{PATH,HOME,NODE_ENV:"development"}});
+let closing=false;
+const close=()=>{closing=true;web.kill();server.close();server.closeAllConnections();};
 process.on("SIGINT",close);
 process.on("SIGTERM",close);
-web.once("exit",code=>{if(code)process.exitCode=code;server.close();});
+web.once("exit",code=>{if(code && !(closing && code===143))process.exitCode=code;server.close();});
 if(command==="check"){
   try {
     const origin="http://127.0.0.1:5173";

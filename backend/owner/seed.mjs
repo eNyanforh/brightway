@@ -1,6 +1,7 @@
 // Synthetic fixtures for a disposable, freshly migrated owner database only.
 import { randomUUID, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
+import { scholarshipCriteria } from "../../shared/scholarship-selection.mjs";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
 import { hashPassword } from "../src/modules/auth/password.js";
@@ -158,8 +159,9 @@ export async function seed(cfg, put) {
     await db.organizationPost.create({data:{organizationId:id,authorId:owner.accountId,requestKey:randomUUID(),body:"Welcome to "+name+". Meet our new cohort."}});
     const source=await db.program.create({data:{organizationId:id,authorId:owner.accountId,requestKey:randomUUID(),inputHash:"c".repeat(64),
       title:name+" studies",description:"A fictional practical learning program.",type:"SECONDARY",duration:"One year",field:"Education",studyMode:"ON_CAMPUS",countryCode:"LR",location:"Monrovia",requirements:"Practice application",status:"PUBLISHED"}});
-    await db.admissionCycle.create({data:{organizationId:id,programId:source.id,authorId:owner.accountId,requestKey:randomUUID(),inputHash:"d".repeat(64),
+    const cycle=await db.admissionCycle.create({data:{organizationId:id,programId:source.id,authorId:owner.accountId,requestKey:randomUUID(),inputHash:"d".repeat(64),
       title:"Open intake "+alias,opensAt:new Date(start),deadline:new Date(end),questions:[],status:"OPEN"}});
+    await db.admissionApplication.create({data:{cycleId:cycle.id,applicantId:friend.id,status:"SUBMITTED",answers:{},submittedAt:now}});
     let periodId,learner;
     if(alias==="school"){
       const configure=(kind,data)=>school.configure(owner,id,kind,data);
@@ -173,6 +175,11 @@ export async function seed(cfg, put) {
       await school.assign(owner,id,offering.id,{expectedVersion:1,username:people.teacher.username});
       const reg=await school.register(owner,id,{username:pupil.username,periodId,sectionId:section.id,source:"DIRECT"});
       await school.changeStatus(owner,id,"registration",reg.id,{expectedVersion:1,status:"ACTIVE"});
+      await school.createSchedule(owner,id,{offeringId:offering.id,weekday:1,startsAt:480,endsAt:540,room:"River 1"});
+      const assessment=await school.createSession(people.teacher.actor,id,"assessments",{offeringId:offering.id,title:"Number patterns",heldOn:today,maxScore:20,weight:20});
+      const records=[{registrationId:reg.id,score:16}];
+      await school.submit(people.teacher.actor,id,"assessments",assessment.id,{expectedVersion:1,finalize:false,records});
+      await school.submit(people.teacher.actor,id,"assessments",assessment.id,{expectedVersion:2,finalize:true,records});
       for(const [who,relationship] of [[parent,"PARENT"],[sponsor,"SPONSOR"]]){
         const link=await school.linkGuardian(owner,id,{studentId:reg.studentId,username:who.username,relationship});
         await school.guardianDecision(who.actor,link.id,{expectedVersion:1,decision:"CONFIRM"});
@@ -186,6 +193,7 @@ export async function seed(cfg, put) {
       const section=await cfg("sections",{intakeId:periodId,name:"Workshop A",capacity:20});
       const assignment=await tvet.assign(owner,id,{intakeId:periodId,username:people.instructor.username});
       await tvet.createAssessment(owner,id,{assignmentId:assignment.id,title:"Safe weld",kind:"COMPETENCY",heldOn:today});
+      await tvet.schedule(owner,id,{assignmentId:assignment.id,weekday:1,startsAt:480,endsAt:540,room:"Workshop"});
       await tvet.start(owner,id,periodId,{expectedVersion:(await db.tvetIntake.findUnique({where:{id:periodId}})).version});
       const reg=await tvet.enrol(owner,id,{username:trainee.username,intakeId:periodId,sectionId:section.id,source:"DIRECT"});
       await tvet.status(owner,id,"enrolments",reg.id,{expectedVersion:1,status:"ACTIVE"});
@@ -193,7 +201,7 @@ export async function seed(cfg, put) {
       await tvet.supporterDecision(sponsor.actor,link.id,{expectedVersion:1,decision:"CONFIRM"});
       await campus.financeConsent(trainee.actor,id,{engine,linkId:link.id,action:"GRANT",expires:new Date(end).toISOString(),requestKey:randomUUID()});
     }else{
-      const issue=(kind,data)=>campus.degreeChange(owner,id,kind,data);
+      const issue=(kind,data,actor=owner)=>campus.degreeChange(actor,id,kind,data);
       await issue("settings", { prefix: "BWU", includeYear: true, width: 6, maxCredits: 18, subtype: "UNIVERSITY", timezone: "Africa/Monrovia" });
       const faculty = await issue("faculty", { code: "ENG", name: "Engineering" });
       const department = await issue("department", { code: "CSE", name: "Computer Science", facultyId: faculty.id });
@@ -207,6 +215,8 @@ export async function seed(cfg, put) {
       await issue("status",{studentId,expected:"REGISTERED",status:"ACTIVE"});
       await issue("registerTerm",{termId,studentId,curriculumId});
       await issue("enroll",{studentId,offeringId});
+      const {id:moduleId}=await issue("module",{offeringId,title:"Getting started",published:true,position:1},people.lecturer.actor);
+      await issue("lesson",{offeringId,moduleId,title:"First steps",body:"Write a short program that prints your initials.",position:1,published:true,minutes:10},people.lecturer.actor);
       periodId=termId;learner=student;
     }
     const change=data=>campus.financeChange(owner,id,{engine,requestKey:randomUUID(),...data});
@@ -233,8 +243,14 @@ export async function seed(cfg, put) {
 
   for(const type of ["JOB","SCHOLARSHIP","CHALLENGE","EVENT"]){
     const actor=people.school.actor,id=cfg.schools.school;
-    const draft=await service.create(actor,id,listing(type));
-    await service.setStatus(actor,id,draft.id,{expectedVersion:draft.version,status:"PUBLISHED"});
+    const body=listing(type);
+    if(type==="JOB")Object.assign(body.details,{eligibilityVersion:1,education:"NO_FORMAL_EDUCATION",vacancies:2,applicationLimit:20});
+    const draft=await service.create(actor,id,body);
+    const post=await service.setStatus(actor,id,draft.id,{expectedVersion:draft.version,status:"PUBLISHED"});
+    if(type!=="JOB")await service.saveApplication(friend.actor,post.id,{
+      action:"SUBMIT",shareProfile:true,expectedOpportunityVersion:post.version,expectedVersion:0,answers:{},
+      ...(type==="SCHOLARSHIP"?{scholarshipDeclarations:Object.fromEntries(scholarshipCriteria(post.details||{}).map(c=>[c.id,"MEETS"]))}:{})
+    });
   }
   await db.session.deleteMany({where:{accountId:{in:Object.values(people).map(p=>p.id)}}});
   await db.managementSession.delete({where:{id:session.id}});
