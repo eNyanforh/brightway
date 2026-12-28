@@ -75,3 +75,9 @@ Record SHA/image digest, environment, UTC date, migration IDs, observed results 
 ## Validation scope
 
 The new unit checks validate fail-closed environment checks, dedicated lock acquisition/release/skip/failure paths and composition with existing retention behavior. A separate GitHub workflow builds both container targets and probes local HTTPS/SPA/API routing, management/help direct links, wrong-realm unauthenticated cookie rejection and untrusted-Origin rejection with synthetic configuration, without starting cleanup or calling cloud databases/email/storage. Its actual result must be checked for the implementing commit. CI does not provision hosting or prove a deployed environment, certificate trust, external alert delivery, restore or live payment readiness.
+
+## Audit role check before supervised testing
+
+After a separately authorized staging migration, use the restricted application connection with a locally configured PostgreSQL service. Run `psql -X -v ON_ERROR_STOP=1 -f deploy/staging/check-audit-role.sql` as the actual runtime login. Record only the candidate SHA, UTC time, role alias and outcome. Stop on an error. The check reads catalog permissions and makes no changes.
+
+Use separate owner, migration and runtime roles. The listed audit tables require SELECT and INSERT without table ownership, destructive grants or inherited mutation rights. Only ManualIdentityAudit.note requires column UPDATE for existing evidence cleanup. Database triggers constrain that change to clearing feedback for a purged attempt. Confirm the runtime cannot assume an owner or elevated role, change replication settings or disable triggers. Verify backup restoration and the cleanup job separately. The synthetic role exercise rolls back in an isolated Actions database. It cannot certify a hosted login.

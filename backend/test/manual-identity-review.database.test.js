@@ -697,7 +697,11 @@ test("database manual identity requests serialize retries and decisions, revoke 
     assert.equal(await db.manualIdentityAttempt.count({ where: { requestId } }), 2);
     await db.managementStaff.update({ where: { id: reviewer.id }, data: { capabilities: [] } });
     await assert.rejects(reviews.detail(reviewer.id, session.id, requestId), { status: 403 });
-    await db.manualIdentityAudit.updateMany({ where: { requestId, action: "DECIDED" }, data: { note: "Legacy private decision feedback" } });
+    const originalDecision = await db.manualIdentityAudit.findFirstOrThrow({ where: { requestId, action: "DECIDED" } });
+    const legacyFeedback = await db.manualIdentityAudit.create({ data: { requestId, attemptId: originalDecision.attemptId,
+      actorId: reviewer.id, targetAccountId: owner.id, action: "LEGACY_FEEDBACK", note: "Legacy private decision feedback" } });
+    await assert.rejects(db.manualIdentityAudit.update({ where: { id: legacyFeedback.id }, data: { note: null } }), /immutable/);
+    await assert.rejects(db.manualIdentityAudit.update({ where: { id: originalDecision.id }, data: { actorId: owner.id } }), /immutable/);
     date = new Date(+date + 31 * 86400000);
     await reviews.cleanup();
     assert.equal((await reviews.owner(owner.id)).status, "EXPIRED");
@@ -705,6 +709,8 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const attempts = await db.manualIdentityAttempt.findMany({ where: { requestId } });
     assert(attempts.every((row) => row.snapshot === null && row.note === null && row.purgedAt));
     assert.equal(await db.manualIdentityAudit.count({ where: { requestId, note: { not: null } } }), 0);
+    assert.deepEqual(await db.manualIdentityAudit.findUniqueOrThrow({ where: { id: originalDecision.id } }), originalDecision);
+    await assert.rejects(db.manualIdentityAudit.update({ where: { id: legacyFeedback.id }, data: { note: "Redacted feedback" } }), /immutable/);
     assert.equal(await db.manualIdentityAudit.count({ where: { requestId, action: "DECIDED" } }), 1);
     // Prisma's @updatedAt uses wall-clock time. Align only these synthetic rows
     // with the injected test clock before exercising the deletion grace period.
