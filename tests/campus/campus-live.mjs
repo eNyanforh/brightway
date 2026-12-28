@@ -183,6 +183,30 @@ test("activate campus, invite a learner and accept without acquiring staff acces
       expectedGrantVersion:0, scope:"HIGHER_EDUCATION", permission:"organization.campus.teach", enabled:true }, "PUT");
     const room = await degree("offering", { courseId:course.id, termId:term.id, section:"A", username:lecturer.username, mode:"ONLINE",
       capacity:20, room:"Online", weekday:1, startMinute:480, endMinute:540 });
+    // A section duty alone must provide an institutional path without granting teaching access.
+    const delegate = await account("delegate");
+    const offer = await staff.invite(owner.id, owner.sessionId, id, {
+      username: delegate.username, expectedStaffVersion: (await db.organization.findUniqueOrThrow({ where: { id } })).staffVersion,
+      permissions: [], idempotencyKey: randomUUID(),
+    });
+    await staff.respond(delegate.id, delegate.sessionId, offer.id, { expectedVersion: offer.version, decision: "ACCEPT" });
+    const assignment = await degree("duty", { offeringId: room.id, username: delegate.username, duty: "ASSISTANT" });
+    await signIn(delegate);
+    const scoped = await api("/workspace/overview", undefined, "GET");
+    expect(scoped.areas.map(area => area.key)).toEqual(["overview", "degree"]);
+    expect(scoped.enginePermissions.HIGHER_EDUCATION).toEqual([]);
+    await page.goto(`/campus/${id}`);
+    await page.getByRole("link", { name: "Open Higher education" }).click();
+    await expect(page.locator("summary").filter({ hasText: "Propose draft module" })).toBeVisible();
+    await expect(page.getByText("Teaching tools")).toHaveCount(0);
+    await signIn(owner);
+    await degree("revokeDuty", { id: assignment.id });
+    await signIn(delegate);
+    await api("/workspace/overview", undefined, "GET", true);
+    await page.reload();
+    await expect(page.locator(".bw-degree [role=alert]")).toContainText("Degree workspace access denied");
+    await expect(page.getByText("Propose draft module")).toHaveCount(0);
+    await signIn(owner);
     const student = await degree("student", { username:learner.username, curriculumId:curriculum.id });
     expect(student.number).toMatch(/^BWU-[0-9]{4}-000001$/);
     await degree("status",{ studentId:student.id, expected:"REGISTERED", status:"ACTIVE" });
