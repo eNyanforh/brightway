@@ -1,3 +1,9 @@
+### Agent 4 · rollback compatibility · 28 December 2026
+
+At 070d0dd61d12291346410323de56f7e49c983efa, [combined job](https://github.com/eNyanforh/brightway/actions/runs/52385262199/job/162035763327) passed six browser cases and the restored manifest comparisons, then failed schema equality at line 40. [SQL job](https://github.com/eNyanforh/brightway/actions/runs/52385262297/job/162035763975) passed 110/110 twice with zero skips. S14.03 retains scoped browser credit. No new row closed. Verify the successor and its rollback probe on draft #246.
+
+The previous application stays pinned at 7f99c6344ecef146e4696d331e79366ac7acc974. Only PeopleDismissal and its two relations differ in the schema. The combined workflow pins both schema digests and compares lockfiles. Generate the prior client for the read-only probe, then regenerate the current client for private file restoration. Both schema checks and both generation commands passed locally. D14 instructions in ROLE_CASES.md and campus-higher-education.md now align with the engine-specific register permission.
+
 # Agent 4 · 28 December 2026 · draft #246
 
 Use HANDOVER.md and PROGRESS.md for the latest evidence. Confirm the exact remote head and all seven runs. Keep witnessed and hosted gates open.

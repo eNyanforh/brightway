@@ -10,6 +10,10 @@ V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFI
 
 Implementation 97/102 (95.1%). Verification 85/102 (83.3%). Human sign-off remains separate.
 
+### Agent 4 · rollback compatibility · 28 December 2026
+
+At 070d0dd61d12291346410323de56f7e49c983efa, [combined job](https://github.com/eNyanforh/brightway/actions/runs/52385262199/job/162035763327) passed six browser cases and the restored manifest comparisons, then failed schema equality at line 40. [SQL job](https://github.com/eNyanforh/brightway/actions/runs/52385262297/job/162035763975) passed 110/110 twice with zero skips. S14.03 retains scoped browser credit. No new row closed. Verify the successor and its rollback probe on draft #246.
+
 ### Agent 4 · 28 December 2026 · automated evidence
 
 S14.03 has scoped combined evidence at 1790f41102539f14b913bf46a0d59877a8afbf4e. S01.06, S02.01, S02.06, S03.02, S05.05, S05.06, S06.01 and S06.04 use the automated cases in their rows. See [progress](../development/virtual-campus/PROGRESS.md) for local tests, exclusions and synthetic scope. No hosted acceptance or institutional credit. Earlier counts and open items below are historical.
@@ -18,7 +22,7 @@ S14.03 has scoped combined evidence at 1790f41102539f14b913bf46a0d59877a8afbf4e.
 
 S06.05 and S06.06 verified for automated scope at 4006cb43cb19cdb7192e27a804ca70176282334b. [Fresh and restored PostgreSQL](https://github.com/eNyanforh/brightway/actions/runs/52381836949/job/162024092438) each passed 109 with zero skips, including learning.database.test.js and global-journey.js. The Event case covers both authorized and unauthorized reviewers, revocation, applicant status and notification isolation.
 
-D14 / S14.01 / S14.03 follow-up adds separate engine registration grants and two browser application paths in tests/acceptance/organization-journey.mjs. See PROGRESS.md for local evidence. S14.03 and S14.07 remain partial pending full candidate journeys and representative workload inputs respectively.
+D14 / S14.01 / S14.03 follow-up adds separate engine registration grants and two browser application paths in tests/acceptance/organization-journey.mjs. See PROGRESS.md for local evidence. S14.03 subsequently passed its scoped combined journeys. S14.07 remains partial.
 
 S01.08 / S14.03 · [Job 162015903610](https://github.com/eNyanforh/brightway/actions/runs/52379442407/job/162015903610) at 9edeaad4221f12520d6160588e5c19aecffe5abe passed five cases but mobile failed on a late route.fulfill after route.fetch. Only tests/acceptance/signup-publication.mjs and three documents changed since 504bb99. Use the existing Vite proxy for real routes and inspect browser responses. No new verification credit.
 

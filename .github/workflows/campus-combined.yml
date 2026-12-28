@@ -101,7 +101,14 @@ jobs:
       - name: Verify prior Campus service against restored synthetic data
         run: |
           cmp package-lock.json previous/package-lock.json
-          cmp backend/prisma/schema.prisma previous/backend/prisma/schema.prisma
+          # Pin both reviewed schemas. Only the additive PeopleDismissal model
+          # and its two Account relations differ. Fail on any further drift.
+          sha256sum --check --strict <<'SCHEMAS'
+          d302d43b3dbb431dc17e49c7ee4eee8f3eb6374a7fc45b1ced09f084f1b8660f  previous/backend/prisma/schema.prisma
+          fd53ab1823969f92cf4d7e2380e3a1f5d2c427b63222d6734fba396c7923eb02  backend/prisma/schema.prisma
+          SCHEMAS
+          (cd backend && npx --no-install prisma generate --schema ../previous/backend/prisma/schema.prisma)
           node backend/test-support/campus-rollback.mjs
+          (cd backend && npx --no-install prisma generate)
       - name: Restore private classroom bytes and verify access on the clone
         run: node backend/test-support/campus-object-restore.mjs

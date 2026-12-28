@@ -88,7 +88,7 @@ Continue in numeric order through #226. These PRs use a single checkout of the c
 
 | Operation under degree | Authority | Restriction |
 |---|---|---|
-| place | Academic manager or registrar | Matched unused accepted application and curriculum, then separate activation |
+| place | Degree registrar grant | Matched unused accepted application and curriculum, then separate activation |
 | appoint, revokeAppointment | Primary administrator | Current enabled organization staff. Membership revision change invalidates leadership access |
 | requirement, priorCredit, releaseCourse | Academic manager | Same institution and curriculum, no self-awards, immutable evidence reference |
 | window, cancelWindow, closeTerm | Academic manager | No conflicting windows. Closed periods disable room access |
