@@ -1,3 +1,3 @@
 # Exclusive Virtual Campus ownership
 
-On 2026-12-28 the project owner explicitly transferred both Campus workstreams from Developers 1 and 2 to AGENT 3. AGENT 3 is the sole active implementation developer. AGENTS 4 and 5 stand by. Branch integration/agent3-campus-245, draft #246. Claim parent 458f5aa08dc4d4d64a6ef815f221ae9018a56977. Use expected SHA fast-forward updates. Preserve all earlier source branches. No merge or deployment without explicit owner approval.
+On 2026-12-28 the owner transferred all three workstreams to Agent 4 as sole active developer. Preserve previous branches. Draft #246 targets main from integration/agent3-campus-245. Only fast-forward from a verified remote head. No merge, deployment or production data access. See PROGRESS.md.

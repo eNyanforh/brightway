@@ -284,7 +284,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal(await db.gradeSchoolStudent.count({ where: { accountId: learner.id } }), 0);
       await assert.rejects(campus.workspace(learner.actor, school.id), { status: 403 });
     });
-    await t.test("degree and TVET coexist with private rosters, numbering, lessons and suspension", async () => {
+    await t.test("degree and TVET coexist with private rosters, numbering, lessons and suspension", async (degreeTest) => {
       const school = await org(owner, "LR");
       const start = await campus.setup(owner.actor, school.id, { enabledEngines: ["HIGHER_EDUCATION", "TVET"], displayName: "College", expectedVersion: 0, contactEmail: null });
       await campus.activate(owner.actor, school.id, { expectedVersion: start.version });
@@ -408,6 +408,44 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.equal((await queue()).length,0);
       await assert.rejects(issue("enroll", { studentId: students[1].id, offeringId }), { status: 409 });
       const room = actor => campus.degreeRoom(actor, school.id, offeringId);
+      await degreeTest.test("Degree assessments serialize attempts, isolate drafts and preserve corrected results", async () => {
+        const deadline = new Date(now().getTime()+1000);
+        const closed = createCampusService({prisma:db, now:()=>deadline});
+        const atDeadline = (kind, body, actor=owner.actor) => closed.degreeChange(actor, school.id, kind, body);
+        const task = {offeringId, title:"Analysis", instructions:"Explain.", maximum:100, kind:"EXAM",deadline:deadline.toISOString()};
+        await assert.rejects(issue("publishTask",task,one.actor),{status:403});
+        const {id:taskId} = await issue("publishTask",task);
+        const answer = {offeringId,taskId,answer:"A private answer"};
+        await assert.rejects(issue("submitTask",answer,two.actor));
+        await assert.rejects(issue("submitTask",{...answer,taskId:randomUUID()},one.actor),{status:404});
+        await Promise.all([1,2].map(()=>issue("submitTask",answer,one.actor)));
+        const [published] = (await room(one.actor)).tasks;
+        assert.equal(published.closed,false);
+        assert.deepEqual(published.attempts.map(a=>a.revision),[2,1]);
+        await assert.rejects(atDeadline("submitTask",answer,one.actor),{status:409});
+        const read = () => closed.degreeRoom(one.actor,school.id,offeringId);
+        assert.equal((await read()).tasks[0].closed,true);
+        const target = {offeringId,taskId,studentId};
+        const draft = {...target,expected:0,attempt:2,points:80,feedback:"First draft"};
+        await assert.rejects(atDeadline("draftMark",draft,one.actor),{status:403});
+        await assert.rejects(atDeadline("draftMark",{...draft,points:101}),{status:409});
+        await atDeadline("draftMark",draft);
+        assert.deepEqual((await read()).tasks[0].marks,[]);
+        const release = await atDeadline("releaseMark",{...target,expected:1});
+        assert.equal((await read()).tasks[0].marks[0].feedback,draft.feedback);
+        const result = {offeringId,studentId,expected:0,markIds:[release.id],reason:""};
+        const original = await atDeadline("publishResult",result);
+        await assert.rejects(atDeadline("publishResult",result),{status:409});
+        await atDeadline("draftMark",{...draft,expected:2,points:85,feedback:"Revised"});
+        assert.equal((await read()).tasks[0].marks[0].points,80);
+        const corrected = await atDeadline("releaseMark",{...target,expected:3});
+        const revision = {...result,expected:1,markIds:[corrected.id]};
+        await assert.rejects(atDeadline("publishResult",revision),{status:409});
+        await atDeadline("publishResult",{...revision,reason:"Rechecked answer"});
+        assert.deepEqual((await read()).results.map(r=>[r.revision,r.grade]),[[2,"A"],[1,"B"]]);
+        await assert.rejects(db.degreeAttempt.delete({where:{id:published.attempts[0].id}}),/append-only/);
+        await assert.rejects(db.degreeResult.update({where:{id:original.id},data:{grade:"F"}}),/append-only/);
+      });
       await assert.rejects(room(two.actor));
       await assert.rejects(campus.degreeDashboard(one.actor, outside.id), { status: 403 });
       const { id: moduleId } = await issue("module", { offeringId, title: "Unit", published: true, position: 1 });
@@ -600,6 +638,11 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
     await db.organizationInvitation.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.organizationStaffAudit.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.campusStudentInvitation.deleteMany({ where: { campusId: { in: organizations } } });
+    await db.$transaction(async tx=>{
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      for (const model of ["degreeResult","degreeMark","degreeAttempt","degreeTask"])
+        await tx[model].deleteMany({where:{campusId:{in:organizations}}});
+    });
     await db.degreeReport.deleteMany({where:{campusId:{in:organizations}}});
     await db.degreePost.deleteMany({where:{campusId:{in:organizations},parentId:{not:null}}});
     for (const entity of ["Exception","Revision","Duty","Sitting","Registration","Appointment","Window","Requirement","PriorCredit","Resource","Meeting","Attendance","Post","Progress","Lesson","Module","Enrollment","Offering","Student","Course","Term","Year","Curriculum","Program","Department","Faculty","Settings"]) {

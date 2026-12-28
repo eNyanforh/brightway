@@ -11,6 +11,11 @@ const username = z.string().trim().toLowerCase().regex(/^[a-z0-9_]{3,30}$/);
 const unit = { code, name: label };
 const form = z.strictObject;
 export const degreeInputs = Object.freeze({
+  publishTask: form({offeringId:id, title:label, instructions:body, kind:z.enum(["ASSIGNMENT","EXAM","QUIZ"]), maximum:count, deadline:date}),
+  submitTask: form({offeringId:id, taskId:id, answer:body}),
+  draftMark: form({offeringId:id, taskId:id, studentId:id, expected:z.int().nonnegative(), attempt:z.int().nonnegative(), points:z.int().nonnegative(), feedback:body}),
+  releaseMark: form({offeringId:id, taskId:id, studentId:id, expected:count}),
+  publishResult: form({offeringId:id, studentId:id, expected:z.int().nonnegative(), markIds:z.array(id).min(1).max(500), reason:z.string().trim().max(500)}),
   settings: form({
     subtype: z.enum(["UNIVERSITY","COLLEGE","COMMUNITY_COLLEGE","PROFESSIONAL"]),
     timezone: label.refine(timeZone => {

@@ -1,2 +1,4 @@
 # Handover
+Current handover is in PROGRESS.md. The following Agent 3 note is historical.
+
 See AGENT_LOCK.md, ACTIVE_TASK.md and PROGRESS.md. Historical handover: ../campus-integration.md. Inherited candidate 458f5aa0 passed seven workflows/ten jobs. No source branch changes. Exact next action: inspect degree, Grade School and TVET services, existing authorization and acceptance contracts. Implement only verified gaps. All CI and local results apply to their recorded revisions; keep hosted and manual acceptance unresolved.

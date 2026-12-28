@@ -1,3 +1,4 @@
+import { assessmentData, changeAssessment } from "./degree-assessments.js";
 import { changeSession, checkMovedClasses, reserveAgainstMoves } from "./degree-exceptions.js";
 import { reviseCatalog, reschedule } from "./degree-catalog.js";
 import { changeDuty } from "./degree-duties.js";
@@ -227,7 +228,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     const meetings = sessions.map(({ url, ...session }) => ({ ...session,
       ...(!session.cancelled && session.startsAt <= now() && session.endsAt > now() && { url }),
     }));
-    return { offering, instructor, modules, posts, reports, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, media: !!(materialStorage?.media && materialStorage?.scan), uploads: !!materialStorage };
+    return { ...await assessmentData(db, scope, instructor ? null : me.id, now), offering, instructor, modules, posts, reports, attendance: attendance.slice(0,500), truncated: attendance.length > 500, history, amend: instructor && registrar, roster, meetings, media: !!(materialStorage?.media && materialStorage?.scan), uploads: !!materialStorage };
   }
 
   async function change(ctx, kind, data) {
@@ -245,6 +246,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     }
     if (kind === "appoint" || kind === "revokeAppointment") return changeAppointment(ctx,kind,data);
     if (!settings) throw fail(409, "Configure the institution before continuing.");
+    if (["publishTask","submitTask","draftMark","releaseMark","publishResult"].includes(kind)) return changeAssessment(ctx,kind,data,now);
     if (["duty","revokeDuty","propose","sitting","cancelSitting"].includes(kind)) return changeDuty(ctx,kind,data,active,now());
     if (kind === "grading" || kind === "registerTerm") {
       if (!registrar || (kind === "grading" && !manager)) throw denied();

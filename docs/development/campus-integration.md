@@ -1,6 +1,6 @@
 # Campus integration and handover
 
-AGENT 3 owns both Virtual Campus workstreams by explicit owner transfer on 2026-12-28. Source branches remain preserved. See [current lock](virtual-campus/AGENT_LOCK.md). The draft PR records its current SHA and workflow results. AGENTS 4 and 5 remain on standby.
+Agent 4 now owns both Campus workstreams and integration. See [current lock](virtual-campus/AGENT_LOCK.md). Entries below are historical.
 
 ## Integration checkpoint, 28 December 2026
 

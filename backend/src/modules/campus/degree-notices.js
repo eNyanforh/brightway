@@ -1,4 +1,7 @@
 const messages = {
+  publishTask: "A new assessment is available.",
+  releaseMark: "Assessment feedback is available.",
+  publishResult: "Your course result is available.",
   sitting: "An examination has been scheduled.",
   cancelSitting: "An examination has been cancelled.",
   moveClass:"A class has been rescheduled.",

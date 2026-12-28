@@ -1,2 +1,3 @@
 # Active task
-AGENT 3, integration/agent3-campus-245, draft #246. Inherit the verified integrated candidate. Complete outstanding approved Campus MVP requirements using shared identity, preview gates and scoped service permissions. Start with learner assignment distribution, immutable submission attempts and feedback, followed by progression and separate institutional finance. Validate actual current implementation before adding scope. Degree foundation automation passed; real foundation acceptance and hosted/manual gates remain deferred. Preserve existing production restrictions. No merge or deployment.
+
+Agent 4 owns assessment recovery. Follow PROGRESS.md for the current checkpoint and outstanding acceptance work.

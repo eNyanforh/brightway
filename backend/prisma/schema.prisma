@@ -3268,6 +3268,7 @@ model DegreeStudent {
 }
 
 model DegreeOffering {
+  tasks DegreeTask[]
   exceptions DegreeException[]
   revision Int @default(1)
   duties DegreeDuty[]
@@ -3302,6 +3303,9 @@ model DegreeOffering {
 }
 
 model DegreeEnrollment {
+  attempts DegreeAttempt[]
+  marks DegreeMark[]
+  results DegreeResult[]
   id String @id @default(uuid())
   campusId String
   engine CampusEngine @default(HIGHER_EDUCATION)
@@ -3633,4 +3637,69 @@ model ChallengeUploadCleanup {
   attempts Int @default(0)
   retryAt DateTime
   @@index([retryAt])
+}
+
+model DegreeTask {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  title String
+  instructions String
+  kind String
+  maximum Int
+  deadline DateTime
+  createdAt DateTime @default(now())
+  attempts DegreeAttempt[]
+  marks DegreeMark[]
+  @@unique([campusId,offeringId,id])
+}
+
+model DegreeAttempt {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  studentId String
+  taskId String
+  task DegreeTask @relation(fields:[campusId,offeringId,taskId],references:[campusId,offeringId,id],onDelete:Restrict,onUpdate:Restrict)
+  enrollment DegreeEnrollment @relation(fields:[campusId,offeringId,studentId],references:[campusId,offeringId,studentId],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  answer String
+  submittedAt DateTime
+  @@unique([taskId,studentId,revision])
+}
+
+model DegreeMark {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  studentId String
+  taskId String
+  task DegreeTask @relation(fields:[campusId,offeringId,taskId],references:[campusId,offeringId,id],onDelete:Restrict,onUpdate:Restrict)
+  enrollment DegreeEnrollment @relation(fields:[campusId,offeringId,studentId],references:[campusId,offeringId,studentId],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  attempt Int
+  points Int
+  feedback String
+  released Boolean
+  createdAt DateTime @default(now())
+  @@unique([taskId,studentId,revision])
+}
+
+model DegreeResult {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  studentId String
+  enrollment DegreeEnrollment @relation(fields:[campusId,offeringId,studentId],references:[campusId,offeringId,studentId],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  reason String
+  earned Int
+  maximum Int
+  grade String
+  gradePoints String
+  scale String
+  markIds String[]
+  createdAt DateTime @default(now())
+  @@unique([campusId,offeringId,studentId,revision])
 }
