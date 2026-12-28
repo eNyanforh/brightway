@@ -128,3 +128,9 @@ Add staff profile view context through OrganizationStaff, PublicPersonPage, AppR
 ## Owner ratification · 28 December 2026
 
 A06 records all 15 decisions. Branch parent 32eb4fbc01e0694d2269634b8bb9f7349aae1442 failed PostgreSQL job 161874977155. Correct the required Organization.verifiedAt filter in notifications.service.js and enforce master §§2, 11 and 32 on new public comments in organization-posts.service.js. Exercise learning.database.test.js, manual-identity-review.database.test.js and organization-staff.database.test.js with npm run test:database in backend and both Node regressions. See draft #246 for candidate SHA, commands, evidence and remaining gates.
+
+## S01.08 · S04.04 · S05.01 · S14.03 · 28 December 2026
+
+276529292a005fbddf330036c45efab4eb641645 records D01–15 and fixes staff profile access and public comment eligibility. Extend backend/test/manual-identity-review.database.test.js from signup through identity review to publication with a synthetic inbox, photo processor, saved profile and credential fixtures. Keep the original missing-birth-date repair case. Database evidence only. Run npm run test:database from backend on an isolated migrated database and review the exact #246 workflow runs. Remaining tasks include a complete browser journey and D14 authorization tests. No hosted or institutional sign-off.
+
+D14 · backend/test/campus-registrar-scope.test.js checks Degree permission resolution, active membership, disabled engines, scope separation and revocation under node --test. School and TVET registration route policy still needs review. This test confers no new rights.

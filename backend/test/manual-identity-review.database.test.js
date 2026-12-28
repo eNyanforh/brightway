@@ -1,3 +1,7 @@
+import { createRegistrationService } from "../src/modules/auth/registration.service.js";
+import { createSignupEmailService } from "../src/modules/auth/signup-email.service.js";
+import { createPhotoService, draftHash } from "../src/modules/photos/photo.service.js";
+import { createHmac } from "node:crypto";
 import { seedOrganizationProfile, clearOrganizationProfiles } from "../test-support/organization-profile-seed.js";
 import { managementStaffFixture, managementSessionFixture, cleanupManagementFixtures } from "../test-support/management-database-fixture.js";
 import { createOrganizationPosts } from "../src/modules/posts/organization-posts.service.js";
@@ -37,16 +41,43 @@ test("database manual identity requests serialize retries and decisions, revoke 
   const posts = createOrganizationPosts({ ...config, media: postMedia });
   const moderation = createMemberPostModeration(config);
   const uploads = createManualIdentityEvidenceService({ ...config, processImage: async () => ({ bytes: Buffer.from("test image"), width: 640, height: 480 }) });
+  // Use a dedicated synthetic inbox and storage so identity evidence purge counts stay independent.
+  const email = `owner_${marker}@example.invalid`, secret = randomUUID();
+  const limitId = createHmac("sha256", secret).update(email).digest("hex") + ":" + Math.floor(+date / 3600000);
+  let delivered, token;
+  const photos = createPhotoService({ prisma: db, now: config.now,
+    storage: { check() {}, async put(key, bytes) { assert.ok(key && bytes.length); } },
+    process: async bytes => ({ bytes, width: 640, height: 640 }),
+  });
+  const verification = createSignupEmailService({ prisma: db, now: config.now, secret,
+    sender: { check() {}, async send(message) { delivered = message; } },
+  });
+  const register = createRegistrationService({ prisma: db, photos, verification });
   try {
-    for (const label of ["owner"]) accounts.push(await db.account.create({ data: {
-      username: `${label}_${marker.replaceAll("-", "")}`, email: `${label}_${marker}@example.invalid`, passwordHash, emailVerifiedAt: date,
-      person: { create: { firstName: "Sample", lastName: label, birthDate: label === "owner" ? null : new Date("2000-01-01"), gender: "MALE", phoneNumber: "+231770000000" } },
-    } }));
+    ({ token } = await photos.begin());
+    const asset = await photos.uploadDraft(token, Buffer.from("synthetic portrait"), "image/jpeg");
+    const input = { ...asset, email, username: "owner_" + marker.slice(0, 8), password: ownerPassword,
+      firstName: "Sample", lastName: "owner", countryCode: "US", gender: "MALE", birthDate: "2000-01-01" };
+    await assert.rejects(register(input, token), { status: 403 });
+    await verification.request(token, email);
+    assert.equal(delivered.email, email);
+    assert.match(delivered.code, /^\d{6}$/);
+    await verification.verify(token, email, delivered.code);
+    const registered = await register(input, token);
+    accounts.push(await db.account.findUniqueOrThrow({ where: { id: registered.id } }));
+    photo = await db.photoAsset.findUniqueOrThrow({ where: { id: asset.photoAssetId } });
+    assert.equal(photo.state, "CLAIMED");
+    assert.equal(photo.personId, registered.person.id);
+    assert.ok(registered.emailVerifiedAt);
+    const created = await db.profile.findUniqueOrThrow({ where: { personId: registered.person.id } });
+    assert.equal(created.photoId, photo.id);
+    assert.equal(created.countryCode, "US");
+    // Exercise the existing legacy repair path on this same account before review.
+    await db.person.update({ where: { id: registered.person.id }, data: { birthDate: null, phoneNumber: "+231770000000" } });
     accounts.push(await managementStaffFixture(db, { username: `reviewer_${marker.replaceAll("-", "").slice(0, 12)}`, email: `reviewer_${marker}@example.invalid` }, ["identity-reviewer", "moderation-agent"], date));
     const [owner, reviewer] = accounts;
-    photo = await db.photoAsset.create({ data: { personId: owner.personId, storageKey: `test-photo-${marker}`, state: "CLAIMED", expiresAt: new Date(+date + 86400000) } });
-    const profile = await db.profile.create({ data: {
-      version: 1, personId: owner.personId, photoId: photo.id, countryCode: "US", locality: "City", headline: "Developer", careerFieldMode: "EXPLORING", skills: ["JavaScript"], interests: ["Technology"],
+    const profile = await db.profile.update({ where: { id: created.id }, data: {
+      version: 1, locality: "City", headline: "Developer", careerFieldMode: "EXPLORING", skills: ["JavaScript"], interests: ["Technology"],
       educationMode: "RECORDS", experienceMode: "RECORDS",
       educationRecords: { create: { institution: "Fixture school", qualification: "Diploma", startMonth: "2018-09", endMonth: "2020-06", current: false, description: "", status: "VERIFIED" } },
       experienceRecords: { create: { organization: "Fixture employer", role: "Developer", type: "EMPLOYMENT", startMonth: "2020-07", endMonth: "2023-06", current: false, description: "", status: "VERIFIED" } },
@@ -710,7 +741,14 @@ test("database manual identity requests serialize retries and decisions, revoke 
       await db.session.deleteMany({ where: { accountId: { in: ids } } });
       await db.mfaFactor.deleteMany({ where: { accountId: { in: ids } } });
       await db.profile.deleteMany({ where: { personId: { in: people } } });
-      if (photo) await db.photoAsset.delete({ where: { id: photo.id } });
+      if (token) {
+        const draft = await db.signupDraft.findUnique({ where: { tokenHash: draftHash(token) } });
+        if (draft) {
+          await db.photoAsset.deleteMany({ where: { draftId: draft.id } });
+          await db.signupDraft.delete({ where: { id: draft.id } });
+        }
+      }
+      await db.signupEmailDeliveryLimit.deleteMany({ where: { id: limitId } });
       await db.account.deleteMany({ where: { id: { in: ids } } });
       await db.person.deleteMany({ where: { id: { in: people } } });
     } finally { await db.$disconnect(); }
