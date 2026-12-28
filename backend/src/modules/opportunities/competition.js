@@ -521,7 +521,7 @@ export async function processCompetitions(db, time = new Date()) {
  CASE WHEN e.state='APPROVED' THEN o.deadline ELSE o."competitionCutoff" END,'/opportunities/'||o.id
  FROM "ChallengeSeat" seat JOIN "ChallengeEntry" e ON e.id=seat."entryId"
  WHERE seat."opportunityId"=o.id AND seat.state='ACTIVE'
- AND ((e.state='APPROVED' AND NOT e.submitted AND o.deadline<=${horizon})
+ AND ((e.state='APPROVED' AND e.round=1 AND NOT e.submitted AND o.deadline<=${horizon})
  OR (e.state IN ('DRAFT','RETURNED') AND NOT o."registrationClosed" AND o."competitionCutoff">${time} AND o."competitionCutoff"<=${horizon}))
  AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
  UNION ALL
@@ -533,5 +533,29 @@ export async function processCompetitions(db, time = new Date()) {
  ) t WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
  AND EXISTS(SELECT FROM "OrganizationRequest" rq WHERE rq.id=org."requestId" AND rq.status='APPROVED')
  AND (o.deadline<=${horizon} OR o."competitionCutoff" BETWEEN ${time} AND ${horizon})
+ ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
+  // Later rounds have their own local cutoffs, after the initial listing closes.
+  await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
+ SELECT gen_random_uuid()::text,seat."accountId",
+   'competition:Round:'||o.id||':'||e.round||':'||r.due::text,
+   'CHALLENGE','Round '||e.round||' closes within 24 hours · '||left(o.title,140),
+   '/opportunities/'||o.id
+ FROM "ChallengeEntry" e
+ JOIN "ChallengeSeat" seat ON seat."entryId"=e.id AND seat.state='ACTIVE'
+ JOIN "Opportunity" o ON o.id=e."opportunityId"
+ JOIN "Organization" org ON org.id=o."organizationId"
+ CROSS JOIN LATERAL (SELECT o.details->'competition' AS config) c
+ CROSS JOIN LATERAL (SELECT
+   ((c.config->'rounds'->(e.round-1)->>'deadline')::timestamp
+    AT TIME ZONE (c.config->>'zone')) AT TIME ZONE 'UTC' AS due) r
+ WHERE e.round>1 AND e.state='APPROVED' AND NOT e.submitted
+ AND o.type='CHALLENGE' AND o.status='PUBLISHED' AND c.config->>'participation'='true'
+ AND r.due>${time} AND r.due<=${horizon}
+ AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5
+ AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
+ AND EXISTS(SELECT FROM "OrganizationRequest" rq WHERE rq.id=org."requestId" AND rq.status='APPROVED')
+ AND (c.config->>'access'='Public' OR EXISTS(
+   SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id
+   AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
  ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
 }

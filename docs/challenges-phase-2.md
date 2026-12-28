@@ -85,7 +85,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |46|Cross-organization|PostgreSQL|
 |47|Cross-team|PostgreSQL — second team denied logo and revision, member denied personal evidence|
 |48|Reviewer removal|PostgreSQL — next document request denied|
-|49|Notifications and MFA|Partial — redirect allowlist|
+|49|Notifications and MFA|Partial — redirect allowlist and later-round 24-hour sweep implemented. Concurrent sweep, destination, MFA and hosted delivery verification pending|
 |50|Reports and exports|Partial — browser CSV against three SQL totals and date-filtered service checks|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
 |52|Concurrency|PostgreSQL — last place and conflicting saves|

@@ -1,3 +1,4 @@
+import { processCompetitions } from "../src/modules/opportunities/competition.js";
 import assert from "node:assert/strict";
 export async function journey({
   db,
@@ -644,6 +645,18 @@ export async function journey({
     assert.equal(final.history[0].reason, authorization.message);
     assert.equal(final.history.find((h) => h.action === "SUBMIT").project.title, project.title);
     await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
+    assert.equal((await service.detail(member.actor, id)).opportunity.id, id);
+    const reminders = () => db.platformNotification.findMany({
+      where: { eventKey: { startsWith: "competition:Round:" + id + ":2:" } },
+      select: { recipientId: true, href: true },
+    });
+    await processCompetitions(db, new Date("2030-02-28T11:59:59Z"));
+    assert.equal((await reminders()).length, 0);
+    const dueSoon = new Date("2030-02-28T12:00:00Z");
+    await Promise.all([processCompetitions(db, dueSoon), processCompetitions(db, dueSoon)]);
+    const delivered = await reminders();
+    assert.deepEqual(delivered.map((n) => n.recipientId).sort(), [lead.id, member.id].sort());
+    assert.ok(delivered.every((n) => n.href === "/opportunities/" + id));
     const acceptedDeclaration = competition.rounds[1].declaration;
     const incomplete = { ...project, title: "Final research" };
     e = await run(member, e, "SAVE", { project: incomplete });
