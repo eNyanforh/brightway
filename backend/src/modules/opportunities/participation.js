@@ -14,9 +14,9 @@ import { instant } from "../../../../shared/competition.mjs";
 function projectWindow(row, c, time, round = 1) {
   const deadline = c.rounds?.[round - 1]?.deadline;
   if (
-    round !== 1 ||
+    (round > 1 && !deadline) ||
     row.status !== "PUBLISHED" ||
-    time >= +row.deadline ||
+    (round === 1 && time >= +row.deadline) ||
     (deadline && time >= Date.parse(instant(deadline, c.zone)))
   )
     return "CLOSED";
@@ -100,6 +100,7 @@ const command = z.strictObject({
     "REJECT",
     "DISQUALIFY",
     "PROMOTE",
+    "QUALIFY",
     "WITHDRAW",
     "SAVE",
     "ENDORSE",
@@ -139,6 +140,7 @@ const include = {
   members: { include: { account: { select: { username: true } } } },
   assets: { orderBy: { createdAt: "desc" } },
 };
+const projectPurpose = (round) => round === 1 ? "project" : "project:" + round;
 function currentFiles(e) {
   const seen = new Set();
   const owners = new Set(
@@ -146,7 +148,12 @@ function currentFiles(e) {
       .filter((m) => ["ACTIVE", "ENDED"].includes(m.state))
       .map((m) => m.accountId),
   );
-  return e.assets.filter((asset) => {
+  return e.assets.flatMap((asset) => {
+    if (!asset.purpose.startsWith("project")) return [asset];
+    return asset.purpose === projectPurpose(e.round)
+      ? [{ ...asset, purpose: "project" }]
+      : [];
+  }).filter((asset) => {
     const key = ["logo", "teamEvidence"].includes(asset.purpose)
       ? asset.purpose
       : asset.owner + ":" + asset.purpose;
@@ -165,7 +172,7 @@ function historicProjectFiles(e, h, user, role) {
     return [];
   const ids = new Set(h.snapshot.attachments);
   return e.assets
-    .filter((f) => ids.has(f.id) && f.purpose === "project")
+    .filter((f) => ids.has(f.id) && f.purpose === projectPurpose(h.snapshot.round))
     .map((f) => f.id);
 }
 function view(e, user, role, locked, termsRevision) {
@@ -257,12 +264,16 @@ function view(e, user, role, locked, termsRevision) {
             .map((h) => ({
               version: h.version,
               action: h.action,
+              round: h.snapshot.round,
+              ...(h.action === "QUALIFY" ? { reason: h.snapshot.reason } : {}),
               createdAt: h.createdAt,
               ...(staff && h.action === "NOTE"
                 ? { note: h.snapshot.note }
                 : {}),
               ...(["SUBMIT", "REGISTER"].includes(h.action)
                 ? {
+                    instructions: h.snapshot.terms?.rounds?.[h.snapshot.round - 1]?.instructions,
+                    postRequirements: h.snapshot.postRequirements,
                     rules: h.snapshot.terms?.rules,
                     rights: h.snapshot.terms?.rights,
                     revision: h.snapshot.revision,
@@ -448,7 +459,7 @@ export function participation({
           : "—";
         totals["Round 1 final projects"] = await db.challengeEntry.count({
           where: {
-            AND: [base, { state: "APPROVED", submitted: true, round: 1 }],
+            AND: [base, { state: "APPROVED", OR: [{ submitted: true }, { round: { gt: 1 } }] }],
           },
         });
         totals["Submission completion"] = totals.APPROVED
@@ -485,7 +496,14 @@ export function participation({
           : undefined,
         items: entries
           .slice(0, 10)
-          .map((e) => view(e, user, role, locked, row.competitionRevision)),
+          .map((e) => ({
+            ...view(e, user, role, locked, row.competitionRevision),
+            projectWindow: projectWindow(row, c, +now(), e.round),
+            canQualify: ["ADMIN", "MANAGER"].includes(role) &&
+              e.state === "APPROVED" && e.submitted &&
+              projectWindow(row, c, +now(), e.round) === "CLOSED" &&
+              projectWindow(row, c, +now(), e.round + 1) === "OPEN",
+          })),
         more: entries.length > 10,
         role,
         locked,
@@ -511,7 +529,10 @@ export function participation({
         "Competition terms changed. Reload and review the new version.",
       );
       check(
-        row.status === "PUBLISHED" && time < +row.deadline,
+        row.status === "PUBLISHED" &&
+          (time < +row.deadline || a === "QUALIFY" ||
+            ["SAVE", "ENDORSE", "SUBMIT", "REVISE", "RETRACT"].includes(a) ||
+            (["UPLOAD", "DETACH"].includes(a) && d.purpose === "project")),
         "The competition is closed or paused.",
       );
       const capacity = async () =>
@@ -579,6 +600,7 @@ export function participation({
           "REJECT",
           "DISQUALIFY",
           "PROMOTE",
+          "QUALIFY",
           "CORRECT_LEADER",
           "NOTE",
           "ASSIGN",
@@ -817,6 +839,23 @@ export function participation({
             recipient = patch.leader = replacement.accountId;
             break;
           }
+          case "QUALIFY": {
+            check(
+              admin && e.state === "APPROVED" && e.submitted && d.message &&
+                projectWindow(row, c, time, e.round) === "CLOSED" &&
+                projectWindow(row, c, time, e.round + 1) === "OPEN",
+              "Record a reason after the submitted round closes and before the next deadline.",
+            );
+            const prior = await db.challengeChange.findFirst({
+              where: { entryId: e.id, action: "SUBMIT" },
+              orderBy: { version: "desc" },
+            });
+            check(prior?.snapshot.round === e.round);
+            patch.round = e.round + 1;
+            patch.project = {};
+            patch.submitted = false;
+            break;
+          }
           case "PROMOTE":
             check(
               !locked,
@@ -910,7 +949,7 @@ export function participation({
               data: {
                 entryId: e.id,
                 owner: user,
-                purpose: d.purpose,
+                purpose: d.purpose === "project" ? projectPurpose(e.round) : d.purpose,
                 id: file?.id || randomUUID(),
                 digest: file?.digest || "",
                 contentType: file?.contentType || "",
@@ -978,7 +1017,11 @@ export function participation({
               if (!c.revisions)
                 check(
                   !(await db.challengeChange.findFirst({
-                    where: { entryId: e.id, action: "SUBMIT" },
+                    where: {
+                      entryId: e.id,
+                      action: "SUBMIT",
+                      snapshot: { path: ["round"], equals: e.round },
+                    },
                   })),
                   "This round does not allow another submission.",
                 );
@@ -1038,6 +1081,10 @@ export function participation({
           questions: row.questions,
           postRequirements: row.postRequirements,
         });
+      if (a === "QUALIFY") {
+        snapshot.fromRound = e.round - 1;
+        snapshot.requirements = c.rounds[e.round - 1];
+      }
       if (endorsements) snapshot.endorsements = endorsements;
       if (a === "ENDORSE") {
         snapshot.project = e.project;
@@ -1207,7 +1254,7 @@ export function participation({
               (f) => f.id === asset.id,
             )
           ) {
-            if (asset.purpose !== "project") throw denied();
+            if (!asset.purpose.startsWith("project")) throw denied();
             const finals = await db.challengeChange.findMany({
               where: {
                 entryId: e.id,

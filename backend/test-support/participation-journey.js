@@ -627,9 +627,35 @@ export async function journey({
     });
     assert.equal((await read(member)).items[0].leader, true);
     await assert.rejects(run(lead, e, "REVISE"), { status: 409 });
+    const authorization = { message: "Organizer confirmed eligibility for the final" };
+    await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
     advance("2030-02-01T12:00:00Z");
     assert.equal((await read(member)).projectWindow, "CLOSED");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
+    await assert.rejects(run(member, e, "QUALIFY", authorization), { status: 403 });
+    await assert.rejects(staff(e, "QUALIFY"), { status: 409 });
+    e = await staff(e, "QUALIFY", authorization);
+    const final = (await read(member)).items[0];
+    assert.equal(final.round, 2);
+    assert.equal(final.projectWindow, "OPEN");
+    assert.deepEqual(final.project, {});
+    assert.equal(final.files.some((f) => f.purpose === "project"), false);
+    assert.equal(final.history[0].reason, authorization.message);
+    assert.equal(final.history.find((h) => h.action === "SUBMIT").project.title, project.title);
+    await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
+    const next = { ...project, title: "Final research" };
+    e = await run(member, e, "SAVE", { project: next });
+    await assert.rejects(
+      run(member, e, "SUBMIT", { project: next, consent: true }),
+      { status: 409 },
+    );
+    e = await run(lead, e, "ENDORSE", { project: next, consent: true });
+    e = await run(member, e, "SUBMIT", { project: next, consent: true });
+    const history = (await read(lead)).items[0].history.filter((h) => h.action === "SUBMIT");
+    assert.deepEqual(history.slice(0, 2).map((h) => h.round), [2, 1]);
+    advance("2030-03-01T12:00:00Z");
+    await assert.rejects(run(member, e, "REVISE"), { status: 409 });
+    await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
   } finally {
     advance(original);
   }

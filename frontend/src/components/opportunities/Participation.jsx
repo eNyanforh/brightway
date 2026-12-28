@@ -311,7 +311,7 @@ function Workspace({ row, host }) {
               {!data.items.length && <p>No matching entries.</p>}
               {data.items.map((e) => (
                 <Entry
-                  key={e.id}
+                  key={e.id + ":" + e.round}
                   {...{
                     e,
                     row,
@@ -319,7 +319,7 @@ function Workspace({ row, host }) {
                     host,
                     busy,
                     role: data.role,
-                    projectWindow: data.projectWindow,
+                    projectWindow: e.projectWindow,
                   }}
                 />
               ))}
@@ -383,6 +383,7 @@ function Workspace({ row, host }) {
 function Entry({ row, e, run, host, busy, role, projectWindow }) {
   const [username, name] = useState(""),
     [message, say] = useState(""),
+    [reason, explain] = useState(""),
     [consent, accept] = useState(false);
   const self = e.members.find((m) => m.declaration);
   const [declaration, declare] = useState({
@@ -556,6 +557,21 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                 act("Save private note", "NOTE", { message }, !message.trim())}
               {["ADMIN", "MANAGER"].includes(role) && (
                 <>
+                  {e.canQualify && (
+                    <details>
+                      <summary>Record qualification for round {e.round + 1}</summary>
+                      <label>
+                        Qualification reason visible to participants
+                        <textarea
+                          maxLength={500}
+                          value={reason}
+                          onChange={(ev) => explain(ev.target.value)}
+                        />
+                      </label>
+                      <p>The next round starts with a blank project. This cannot be undone.</p>
+                      {act("Confirm qualification", "QUALIFY", { message: reason }, !reason.trim())}
+                    </details>
+                  )}
                   {e.locked && e.team && (
                     <details>
                       <summary>Correct locked team leadership</summary>
@@ -822,12 +838,13 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
           {e.history.map((h) => (
             <div key={h.version}>
               <p>
-                {h.action} · {new Date(h.createdAt).toLocaleString()} {h.note}
+                {h.action} · round {h.round} {h.reason} · {new Date(h.createdAt).toLocaleString()} {h.note}
               </p>
               {h.revision !== undefined && (
                 <details>
                   <summary>Terms at version {h.revision}</summary>
                   <p>{h.rules}</p>
+                  <p>{h.instructions}</p>
                   <p>{h.rights}</p>
                 </details>
               )}
@@ -842,7 +859,7 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                     </p>
                   ))}
                   <ChallengeApplicationPosts
-                    requirements={row.postRequirements}
+                    requirements={h.postRequirements || row.postRequirements}
                     answers={h.project.posts}
                     readOnly
                   />
@@ -898,6 +915,9 @@ function Project({ row, e, busy, run, picker, act }) {
         {c.rounds?.[e.round - 1]?.name || "Project"} · round {e.round}
       </legend>
       <p>{c.rounds?.[e.round - 1]?.instructions}</p>
+      {c.rounds?.[e.round - 1] && (
+        <p>Round deadline {c.rounds[e.round - 1].deadline} · {c.zone}</p>
+      )}
       {e.submitted ? (
         <>
           <p>Project submitted</p>
