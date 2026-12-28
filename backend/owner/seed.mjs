@@ -54,7 +54,7 @@ export async function seed(cfg, put) {
   for(const alias of "member friend pending school training college teacher instructor lecturer pupil trainee student parent sponsor finance registrar".split(" ")){
     const {username,password,secret}=login(alias);
     const account=await db.account.create({data:{username,email:username+"@example.invalid",emailVerifiedAt:now,passwordHash:await hashPassword(password),
-      person:{create:{firstName:"Avery",lastName:alias[0].toUpperCase()+alias.slice(1),gender:"FEMALE",birthDate:new Date("2000-01-01")}}}});
+      person:{create:{phoneNumber:"+231770000000",firstName:"Avery",lastName:alias[0].toUpperCase()+alias.slice(1),gender:"FEMALE",birthDate:new Date("2000-01-01")}}}});
     const accountId=account.id,sessionId=randomUUID();
     await db.mfaFactor.create({data:{accountId,enabled:true,encryptedSecret:secretBox(cfg.key).seal(accountId,secret),version:1,windowStart:now}});
     await db.session.create({data:{id:sessionId,accountId,tokenHash:randomUUID(),expiresAt:new Date(+now+3600000),mfaVerifiedAt:now,mfaVersion:1}});
@@ -247,8 +247,9 @@ export async function seed(cfg, put) {
     if(type==="JOB")Object.assign(body.details,{eligibilityVersion:1,education:"NO_FORMAL_EDUCATION",vacancies:2,applicationLimit:20});
     const draft=await service.create(actor,id,body);
     const post=await service.setStatus(actor,id,draft.id,{expectedVersion:draft.version,status:"PUBLISHED"});
-    if(type!=="JOB")await service.saveApplication(friend.actor,post.id,{
+    await service.saveApplication(friend.actor,post.id,{
       action:"SUBMIT",shareProfile:true,expectedOpportunityVersion:post.version,expectedVersion:0,answers:{},
+      ...(type==="JOB"?{jobDeclarations:{qualification0:"MEETS"}}:{}),
       ...(type==="SCHOLARSHIP"?{scholarshipDeclarations:Object.fromEntries(scholarshipCriteria(post.details||{}).map(c=>[c.id,"MEETS"]))}:{})
     });
   }

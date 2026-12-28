@@ -114,6 +114,32 @@ S3Client.prototype.send = async function(command) {
   }
 };
 const { default:app } = await import("../src/app.js");
+if(command==="start"){
+  const { prisma } = await import("../src/config/database.js");
+  const { processHiring } = await import("../src/modules/opportunities/hiring.js");
+  const { processCompetitions } = await import("../src/modules/opportunities/competition.js");
+  const { reconcileChallengeUploads } = await import("../src/modules/opportunities/challenge-cleanup.js");
+  const { createApplicationStorage } = await import("../src/modules/opportunities/opportunity.storage.js");
+  const { createBillingService } = await import("../src/modules/billing/billing.service.js");
+  const billing=createBillingService({prisma});
+  let busy=false, nextBilling=0;
+  async function reminders(){
+    if(busy)return;
+    busy=true;
+    try{
+      await processHiring(prisma);
+      await processCompetitions(prisma);
+      await reconcileChallengeUploads(prisma,createApplicationStorage());
+      if(Date.now()>=nextBilling){
+        await billing.processNotices(Object.values(cfg.schools));
+        nextBilling=Date.now()+3600000;
+      }
+    }catch{console.error("Local reminder sweep deferred. Check the database and restart.");}
+    finally{busy=false;}
+  }
+  setInterval(reminders,60000).unref();
+  void reminders();
+}
 const server = app.listen(5000,"127.0.0.1");
 await new Promise((resolve,reject)=>server.once("listening",resolve).once("error",reject));
 const web=spawn("../node_modules/.bin/vite",["--host","127.0.0.1","--port","5173","--strictPort"],{cwd:"../frontend",stdio:"inherit",env:{PATH,HOME,NODE_ENV:"development"}});
