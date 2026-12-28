@@ -85,11 +85,11 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |46|Cross-organization|PostgreSQL|
 |47|Cross-team|PostgreSQL — second team denied logo and revision, member denied personal evidence|
 |48|Reviewer removal|PostgreSQL — next document request denied|
-|49|Notifications and MFA|Partial — concurrent reminders, manager announcements, audit, recipient exclusions, MFA and destination service passed at 139b1cc. Hosted notification and expiration checks remain|
+|49|Notifications and MFA|Partial — concurrent reminders, manager announcements, audit, recipient exclusions, MFA and destination service passed at 139b1cc. Added exact cutoff, stale session, recipient isolation and concurrent inbox read cases. CI pending. Hosted delivery remains open|
 |50|Reports and exports|Browser and PostgreSQL — six CSV aggregates and per-round service totals passed at 139b1cc. SQL reconciliation and empty date range export passed at c2285e4|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
-|52|Concurrency|PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Concurrent identical receipts, changed payload and withdrawn actor checks passed at c2285e4|
-|53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. New upload cleanup queue passed three unit tests. Database fault injection pending. Hosted object bytes and coordinated recovery pending.|
+|52|Concurrency|PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Concurrent identical receipts, changed payload and withdrawn actor checks passed at c2285e4. Lost final response browser case pending|
+|53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. New upload cleanup queue passed three unit tests. Added a synthetic byte restore alongside the database clone with historical authorization and corruption assertions. CI pending. Hosted object bytes and coordinated recovery pending.|
 |54|Jobs|PostgreSQL — shared journey|
 |55|Scholarships|PostgreSQL — shared journey|
 |56|Phase 1|PostgreSQL — legacy journey|

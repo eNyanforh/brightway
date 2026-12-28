@@ -3,6 +3,16 @@ import { createOpportunityService } from "../src/modules/opportunities/opportuni
 import { randomUUID } from "node:crypto";
 import { processCompetitions } from "../src/modules/opportunities/competition.js";
 import assert from "node:assert/strict";
+async function auditControls(page, region) {
+  const { default: axe } = await import("axe-core");
+  await page.addScriptTag({ content: axe.source });
+  const violations = await region.evaluate(async (element) =>
+    (await window.axe.run(element, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    })).violations.map((v) => [v.id, v.nodes.map((node) => node.target)]));
+  assert.deepEqual(violations, []);
+}
+
 export async function journey({
   db,
   org,
@@ -14,6 +24,8 @@ export async function journey({
   payload,
   visit,
   documents,
+  notifications,
+  storage,
   evidence,
   reviewer,
   now,
@@ -412,25 +424,7 @@ export async function journey({
               "Project controls overflow at " + width,
             );
           }
-          const { default: axe } = await import("axe-core");
-          await page.addScriptTag({ content: axe.source });
-          const errors = await region.evaluate(async (el) =>
-            (
-              await window.axe.run(el, {
-                runOnly: {
-                  type: "tag",
-                  values: [
-                    "wcag2a",
-                    "wcag2aa",
-                    "wcag21a",
-                    "wcag21aa",
-                    "wcag22aa",
-                  ],
-                },
-              })
-            ).violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
-          );
-          assert.deepEqual(errors, []);
+          await auditControls(page, region);
           console.log(
             "Project editor width and focus at eight widths and desktop scoped axe passed",
           );
@@ -484,6 +478,20 @@ export async function journey({
         await confirmProject();
         await page.reload();
         await page.getByLabel(/I confirm originality/).check();
+        // Drop only the response, after the real API has committed the final.
+        await page.evaluate(() => {
+          const original = window.fetch.bind(window);
+          window.finalAttempts = [];
+          window.fetch = async (url, options) => {
+            const response = await original(url, options);
+            if (String(url).endsWith("/entries") && options?.method === "POST" &&
+                JSON.parse(options.body).action === "SUBMIT" && response.ok) {
+              window.finalAttempts.push(options.body);
+              if (window.finalAttempts.length === 1) throw new TypeError("Lost response");
+            }
+            return response;
+          };
+        });
         await page
           .getByRole("button", { name: "Submit final project" })
           .click();
@@ -491,7 +499,14 @@ export async function journey({
           .getByText("Project submitted", { exact: true })
           .first()
           .waitFor();
-        console.log("Project autosave, reload and final submission passed");
+        const attempts = await page.evaluate(() => window.finalAttempts);
+        assert.equal(attempts.length, 2);
+        assert.equal(attempts[0], attempts[1]);
+        assert.ok(JSON.parse(attempts[0]).requestId);
+        assert.equal(await db.challengeChange.count({
+          where: { entryId: e.id, action: "SUBMIT" },
+        }), 1);
+        console.log("Project autosave, reload and interrupted final replay passed");
       },
     );
     e = (await read(lead)).items[0];
@@ -728,7 +743,13 @@ export async function journey({
       await card.getByRole("button", { name: "Participant management" }).click();
       await card.getByText("Registration report", { exact: true }).waitFor();
       await card.getByText("Coastal innovators", { exact: true }).first().waitFor();
-      console.log("Administrator MFA reached dedicated challenge registrations");
+      const summary = card.getByText("Registration report", { exact: true });
+      await summary.focus();
+      await page.keyboard.press("Enter");
+      const report = summary.locator("xpath=ancestor::details[1]");
+      assert(await report.evaluate((el) => el.open));
+      await auditControls(page, report);
+      console.log("Administrator MFA, report keyboard access and scoped axe passed");
       await page.getByRole("button", { name: "+ Create opportunity" }).click();
       const editor = page.getByRole("dialog");
       await editor.getByRole("radio", { name: /Challenge/ }).click();
@@ -803,6 +824,7 @@ export async function journey({
         await page.getByText(/This is a roster correction/).waitFor();
         const acceptInvite = page.getByRole("button", { name: "Accept invitation" });
         assert(await acceptInvite.isDisabled());
+        await auditControls(page, acceptInvite.locator("xpath=ancestor::article[1]"));
         await page.getByLabel(/I accept the current competition rules/).check();
         await acceptInvite.click();
         await page.getByText("My eligibility declaration", { exact: true }).waitFor();
@@ -855,6 +877,9 @@ export async function journey({
     await processCompetitions(db, new Date("2030-02-28T11:59:59Z"));
     assert.equal((await reminders()).length, 0);
     const dueSoon = new Date("2030-02-28T12:00:00Z");
+    // Exercise expiry before any reminder exists so deduplication cannot mask a late send.
+    await processCompetitions(db, new Date("2030-03-01T12:00:00Z"));
+    assert.equal((await reminders()).length, 0);
     await Promise.all([processCompetitions(db, dueSoon), processCompetitions(db, dueSoon)]);
     const delivered = await reminders();
     assert.deepEqual(delivered.map((n) => n.recipientId).sort(), [lead.id, member.id].sort());
@@ -893,6 +918,7 @@ export async function journey({
         await page.getByText(/Qualified for round 2/).waitFor();
         const method = page.getByLabel("Methodology (required)", { exact: true });
         assert.equal(await method.inputValue(), next.method);
+        await auditControls(page, method.locator("xpath=ancestor::fieldset[1]"));
         const button = page.getByRole("button", { name: "Submit final project" });
         await page.getByLabel(/I confirm originality/).check();
         assert(await button.isDisabled());
@@ -940,6 +966,22 @@ export async function journey({
     });
     assert.deepEqual(messages.map((n) => n.recipientId).sort(), [lead.id, member.id].sort());
     assert(messages.every((n) => n.href === "/opportunities/" + id && n.title.startsWith(update.announcement)));
+    const notice = messages.find((m) => m.recipientId === member.id);
+    const expired = await db.session.create({ data: {
+      accountId: member.id, tokenHash: randomUUID(), expiresAt: now(),
+      mfaVerifiedAt: now(), mfaVersion: 1,
+    } });
+    const stale = { accountId: member.id, sessionId: expired.id };
+    await assert.rejects(notifications.markRead(stale, notice.id), { status: 401 });
+    await assert.rejects(service.participation(stale, id), { status: 401 });
+    assert.equal((await notifications.markRead(third.actor, notice.id)).updated, false);
+    const mark = () => notifications.markRead(member.actor, notice.id);
+    assert.equal((await Promise.all([mark(), mark()])).filter((r) => r.updated).length, 1);
+    assert.equal((await notifications.list(member.actor, null, "unread")).items
+      .some((n) => n.id === notice.id), false);
+    assert.equal((await notifications.list(member.actor)).items
+      .find((n) => n.id === notice.id)?.href, "/opportunities/" + id);
+    console.log("Reminder expiry, expired session, isolated inbox and concurrent read passed");
     const audit = await db.competitionEvent.findFirstOrThrow({
       where: { opportunityId: id, action: "ANNOUNCE" },
     });
@@ -954,11 +996,13 @@ export async function journey({
       assert.equal(process.env.HIRING_WIDTH, "1280");
       const { execFileSync } = await import("node:child_process");
       const { readFileSync } = await import("node:fs");
-      execFileSync("docker", ["exec", "-i", container, "bash", "-se"], {
+      const { verifyObjectRestore } = await import("./challenge-object-restore.js");
+      const dump = () => execFileSync("docker", ["exec", "-i", container, "bash", "-se"], {
         input: readFileSync(new URL("./participation-restore.sh", import.meta.url)),
         stdio: ["pipe", "inherit", "inherit"],
         timeout: 90000,
       });
+      await verifyObjectRestore({ db, storage, dump, now, member, third, id, savedFile, evidence });
     }
   } finally {
     advance(original);
