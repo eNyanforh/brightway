@@ -90,3 +90,22 @@ async function publishResult(db, learner, input, term, now) {
   return db.degreeResult.create({ data: { ...learner, earned, maximum, markIds, scale, grade, gradePoints,
     revision: input.expected + 1, reason: input.reason } });
 }
+
+// Only the current published revision counts. These are descriptive totals,
+// independent of any institutional GPA, pass, repeat or credit award rules.
+export function publishedTermTotals(enrollments) {
+  const terms = new Map();
+  for (const { offering: { term, course }, results: [current] } of enrollments) {
+    if (!current) continue;
+    const totals = terms.get(term.id) ?? {
+      id: term.id, year: term.year.name, name: term.name,
+      courses: 0, listedCredits: 0, earned: 0, maximum: 0,
+    };
+    totals.courses++;
+    totals.listedCredits += course.credits;
+    totals.earned += current.earned;
+    totals.maximum += current.maximum;
+    terms.set(term.id, totals);
+  }
+  return [...terms.values()];
+}

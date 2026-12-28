@@ -26,3 +26,13 @@ Partial local evidence only. The [original register](../../virtual-campus-mvp-st
 Instructor actions require the current assigned teacher and teaching permission. Learner actions derive identity from the session and active enrollment. The organization lock serializes competing writes. Composite keys tie task, classroom, institution and enrollment together. The existing preview gate, trusted origin, no-store response and MFA checks remain in force. Test database cleanup bypasses triggers only for synthetic rows inside the isolated test transaction.
 
 Task publication is immediate. Only the latest attempt can be scored. A draft correction leaves the last release visible. Results use the sum of earned points over the sum of maxima, compare thresholds before rounding and require all current releases. Revisions retain scale and release identifiers. Confirm institutional policy before rollout. Generic notifications do not establish hosted delivery. No payment activation or production access.
+
+## Agent 5 evidence · 28 December 2026
+
+| ID | Status | Evidence and scope | Still required |
+|---|---|---|---|
+| Finance A–F | PARTIALLY VERIFIED | 93db485, institutional-finance.js, InstitutionalFinance.jsx, database suites for three engines and combined Campus browser journey | Period linkage, large histories, reporting and institutional reconciliation UAT |
+| Finance G–H | PARTIALLY VERIFIED | 93db485, grade-school.database.test.js, tvet.database.test.js and institutional-finance.test.jsx exercise consent, revocation, expiry, race, isolation, focus and late responses | Minor consent review, sustained revocation, degree sponsor policy, physical devices |
+| H | PARTIALLY VERIFIED | Candidate degree-assessments.js and DegreePage.jsx show totals over latest published revisions. Database and browser assertions cover corrections and visibility | Independent institutional approval of GPA, export, official transcript and completion procedures |
+| TVET | PARTIALLY VERIFIED | Candidate tests/campus/campus-live.mjs covers real submission to certificate on both Chromium layouts | Hosted, physical-device and instructor UI acceptance |
+| Challenges 49, 53 | PARTIALLY VERIFIED | Existing Opportunities register and database tests cover reminder privacy, assignment checks and audit | Hosted MFA return, delivery, coordinated database and object restoration |

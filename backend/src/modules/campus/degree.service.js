@@ -1,4 +1,4 @@
-import { assessmentData, changeAssessment } from "./degree-assessments.js";
+import { publishedTermTotals, assessmentData, changeAssessment } from "./degree-assessments.js";
 import { changeSession, checkMovedClasses, reserveAgainstMoves } from "./degree-exceptions.js";
 import { reviseCatalog, reschedule } from "./degree-catalog.js";
 import { changeDuty } from "./degree-duties.js";
@@ -153,7 +153,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         select: {
           id:true,
           offering:{ select:{
-            term:{select:{ name:true, year:{select:{name:true}} }},
+            term:{select:{ id:true, name:true, year:{select:{name:true}} }},
             course:{select:{ code:true, name:true, credits:true }},
           }},
           results:{ orderBy:{revision:"desc"}, select:{
@@ -161,6 +161,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
           }},
         },
       });
+      data.termTotals = publishedTermTotals(data.transcript);
       data.history = await db.degreeRegistration.findMany({where:{...key,studentId:me.id},
         select:{id:true,termId:true,curriculumId:true,term:{select:{name:true,start:true,end:true,gradingBands:true,year:{select:{name:true}}}},
           curriculum:{select:{level:true,revision:true}}},orderBy:{term:{start:"desc"}}});

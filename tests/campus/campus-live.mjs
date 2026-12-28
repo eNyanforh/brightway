@@ -10,7 +10,10 @@ import { createSessionService, tokenHash } from "../../backend/src/modules/auth/
 import { createCampusPreviewRoutes } from "../../backend/src/modules/campus/campus-preview.routes.js";
 import { seedOrganizationProfile } from "../../backend/test-support/organization-profile-seed.js";
 
-test("activate campus, invite a learner and accept without acquiring staff access", async ({ page, context }) => {
+test("activate campus, invite a learner and accept without acquiring staff access", async ({ page, context }) => runCampus(page, context, false));
+test("TVET private submissions, reassessment and certificate", async ({ page, context }) => runCampus(page, context, true));
+
+async function runCampus(page, context, training) {
   test.setTimeout(210000);
   const connectionString = process.env.TEST_DATABASE_URL;
   const target = new URL(connectionString);
@@ -87,6 +90,85 @@ test("activate campus, invite a learner and accept without acquiring staff acces
       }
       return route.fulfill({ json: { success: true, data: { items: [] } } });
     });
+    if (training) {
+      const campus = createCampusService({ prisma: db, now });
+      await campus.setup(owner.actor, id, { engine: "TVET", displayName: "Training centre", expectedVersion: 0, contactEmail: null });
+      await campus.activate(owner.actor, id, { expectedVersion: 1 });
+      await db.organizationMembership.create({ data: { accountId: teacher.id, organizationId: id, role: "STAFF", permissions: ["organization.campus.teach"] } });
+      const peer = await account("peer"), sponsor = await account("sponsor");
+      const root = "http://127.0.0.1:" + server.address().port + "/api/v1";
+      const call = async (path, data, method = "POST", forbidden = false) => {
+        const url = root + (path.startsWith("/my-campus") ? path : "/organization-workspace/" + id + "/campus/tvet/" + path);
+        const response = await page.request.fetch(url, { method, data, headers: { Origin: origin } });
+        const result = await response.json();
+        if (forbidden) {
+          expect(response.status(), path).toBe(403);
+          expect(JSON.stringify(result)).not.toContain("Private diagram notes");
+          return;
+        }
+        expect(response.ok(), path + ": " + result.message).toBe(true);
+        return result.data;
+      };
+      const day = now().toISOString().slice(0, 10);
+      const program = await call("programs", { name: "Technical drawing", feeMinor: 0, currency: "LRD" });
+      const intake = await call("intakes", { programId: program.id, name: "Workshop", startsOn: day, endsOn: new Date(+now()+604800000).toISOString().slice(0,10) });
+      const section = await call("sections", { intakeId: intake.id, name: "Studio", capacity: 2 });
+      const assignment = await call("assignments", { intakeId: intake.id, username: teacher.username });
+      const practical = await call("assessments", { assignmentId: assignment.id, title: "Scale drawing", kind: "COMPETENCY", heldOn: day });
+      const students = [];
+      for (const person of [learner, peer]) students.push(await call("enrolments", {
+        username: person.username, intakeId: intake.id, sectionId: section.id, source: "DIRECT",
+      }));
+      const latest = await db.tvetIntake.findUniqueOrThrow({ where: { id: intake.id } });
+      await call("intakes/" + intake.id + "/start", { expectedVersion: latest.version });
+      for (const row of students) await call("enrolments/" + row.id + "/status", { status: "ACTIVE", expectedVersion: 1 }, "PUT");
+      const [student, other] = students;
+      const link = await call("supporters", { learnerId: student.learnerId, username: sponsor.username, relationship: "SPONSOR" });
+      await signIn(sponsor);
+      await call("/my-campus/tvet/supporters/" + link.id, { expectedVersion: 1, decision: "CONFIRM" }, "PUT");
+      await signIn(teacher);
+      const work = await call("assessments", { assignmentId: assignment.id, title: "Drawing notes", kind: "PRACTICAL",
+        required: false, heldOn: day, instructions: "Describe the diagram", deadline: new Date(+now()+300000).toISOString() });
+      const openReport = async () => {
+        await signIn(learner);
+        await page.goto("/learning?view=campus");
+        await page.getByRole("button", { name: "Open my Campus" }).click();
+        await page.getByRole("button", { name: "Competencies", exact: true }).click();
+      };
+      await openReport();
+      await expect(page.getByText("Describe the diagram")).toBeVisible();
+      const answer = "Private diagram notes";
+      await page.getByLabel("Your answer").fill(answer);
+      await page.getByRole("button", { name: "Submit answer" }).click();
+      await expect(page.getByText("Latest submission · Attempt 1")).toBeVisible();
+      for (const actor of [peer, sponsor]) {
+        await signIn(actor);
+        const path = "/my-campus/tvet/enrolments/" + student.id;
+        await call(path, undefined, "GET", true);
+        await call(path + "/submissions", { assessmentId: work.id, answer: "Not my assignment" }, "POST", true);
+        const report = await call(actor === peer ? "/my-campus/tvet/enrolments/" + other.id : "/my-campus/tvet/supporters/enrolments/" + student.id, undefined, "GET");
+        expect(JSON.stringify(report)).not.toContain(answer);
+      }
+      await signIn(teacher);
+      const roster = await call("assignments/" + assignment.id, undefined, "GET");
+      expect(roster.assessments.find(a => a.id === work.id).submissions[0].answer).toBe(answer);
+      offset = 360000;
+      const grade = (task, attempt, outcome, feedback) => call("assessments/" + task.id + "/results/" + student.id,
+        { attempt, expectedVersion: 0, heldOn: day, finalize: true, outcome, feedback }, "PUT");
+      await grade(work, 1, "COMPETENT", "Precise diagram notes");
+      await grade(practical, 1, "NOT_YET_COMPETENT", "Check the scale");
+      await grade(practical, 2, "COMPETENT", "Corrected scale");
+      await openReport();
+      for (const comment of ["Check the scale", "Corrected scale", "Precise diagram notes"]) await expect(page.getByText(comment)).toBeVisible();
+      await signIn(owner);
+      const completed = await call("enrolments/" + student.id + "/complete", { expectedVersion: 2 });
+      const certificate = await call("enrolments/" + student.id + "/certificate", { expectedVersion: completed.version, title: "Drawing certificate" });
+      await openReport();
+      await page.getByRole("button", { name: "Certificate", exact: true }).click();
+      await expect(page.getByText(certificate.number)).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      return;
+    }
     await page.goto(`/campus/${id}/setup`);
     const step = page.getByRole("button", { name: "Continue" });
     await step.click();
@@ -397,6 +479,7 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.goto(roomUrl);
     await page.getByText(student.number+" · Private draft").click();
     await page.getByRole("button",{name:"Release saved score and feedback"}).click();
+    await expect(page.getByText(student.number+" · Released", { exact: true })).toBeVisible();
     await page.getByText(student.number+" · Unpublished").click();
     await page.getByRole("button",{name:"Publish official result"}).click();
     await expect(page.getByText(student.number+" · A",{exact:true})).toBeVisible();
@@ -406,6 +489,7 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await expect(page.getByText(/Current · Revision 1 · A/)).toBeVisible();
     await page.getByRole("link",{name:"My timetable"}).click();
     await expect(page.getByText(/Official grade A · 16\/20/)).toBeVisible();
+    await expect(page.getByText(/1 course result · 3 listed credits · 16\/20 assessment points/)).toBeVisible();
     await page.goto(roomUrl);
     await expect(page.getByText(/Good explanation/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -419,4 +503,4 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     if (server) server.close();
     await db.$disconnect();
   }
-});
+}

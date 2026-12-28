@@ -427,6 +427,11 @@ function Dashboard({ data, id, busy, save, changePage }) {
     {data.me && <InstitutionalFinance campusId={id} engine="HIGHER_EDUCATION" />}
     {data.me && data.transcript?.length > 0 && <section>
       <h2>My academic record</h2>
+      <p>Personal record of published results. Only the latest revision counts toward each term. Credit awards and GPA require institutional review.</p>
+      {data.termTotals?.map(term => <article key={term.id}>
+        <h3>{term.year} · {term.name}</h3>
+        <p>{term.courses} course {term.courses === 1 ? "result" : "results"} · {term.listedCredits} listed credits · {term.earned}/{term.maximum} assessment points</p>
+      </article>)}
       {data.transcript.map(({id,offering:{term,course},results:[current,...prior]})=><article key={id}>
         <h3>{course.code} · {course.name}</h3>
         <p>{term.year.name} · {term.name} · {course.credits} course credits</p>

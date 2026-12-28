@@ -237,6 +237,8 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       const issue = { action: "ISSUE", requestKey: randomUUID(), username: student.username, due: "2030-02-28", parentId: fee.id };
       const invoice = await change(issue);
       assert.deepEqual(await change(issue), invoice);
+      const notices = await db.platformNotification.findMany({ where: { eventKey: "institutional:" + invoice.id } });
+      assert.deepEqual(notices.map(n => [n.recipientId, n.title, n.href]), [[student.id, "Your institutional statement has been updated.", "/learning?view=campus"]]);
       await assert.rejects(change(issue, owner.actor, abroad.id), { status: 403 });
       await assert.rejects(change({ ...issue, due: "2030-03-01" }), { status: 409 });
       const personal = async (who = student, query = scope) => (await campus.personalFinance(who.actor, org.id, query)).invoices;

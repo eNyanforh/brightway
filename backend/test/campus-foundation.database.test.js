@@ -444,6 +444,11 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
         await atDeadline("publishResult",{...revision,reason:"Rechecked answer"});
         assert.deepEqual((await read()).results.map(r=>[r.revision,r.grade]),[[2,"A"],[1,"B"]]);
         const transcript = (await campus.degreeDashboard(one.actor,school.id)).transcript;
+        const totals = (await campus.degreeDashboard(one.actor, school.id)).termTotals;
+        assert.equal(totals.length, 1);
+        assert.deepEqual([totals[0].id, totals[0].courses, totals[0].listedCredits, totals[0].earned, totals[0].maximum], [termId, 1, 3, 85, 100]);
+        assert.deepEqual((await campus.degreeDashboard(two.actor, school.id)).termTotals, []);
+        assert.equal((await campus.degreeDashboard(owner.actor, school.id)).termTotals, undefined);
         assert.equal(transcript.length,1);
         assert.deepEqual(transcript[0].results.map(row=>row.grade),["A","B"]);
         assert.equal("reason" in transcript[0].results[0],false);

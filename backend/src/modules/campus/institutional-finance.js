@@ -1,3 +1,4 @@
+import { notify } from "../notifications/platform-notification.js";
 import { assertMfaSession } from "../auth/mfa.service.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -91,6 +92,10 @@ async function append(db, actor, campusId, input, now, prepare) {
   const { id } = await db.institutionalEntry.create({ data: { ...data, actorId, engine, action, campusId,
     fingerprint, requestKey, createdAt: now() } });
   await db.virtualCampusAudit.create({ data: { actorId, campusId, action: "FINANCE_" + action, data: { entryId: id } } });
+  if (data.learnerId && !data.sponsorId) {
+    await notify(db, { recipientId: data.learnerId, eventKey: "institutional:" + id, kind: "CAMPUS",
+      title: "Your institutional statement has been updated.", href: "/learning?view=campus" });
+  }
   return { id };
 }
 
