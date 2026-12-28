@@ -252,6 +252,16 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const after = await campus.availability(worker.actor, school.id);
       assert.deepEqual(after.permissions, before.permissions);
       assert.deepEqual(after.enginePermissions, before.enginePermissions);
+      await db.productAvailability.update({ where: productWhere, data: { enabled: false } });
+      try {
+        const disabled = await campus.availability(worker.actor, school.id);
+        assert.equal(disabled.campus.status, "BLOCKED");
+        assert.deepEqual(disabled.permissions, []);
+        assert.deepEqual(disabled.enginePermissions, {});
+        await assert.rejects(campus.workspace(worker.actor, school.id), { status: 409 });
+      } finally {
+        await db.productAvailability.update({ where: productWhere, data: { enabled: true } });
+      }
       assert.equal((await campus.announcements(worker.actor, school.id)).items[0].title, "Shared Campus");
     });
     await t.test("database guards reject cross-tenant grants, record moves, unsafe deletion and audit mutation", async () => {

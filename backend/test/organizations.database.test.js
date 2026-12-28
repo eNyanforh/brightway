@@ -14,9 +14,9 @@ test("database organization submission/decision races, separate roles and failed
   const marker = randomUUID(), accounts = [], sessions = [], now = new Date();
   const service = createOrganizationService({ prisma: db });
   try {
-    for (const label of ["owner", "agent", "admin", "next"]) {
-      const account = label === "owner" ? await db.account.create({ data: { username: `org_${label}_${marker.replaceAll("-", "").slice(0, 16)}`, email: `org_${label}_${marker}@example.invalid`, passwordHash: "synthetic-unusable-hash", emailVerifiedAt: now, person: { create: { firstName: "Synthetic", lastName: label } } } }) : await managementStaffFixture(db, { username: `internal_${label}_${marker.replaceAll("-", "").slice(0, 12)}`, email: `internal_${label}_${marker}@example.invalid` }, [label === "agent" || label === "next" ? "organization-agent" : "organization-approver"], now); accounts.push(account);
-      sessions.push(label === "owner" ? await db.session.create({ data: { accountId: account.id, tokenHash: randomUUID(), expiresAt: new Date(+now + 86400000) } }) : await managementSessionFixture(db, account, now));
+    for (const label of ["owner", "agent", "admin", "next", "visitor"]) {
+      const account = ["owner", "visitor"].includes(label) ? await db.account.create({ data: { username: `org_${label}_${marker.replaceAll("-", "").slice(0, 16)}`, email: `org_${label}_${marker}@example.invalid`, passwordHash: "synthetic-unusable-hash", emailVerifiedAt: now, person: { create: { firstName: "Synthetic", lastName: label } } } }) : await managementStaffFixture(db, { username: `internal_${label}_${marker.replaceAll("-", "").slice(0, 12)}`, email: `internal_${label}_${marker}@example.invalid` }, [label === "agent" || label === "next" ? "organization-agent" : "organization-approver"], now); accounts.push(account);
+      sessions.push(["owner", "visitor"].includes(label) ? await db.session.create({ data: { accountId: account.id, tokenHash: randomUUID(), expiresAt: new Date(+now + 86400000) } }) : await managementSessionFixture(db, account, now));
     }
     const [owner, agent, admin, replacement] = accounts;
     const input = { name: `Synthetic global NGO ${marker}`, type: "NGO", representativeRole: "Director", countryCode: "GH", region: "", city: "Accra", address: "Synthetic fixture address", offersTraining: true, idempotencyKey: randomUUID() };
@@ -74,6 +74,8 @@ test("database organization submission/decision races, separate roles and failed
       const server = app.listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port + "/api/v1";
+      const visitorToken = randomBytes(32).toString("hex");
+      await db.session.update({ where: { id: sessions[4].id }, data: { tokenHash: tokenHash(visitorToken) } });
       const applicantCookie = "brightway_session=" + personalToken;
       const approverCookie = "brightway-management=" + managementToken;
       const get = async (path, cookie, status = 200) => {
@@ -82,7 +84,15 @@ test("database organization submission/decision races, separate roles and failed
         return (await response.json()).data;
       };
       try {
+        const visits = () => Promise.all([
+          db.profileVisit.count({ where: { ownerId: owner.id } }),
+          db.profileViewNotification.count({ where: { recipientId: owner.id } }),
+          db.platformNotification.count({ where: { recipientId: owner.id } }),
+        ]);
+        const before = await visits();
         const publicPage = await get("/organizations/" + organizationId);
+        await get("/organizations/" + organizationId, "brightway_session=" + visitorToken);
+        assert.deepEqual(await visits(), before, "Organization views do not notify the representative");
         assert.equal(publicPage.verified, true);
         const ownerRequest = await get("/organization-requests/" + r.id, applicantCookie);
         assert.equal(ownerRequest.organizationId, organizationId);
