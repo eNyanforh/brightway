@@ -1,4 +1,8 @@
 # Handover
+
+Agent 1 succeeded Agent 5 on 2026-12-28. Verify #246 head before writing. Follow ACTIVE_TASK.md and PROGRESS.md. Earlier transfers below are historical.
+
+# Handover
 Agent 5 took over from Agent 4 on 2026-12-28. Continue from the verified remote head of draft #246. Preserve e01fb7c and all later work. Do not replay recovery patches. See ACTIVE_TASK.md.
 Current handover is in PROGRESS.md. The following Agent 3 note is historical.
 

@@ -84,3 +84,7 @@ Local checks on the candidate changes with Node 24.24.0 and PostgreSQL 19.0:
 - Opportunities and management Playwright fixtures passed 44/44 across desktop and mobile. The synthetic read-only smoke probe unit test passed. No hosted session or institution was used.
 
 Awaiting full head verification. Classification NOT READY. Next verify the candidate's Actions and archive comparisons. Phase 2–3 supervised institutional evidence is missing. Use docs/virtual-campus-institution-acceptance.md for the approved read-only environment and UAT evidence. No BW_UAT settings are available here. Hold Phase 4 additions including transcript issuance until foundation acceptance. Verify approved policies for GPA, official exports, degree sponsor relationships, minor consent and institutional reconciliation. Keep hosted delivery/MFA, scanning, private object storage, coordinated restore, physical devices, screen readers, low bandwidth and UAT open. No merge, deployment or live payment activation.
+
+## Agent 1 · round 2 takeover · 2026-12-28
+
+Verified draft #246 at 7f99c6344ecef146e4696d331e79366ac7acc974 against main 1cfd5d919ea266fb37a0f43d4b46a7d13522dafa. All 139 patches accounted for (+9281/-137), 60 commits, seven successful workflows, no review threads or submitted reviews. 55 open PRs and 251 branch names returned. API-only workspace, no mounted repository, prior worktrees or stashes available. Preserve published ancestry. Next prepare supervised role cases and review outstanding acceptance dependencies.
