@@ -2,9 +2,22 @@
 
 Developer B · 2026-12-27 · target 2027-01-31 · release blocked
 
-## Release decision after #216
+## Acceptance update for 28 December 2026
 
-**Blocked for production.** Phase 2 and Phase 3 are under implementation. Phase 4 has not started for degrees. Keep production disabled. No PR was merged. The target remains January 31, 2027. This section supersedes the earlier status snapshots below.
+The current review sequence is #240 → #241 → #242 → #243 → #244. Treat #240 as a consolidated candidate through #238. Keep production disabled. The table below supersedes the historical snapshots for these areas.
+
+| Area | Evidence and remaining decision |
+|---|---|
+| Institutional navigation | [#241](https://github.com/eNyanforh/brightway/pull/241) verified scoped entry and revocation. [#242](https://github.com/eNyanforh/brightway/pull/242) verified expired duties, exam visibility across pages and in-app exam notices. |
+| Learner discovery | [#243](https://github.com/eNyanforh/brightway/pull/243) separates staff from personal study links. Check its latest run and Developer 2 review before integrating. |
+| Guardian and sponsor privacy | [#244](https://github.com/eNyanforh/brightway/pull/244) adds active-account checks for Grade School and TVET. Confirm local policies on minors and consent with participating institutions. |
+| Cross-module compatibility | [#213](https://github.com/eNyanforh/brightway/pull/213) shares Account and end-of-schema insertion points. Preserve Challenge and Campus relations and migrations. The individual branch tests do not establish combined migration safety. |
+| Phase 2 and 3 acceptance | Run the read-only institutional checks with consent and supervised staging journeys. Verify private object recovery and scanning, accessibility, low-bandwidth operation and classroom workflows with Developer 2. Track permitted media separately from storage capability. |
+| Phase 4 | Exam timetables and frozen grading rules are preparatory. Hold degree assessment submissions, scores, publication, corrections and transcripts until foundation acceptance. Preserve existing Grade School and TVET records. |
+
+## Historical release decision after #216
+
+**Blocked for production.** Phase 2 and Phase 3 are under implementation. Phase 4 has not started for degrees. Keep production disabled. No PR was merged. The target remains January 31, 2027. This section records the earlier status.
 
 Main was 89d6b58 at reconciliation. [Shared schema coordination on #213](https://github.com/eNyanforh/brightway/pull/213#issuecomment-8126147254) is pending Developer A's response. Do not treat the message as sign-off. No Opportunities implementation was changed. Review the following dependent PRs in order after #216. All 28 workflows triggered on the listed revisions passed. The first #217 run rejected an invalid ALTER TABLE statement before application. The corrected migration passed on a fresh isolated database.
 
