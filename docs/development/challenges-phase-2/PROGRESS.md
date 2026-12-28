@@ -54,3 +54,5 @@ Verification for this increment belongs to the resulting SHA on #213. Next inspe
 - Scholarship step 1 and Jobs step 1, opportunities.database.test.js. Preserve server draft and reload checks. Start a separate Scholarship publisher context through password and TOTP and recover the title before publication. Use the authenticated publisher for Jobs publication too. Membership setup is synthetic. Scholarship expiry still lacks approved rules.
 
 Check the resulting SHA and job evidence in #213. Keep manual and provider acceptance deferred. No schema changes, deployment, production access or merge.
+
+cc776fcbbc0085ed761ce865f46f9db131774da5 contained the reconnect and cross-module changes. The first CI checkout was blocked by an overlapping status paragraph on main. Keep the historical paragraph intact and move current evidence above it. Three-way file checks on all three paths changed in main now produce the candidate content. Verify the resulting CI tree and all jobs on #213.
