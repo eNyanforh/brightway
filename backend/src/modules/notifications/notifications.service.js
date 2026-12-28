@@ -132,7 +132,7 @@ export function createNotificationsService({ prisma, now = () => new Date() }) {
           if (!z.uuid().safeParse(organizationId).success) throw fail(404, "Organization unavailable.");
           await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
           organization = await tx.organization.findFirst({
-            where: { id: organizationId, status: "ACTIVE", verifiedAt: { not: null }, profileReadyAt: { not: null },
+            where: { id: organizationId, status: "ACTIVE", profileReadyAt: { not: null },
               request: { status: "APPROVED" },
               memberships: { some: { accountId: viewer.id, enabled: true, account: { emailVerifiedAt: { not: null } },
                 OR: [{ role: "PRIMARY_ADMIN" }, { permissions: { has: "organization.members.manage" } }] } } },

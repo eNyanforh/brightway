@@ -1,3 +1,5 @@
 # Agent 1 · final MVP acceptance
 
+[Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
+
 Verify latest #246 head across all seven workflow logs and reconcile failures. Follow docs/governance/MVP_REQUIREMENTS.md and the latest #246 dashboard. Next unresolved work includes the full signup-to-publication browser journey, scoped organization view coverage and hosted and institutional evidence. No merge, provisioning or deployment.

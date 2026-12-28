@@ -1,5 +1,7 @@
 # Final MVP directive · 28 December 2026
 
+[Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
+
 Start with [freeze and originals](../../governance/MVP_SCOPE_FREEZE.md) and ACTIVE_TASK.md. Draft #246 inherited at fa64112064043bbd70beaa5aaed4d5ad37048de6. Earlier missing-master statements are historical. Check the latest PR body for exact SHA evidence.
 
 # Round 2 handover · Agent 1

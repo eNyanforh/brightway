@@ -1,5 +1,7 @@
 # Campus integration and handover
 
+[Owner decisions D01–D15](virtual-campus/OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
+
 Agent 1 (round 2) now owns both Campus workstreams and integration. See [current lock](virtual-campus/AGENT_LOCK.md). Read [current scope](../governance/MVP_SCOPE_FREEZE.md). Entries below are historical.
 
 ## Integration checkpoint, 28 December 2026

@@ -1,5 +1,7 @@
 # Release gates · NOT READY
 
+[Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. Collect institution-specific policies and signed evidence below. Staging recovery targets are at most 24 hours of loss and 4 hours to restore. Design approval permits no spending, infrastructure changes or deployment.
+
 Require all seven workflows for the same candidate, zero unresolved critical defects, original §32 acceptance, full integration evidence, signed supervised results, verified hosted operations and separate owner authorization. A green package does not authorize a deployment.
 
 ## Consolidated owner inputs

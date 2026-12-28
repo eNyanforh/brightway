@@ -1,5 +1,7 @@
 # BrightWay MVP scope freeze · 28 December 2026
 
+[Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. D01 ratifies the order of authority. Later-phase capabilities remain outside this delivery.
+
 The [original master](sources/BrightWay_COMPLETE_MASTER_ARCHITECTURE.docx) (v1.0, October 2026, §§1–32) controls behavior. [Original sprints](sources/BrightWay_MVP_Implementation_Sprints.pdf) (pp. 3–6) organize delivery. Read [decisions](ARCHITECTURE_DECISIONS.md) for subsequent explicit exceptions. No separate VR AI University blueprint is assumed.
 
 | Original | SHA-256 |

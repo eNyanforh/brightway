@@ -288,8 +288,13 @@ test("database manual identity requests serialize retries and decisions, revoke 
         assert.deepEqual(await posts.voteAnswer(actor, answer.id, { value: 0 }),
           { score: 0, myVote: 0, upvoteCount: 0, downvoteCount: 0 });
         await assert.rejects(posts.voteAnswer(viewerActor, answer.id, { value: 1 }), { status: 400 });
-        const { comment } = await posts.addAnswerComment(viewerActor, answer.id,
-          { body: "Can you give an example?", requestKey: randomUUID() });
+        const replyDraft = { body: "Can you give an example?", requestKey: randomUUID() };
+        await assert.rejects(posts.addAnswerComment(viewerActor, answer.id, replyDraft), { status: 403 });
+        assert.equal(await db.answerComment.count({ where: { requestKey: replyDraft.requestKey } }), 0);
+        // Pre-policy replies remain readable and removable by their author.
+        const comment = await db.answerComment.create({ data: {
+          ...replyDraft, authorId: viewer.id, answerId: answer.id, createdAt: date,
+        } });
         assert.equal((await posts.answerComments(actor, answer.id)).items[0].id, comment.id);
         assert.equal((await posts.answerComments(actor, answer.id)).items[0].verified, undefined);
         const { comment: ownerReply } = await posts.addAnswerComment(actor, answer.id,
@@ -517,10 +522,16 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const commentsAsViewer = (query = {}) => posts.comments(viewerActor, "member", postId, query);
     await assert.rejects(commentAsViewer(), { status: 403 });
     await db.account.update({ where: { id: viewer.id }, data: { emailVerifiedAt: date } });
+    await assert.rejects(commentAsViewer(), { status: 403, message: "Verify your identity before commenting." });
+    assert.equal(await db.postComment.count({ where: { requestKey: commentDraft.requestKey } }), 0);
+    // Replaying an old request can return its original row but cannot publish again.
+    await db.postComment.create({ data: { ...commentDraft, authorId: viewer.id, memberPostId: postId, createdAt: date } });
     const { comment } = await commentAsViewer();
     assert.deepEqual((await commentsAsViewer()).items, [comment]);
-    const { comment: ownerComment } = await posts.addComment(actor, "member", postId,
-      { body: "A verified contributor reply.", requestKey: randomUUID() });
+    const ownerDraft = { body: "A verified contributor reply.", requestKey: randomUUID() };
+    const contribute = () => posts.addComment(actor, "member", postId, ownerDraft);
+    const [{ comment: ownerComment }, replayed] = await Promise.all([contribute(), contribute()]);
+    assert.deepEqual(replayed, { comment: ownerComment });
     assert.deepEqual([ownerComment.name, ownerComment.photoId, ownerComment.verified],
       ["Sample owner", photo.id, true]);
     const readOwnerComment = (await commentsAsViewer()).items.find(row => row.id === ownerComment.id);
@@ -591,6 +602,12 @@ test("database manual identity requests serialize retries and decisions, revoke 
     assert.equal(await db.postReport.count({ where: { organizationPostId: original.id } }), 1,
       "Organization reports are deduplicated.");
     await assert.rejects(posts.reportPost(viewerActor, "organization", original.id, { reason: "SPAM" }), { status: 400 });
+    const orgDraft = { body: "A verified organization post reply.", requestKey: randomUUID() };
+    const respond = () => posts.addComment(actor, "organization", original.id, orgDraft);
+    const [firstReply, repeatedReply] = await Promise.all([respond(), respond()]);
+    assert.deepEqual(firstReply, repeatedReply);
+    assert.equal(firstReply.comment.verified, true);
+    await posts.deleteComment(actor, "organization", original.id, firstReply.comment.id);
     const repost = reposted => posts.setReposted(actor, "organization", original.id, { reposted });
     await assert.rejects(posts.setReposted(viewerActor, "member", postId, { reposted: true }), { status: 403 });
     const copies = await Promise.all([repost(true), repost(true)]);

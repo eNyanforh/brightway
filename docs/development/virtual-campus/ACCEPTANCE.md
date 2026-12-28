@@ -1,5 +1,7 @@
 Current regression includes the scope of organization profile views, connected-program sharing, Event and admissions notifications, and preview billing recipients. Check the latest #246 evidence before using the matrix. The global service journey uses synthetic accounts and PostgreSQL. It does not cover the complete user interface.
 
+[Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
+
 Global integration candidate pending exact-head verification. The scope index in [MVP requirements](../../governance/MVP_REQUIREMENTS.md) records baseline evidence. See PR #246 for the latest measured delta, including the synthetic Ghana journey, reminder grants and category identities.
 
 # Final MVP acceptance

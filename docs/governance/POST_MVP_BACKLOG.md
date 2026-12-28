@@ -1,5 +1,7 @@
 # Deferred work
 
+[Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. D02–06 describe future academic capabilities. Retain written assessments and manual academic decisions until the specified gates are met.
+
 Master §31 and sprint discipline p. 7 defer the following scope.
 
 - P1. Online Learning for eligible education providers/virtual schools.

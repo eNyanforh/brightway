@@ -1,5 +1,7 @@
 # Agent 4 checkpoint · 2026-12-28
 
+[Owner decisions D01–D15](OWNER_DECISIONS.md) approved 2026-12-28. Earlier pending labels are historical. Apply phased limits and verify institutional and release gates separately. No merge or deployment without explicit owner approval.
+
 Draft #246 • integration/agent3-campus-245 • main 1cfd5d919ea266fb37a0f43d4b46a7d13522dafa • verified remote archive 939618d66b455462cedcbde8557ab376015e1b4d. This workspace started from GitHub source archives. Local snapshot 4860996 has no remote ancestry. Apply only subsequent patches to the checked remote history. Never force push. Use git log -1 -- docs/development/virtual-campus/PROGRESS.md for the containing milestone.
 
 The 49-commit PR ended with documentation. Branch overview showed 10/10 checks and the PR showed no reviews. No prior worktree was mounted. The 113-file comparison contained term bands, exam sittings and classroom access but no degree assessment implementation or matching tests. Local-only work elsewhere is unknown.
@@ -122,3 +124,7 @@ Parent 57e11e07849843d1fb259231d19d07d60b68db99 added preview billing reminders.
 57e11e07849843d1fb259231d19d07d60b68db99 passed both PostgreSQL runs (103 each, job 161870264040) including billing notice eligibility. 03de081ad8287bb99e6939c85b8df8519521691b failed two integration assertions in job 161872341049. The new scholarship receipt accompanied exactly four interview notices. The blocked conversation concealed existence with 404. Keep the four interview checks and require one additional receipt, and check the exact concealed response. The Ghana admission assertions succeeded before the later block assertion. Do not treat that revision as green.
 
 Add staff profile view context through OrganizationStaff, PublicPersonPage, AppRoutes and notifications API/routes/service. Require verified active organization, current staff management and MFA, active target membership, block checks, private actor audit and one recipient notice per organization per UTC day. No organization-profile notification. Time ten synthetic reads after warm-up with acceptance-timing.js in global-journey and billing.database.test.js. Check the latest PR body for authoritative candidate results and timing. Next verify all workflows, remaining operational blockers and the 19 role cards.
+
+## Owner ratification · 28 December 2026
+
+A06 records all 15 decisions. Branch parent 32eb4fbc01e0694d2269634b8bb9f7349aae1442 failed PostgreSQL job 161874977155. Correct the required Organization.verifiedAt filter in notifications.service.js and enforce master §§2, 11 and 32 on new public comments in organization-posts.service.js. Exercise learning.database.test.js, manual-identity-review.database.test.js and organization-staff.database.test.js with npm run test:database in backend and both Node regressions. See draft #246 for candidate SHA, commands, evidence and remaining gates.

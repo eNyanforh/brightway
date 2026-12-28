@@ -138,6 +138,12 @@ test("database staffing preserves consent, one-winner acceptance, scoped grants,
     const commentDraft = { body: "  Is this workshop open to everyone?  ", requestKey: randomUUID() };
     const commentAs = viewer => posts.addComment(actor(viewer), "organization", post.id, commentDraft);
     const commentsAs = (viewer, query = {}) => posts.comments(actor(viewer), "organization", post.id, query);
+    await assert.rejects(commentAs(2), { status: 403, message: "Verify your identity before commenting." });
+    assert.equal(await db.postComment.count({ where: { requestKey: commentDraft.requestKey } }), 0);
+    // Preserve legacy retry, visibility, blocking and removal coverage.
+    await db.postComment.create({ data: {
+      ...commentDraft, body: commentDraft.body.trim(), authorId: agent.id, organizationPostId: post.id,
+    } });
     const [{ comment }, duplicateComment] = await Promise.all([commentAs(2), commentAs(2)]);
     assert.deepEqual(duplicateComment, { comment });
     assert.equal(comment.body, commentDraft.body.trim());

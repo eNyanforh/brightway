@@ -1,5 +1,7 @@
 # MVP requirements and evidence ledger
 
+[Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. Approval changes policy status only. It earns no implementation or acceptance credit.
+
 Baseline fa64112064043bbd70beaa5aaed4d5ad37048de6 with scoped deltas from 57e11e0 and 03de081, assessed 28 December 2026. See draft [PR #246](https://github.com/eNyanforh/brightway/pull/246) for exact latest candidate results. Do not carry a passing run to a later revision.
 
 Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions from final directive §§10–11. The 21 locked §32 checks are cross-references, not additional credit. A compound item requires all of its parts. This is coverage of this inventory, not a percentage of engineering effort.
