@@ -1,3 +1,4 @@
+import { AssignedChallenge } from "./Participation";
 import { useSearchParams } from "react-router-dom";
 import Hiring from "./Hiring";
 import JobEligibility from "./JobEligibility";
@@ -18,14 +19,15 @@ import "./opportunities.css";
 const transitions = { SUBMITTED: ["UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED"], UNDER_REVIEW: ["SHORTLISTED", "SELECTED", "NOT_SELECTED"], SHORTLISTED: ["UNDER_REVIEW", "SELECTED", "NOT_SELECTED"] };
 export default function OrganizationApplications({ organization, role, disabled = false }) {
   const [params, setParams] = useSearchParams();
-  const target = ["review", "vacancy", "hiring", "hiringJob"].find(key => params.get(key));
+  const target = ["challenge","review", "vacancy", "hiring", "hiringJob"].find(key => params.get(key));
   const value = target && params.get(target);
   const clear = () => {
     const next = new URLSearchParams(params);
-    for (const key of ["review", "vacancy", "hiring", "hiringJob"]) next.delete(key);
+    for (const key of ["challenge","review", "vacancy", "hiring", "hiringJob"]) next.delete(key);
     setParams(next, { replace: true });
   };
   const [filter, setFilter] = useState("");
+  if(target==="challenge"&&!disabled)return <><button type="button" className="bw-op-secondary" onClick={clear}>All applications</button><AssignedChallenge key={organization.id+value} id={value} host={organization.id}/></>;
   return <section className="bw-op-workspace"><header className="bw-op-workspace-heading"><div><p className="bw-op-eyebrow">APPLICANT WORKSPACE</p><h2>Applications</h2><p>Review private responses and keep applicants informed.</p></div><label>Status<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">All submissions</option>{Object.entries(APPLICATION_STATUSES).filter(([s]) => s !== "DRAFT").map(([s, label]) => <option key={s} value={s}>{label}</option>)}</select></label></header>{target && <button className="bw-op-text-button" onClick={clear}>View all applications</button>}
     <ReviewQueue key={JSON.stringify([organization.id, filter, target, value])} target={target} value={value} organization={organization} filter={filter} disabled={disabled} role={role} /></section>;
 }

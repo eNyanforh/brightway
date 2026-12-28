@@ -18,7 +18,25 @@ async function list(path, signal) {
   if (!Array.isArray(data?.items)) throw new ApiError("BrightWay could not load this list. Try again shortly.");
   return data;
 }
+const entries=(id,host)=>(host?org(host):"")+"/opportunities/"+encodeURIComponent(id)+"/entries";
 export const opportunitiesApi = {
+  entries:(id,host,filters,signal)=>request(entries(id,host)+query(filters),{signal}),
+  changeEntry:(id,host,body)=>request(entries(id,host),{method:"POST",body}),
+  myEntries:signal=>request("/challenge-entries",{signal}),
+  entryUpload:(id,params,file,progress)=>new Promise((resolve,reject)=>{
+    if(!file.size || file.size>5*1024*1024) return reject(new ApiError("Choose a nonempty file up to 5 MiB."));
+    const xhr=new XMLHttpRequest();
+    xhr.open("POST",base+entries(id)+"/files"+query(params));
+    xhr.withCredentials=true;
+    xhr.responseType="json";
+    xhr.timeout=120000;
+    xhr.upload.onprogress=event=>{if(event.lengthComputable)progress(Math.floor(event.loaded*100/event.total));};
+    xhr.onload=()=>xhr.status<300&&xhr.response?.success===true ? resolve(xhr.response.data) : reject(new ApiError(xhr.response?.message||"Upload could not be confirmed.",xhr.status));
+    xhr.onerror=xhr.onabort=xhr.ontimeout=()=>reject(new ApiError("Upload interrupted. Check saved attachments before retrying."));
+    progress(0);
+    xhr.send(file);
+  }),
+  entryFile:(id,host,file)=>base+entries(id,host)+"/files/"+encodeURIComponent(file),
   browse: (params, signal) => list("/opportunities" + query(params), signal),
   detail: (id, signal) => request("/opportunities/" + encodeURIComponent(id), { signal }),
   setSaved: (id, saved, signal) => request("/opportunities/" + encodeURIComponent(id) + "/save", { method: "PUT", body: { saved }, signal }),

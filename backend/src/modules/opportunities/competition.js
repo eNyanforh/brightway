@@ -28,24 +28,22 @@ const command = z.strictObject({
     "CLOSE_REGISTRATION",
     "OPEN_REGISTRATION",
     "EXTEND",
+    "ANNOUNCE",
   ]),
+  announcement: z.string().trim().min(1).max(150).regex(/^[^\u0000-\u001f\u007f]*$/).optional(),
   role: z.enum(Object.keys(roles)).optional(),
   username: z.string().trim().min(1).max(100).optional(),
   deadline: z.iso.datetime().optional(),
 });
 export async function notify(db, recipientId, eventKey, title, href) {
-  await db.platformNotification.createMany({
-    data: [
-      {
-        recipientId,
-        eventKey: "challenge:" + eventKey,
-        kind: "CHALLENGE",
-        title: title.slice(0, 200),
-        href,
-      },
-    ],
-    skipDuplicates: true,
-  });
+  // Match reminder eligibility in the insert itself, including host notices.
+  await db.$executeRaw`INSERT INTO "PlatformNotification"
+    (id,"recipientId","eventKey",kind,title,href)
+    SELECT gen_random_uuid()::text,recipient.id,${"challenge:" + eventKey},
+      'CHALLENGE',${title.slice(0, 200)},${href}
+    FROM "Account" recipient
+    WHERE recipient.id=${recipientId} AND recipient.status='ACTIVE'
+    ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
 }
 export async function hosts(db, org, key, title) {
   const recipients = await db.organizationMembership.findMany({
@@ -54,7 +52,7 @@ export async function hosts(db, org, key, title) {
   for (const r of recipients)
     await notify(db, r.accountId, key, title, orgPath(org));
 }
-async function access(db, actor, row) {
+export async function access(db, actor, row) {
   const accountId = actor.accountId;
   const admin = await db.organizationMembership.findFirst({
     where: {
@@ -73,6 +71,7 @@ async function access(db, actor, row) {
     })
   )
     throw denied();
+  if (row.details?.competition?.participation && await db.challengeSeat.findFirst({where:{opportunityId:row.id, accountId, state:"ACTIVE"}})) throw denied();
   if (admin) return "ADMIN";
   if (assignment) return assignment.role;
   return null;
@@ -219,9 +218,15 @@ export async function record(db, actor, id, action, now, extra = {}) {
       CLOSE_REGISTRATION: "Registration closed",
       OPEN_REGISTRATION: "Registration reopened",
     }[action];
+    if(row.details?.competition?.participation) await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
+ SELECT gen_random_uuid()::text,s."accountId",${"challenge:"+key},'CHALLENGE',${(title+" · "+row.title).slice(0,200)},'/opportunities/'||s."opportunityId"
+ FROM "ChallengeSeat" s JOIN "Account" recipient ON recipient.id=s."accountId" AND recipient.status='ACTIVE'
+ WHERE s."opportunityId"=${id} AND s.state='ACTIVE'
+ ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
     await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
  SELECT gen_random_uuid()::text,a."applicantId",${"challenge:" + key},'CHALLENGE',${(title + " · " + row.title).slice(0, 200)},'/applications/'||a.id
- FROM "OpportunityApplication" a WHERE a."opportunityId"=${id} AND a.status!='WITHDRAWN'
+ FROM "OpportunityApplication" a JOIN "Account" recipient ON recipient.id=a."applicantId" AND recipient.status='ACTIVE'
+ WHERE a."opportunityId"=${id} AND a.status!='WITHDRAWN'
  ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
   }
 }
@@ -308,7 +313,7 @@ export function competitions({
         const role = await access(db, actor, row);
         if (!["ADMIN", "MANAGER", "COORDINATOR"].includes(role)) throw denied();
         const where = { opportunityId: id };
-        const registered = await db.opportunityApplication.count({
+        const registered = row.details?.competition?.participation ? await db.challengeEntry.count({where:{...where,state:{in:["DRAFT","PENDING","RETURNED","APPROVED"]}}}) : await db.opportunityApplication.count({
           where: { ...where, status: { not: "WITHDRAWN" } },
         });
         if (body === undefined) {
@@ -350,6 +355,7 @@ export function competitions({
           action,
           username,
           role: next,
+          announcement,
           deadline,
         } = parse(command, body);
         if (
@@ -360,7 +366,27 @@ export function competitions({
           throw conflict();
         await requireManager(db, actor, row, action);
         const data = { version: { increment: 1 } };
-        if (["ASSIGN", "REVOKE"].includes(action)) {
+        let delivered;
+        if (action === "ANNOUNCE") {
+          if (!row.details?.competition?.participation || row.status !== "PUBLISHED")
+            throw conflict();
+          if (!announcement) throw fail(400, "Write an announcement first.");
+          const key = "challenge:announcement:" + id + ":" + (expectedVersion + 1);
+          delivered = await db.$executeRaw`INSERT INTO "PlatformNotification"
+            (id,"recipientId","eventKey",kind,title,href)
+            SELECT gen_random_uuid()::text,seat."accountId",${key},'CHALLENGE',
+              ${announcement} || ' · ' || left(o.title, 44),'/opportunities/'||o.id
+            FROM "ChallengeEntry" e
+            JOIN "ChallengeSeat" seat ON seat."entryId"=e.id AND seat.state='ACTIVE'
+            JOIN "Opportunity" o ON o.id=e."opportunityId"
+            JOIN "Account" a ON a.id=seat."accountId" AND a.status='ACTIVE'
+            WHERE o.id=${id} AND e.state='APPROVED'
+            AND (o.details->'competition'->>'access'='Public' OR EXISTS(
+              SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id
+              AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
+            ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
+          if (!delivered) throw fail(409, "No approved participants can receive this update.");
+        } else if (["ASSIGN", "REVOKE"].includes(action)) {
           if (role !== "ADMIN" || !username) throw denied();
           const user = await db.account.findFirst({
             where: { username: { equals: username, mode: "insensitive" } },
@@ -387,6 +413,7 @@ export function competitions({
               throw conflict();
           } else {
             if (!next || user.status !== "ACTIVE") throw denied();
+            if(next!=="INVITEE" && row.details?.competition?.participation && await db.challengeSeat.findFirst({where:{...where,accountId,state:"ACTIVE"}}))throw denied();
             const member = await db.organizationMembership.findFirst({
               where: { organizationId: org, accountId, enabled: true },
             });
@@ -491,10 +518,12 @@ export function competitions({
         await record(db, actor, id, action, now, {
           username,
           assignedRole: next,
+          ...(action === "ANNOUNCE" ? { announcement, delivered } : {}),
           requester: action === "RETURN" ? row.approvalBy : undefined,
         });
         await audit(db, actor, org, "CHALLENGE_" + action, id, {
           version: expectedVersion + 1,
+          ...(action === "ANNOUNCE" ? { delivered } : {}),
         });
         return { version: expectedVersion + 1 };
       });
@@ -511,12 +540,47 @@ export async function processCompetitions(db, time = new Date()) {
  SELECT a."applicantId" recipient,'Submission' kind,o.deadline due,'/applications/'||a.id href
  FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a.status='DRAFT' AND (coalesce(o.details->'competition'->>'access','Public')='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=a."applicantId" AND m.role='INVITEE')) AND o.deadline<=${horizon}
  UNION ALL
+ SELECT seat."accountId",CASE WHEN e.state='APPROVED' THEN 'Submission' ELSE 'Registration' END,
+ CASE WHEN e.state='APPROVED' THEN o.deadline ELSE o."competitionCutoff" END,'/opportunities/'||o.id
+ FROM "ChallengeSeat" seat JOIN "ChallengeEntry" e ON e.id=seat."entryId"
+ WHERE seat."opportunityId"=o.id AND seat.state='ACTIVE'
+ AND ((e.state='APPROVED' AND e.round=1 AND NOT e.submitted AND o.deadline<=${horizon})
+ OR (e.state IN ('DRAFT','RETURNED') AND NOT o."registrationClosed" AND o."competitionCutoff">${time} AND o."competitionCutoff"<=${horizon}))
+ AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
+ UNION ALL
  SELECT s."accountId",'Registration',o."competitionCutoff",'/opportunities/'||o.id
  FROM "OpportunitySave" s WHERE s."opportunityId"=o.id AND NOT o."registrationClosed" AND o."competitionCutoff">${time} AND o."competitionCutoff"<=${horizon}
  AND NOT EXISTS(SELECT FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a."applicantId"=s."accountId")
+ AND NOT EXISTS(SELECT FROM "ChallengeSeat" cs WHERE cs."opportunityId"=o.id AND cs."accountId"=s."accountId" AND cs.state='ACTIVE')
  AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=s."accountId" AND m.role='INVITEE'))
- ) t WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
+ ) t JOIN "Account" recipient ON recipient.id=t.recipient AND recipient.status='ACTIVE'
+ WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
  AND EXISTS(SELECT FROM "OrganizationRequest" rq WHERE rq.id=org."requestId" AND rq.status='APPROVED')
  AND (o.deadline<=${horizon} OR o."competitionCutoff" BETWEEN ${time} AND ${horizon})
+ ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
+  // Later rounds have their own local cutoffs, after the initial listing closes.
+  await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
+ SELECT gen_random_uuid()::text,seat."accountId",
+   'competition:Round:'||o.id||':'||e.round||':'||r.due::text,
+   'CHALLENGE','Round '||e.round||' closes within 24 hours · '||left(o.title,140),
+   '/opportunities/'||o.id
+ FROM "ChallengeEntry" e
+ JOIN "ChallengeSeat" seat ON seat."entryId"=e.id AND seat.state='ACTIVE'
+ JOIN "Account" recipient ON recipient.id=seat."accountId" AND recipient.status='ACTIVE'
+ JOIN "Opportunity" o ON o.id=e."opportunityId"
+ JOIN "Organization" org ON org.id=o."organizationId"
+ CROSS JOIN LATERAL (SELECT o.details->'competition' AS config) c
+ CROSS JOIN LATERAL (SELECT
+   ((c.config->'rounds'->(e.round-1)->>'deadline')::timestamp
+    AT TIME ZONE (c.config->>'zone')) AT TIME ZONE 'UTC' AS due) r
+ WHERE e.round>1 AND e.state='APPROVED' AND NOT e.submitted
+ AND o.type='CHALLENGE' AND o.status='PUBLISHED' AND c.config->>'participation'='true'
+ AND r.due>${time} AND r.due<=${horizon}
+ AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5
+ AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
+ AND EXISTS(SELECT FROM "OrganizationRequest" rq WHERE rq.id=org."requestId" AND rq.status='APPROVED')
+ AND (c.config->>'access'='Public' OR EXISTS(
+   SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id
+   AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
  ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
 }

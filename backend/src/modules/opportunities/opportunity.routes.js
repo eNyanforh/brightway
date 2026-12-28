@@ -18,6 +18,20 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
     try { res.status(status).json({ success: true, data: await work(req, actor(req)) }); }
     catch (error) { next(error.status ? error : fail(503, "Opportunities are temporarily unavailable. Try again shortly.")); }
   };
+  router.get("/challenge-entries",read,respond((r,a)=>opportunities.myEntries(a)));
+  for (const prefix of ["","/organization-workspace/:organizationId"]) {
+    const entries=prefix+"/opportunities/:id/entries";
+    router.get(entries,read,respond((r,a)=>opportunities.participation(a,r.params.id,r.params.organizationId,r.query)));
+    router.post(entries,write,respond((r,a)=>opportunities.changeEntry(a,r.params.id,r.params.organizationId,r.body)));
+    router.get(entries+"/files/:fileId",read,async(req,res,next)=>{
+      try {
+        const {bytes,contentType}=await opportunities.readEntryFile(actor(req),req.params.id,req.params.organizationId,req.params.fileId);
+        res.set({"Content-Type":contentType,"Content-Disposition":'attachment; filename="challenge.'+(contentType==="application/pdf"?"pdf":"webp")+'"',"X-Content-Type-Options":"nosniff"}).send(bytes);
+      } catch(error){next(error.status?error:fail(503,"Attachment unavailable."));}
+    });
+  }
+  router.post("/opportunities/:id/entries/files",write,raw({type:["application/pdf","image/jpeg","image/png","image/webp"],limit:"5mb"}),
+    respond((r,a)=>opportunities.uploadEntry(a,r.params.id,r.query,r.body,r.get("Content-Type")),201));
   const challengeImage = async (req, res, next) => {
     try {
       const { bytes, contentType } = await opportunities.readChallengeAsset(actor(req), req.params.assetId);

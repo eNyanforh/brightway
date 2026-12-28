@@ -5,7 +5,7 @@ const org = "2b879905-25c9-44a9-a0ec-1474c957bcc1";
 const id = "98261ad1-0daa-4444-befd-128a8d4da04b";
 const queue = `/organization-workspace/${org}/applications`;
 
-it.each(["review", "vacancy", "hiringJob", "hiring"])("restores only the original %s target", key => {
+it.each(["challenge","review", "vacancy", "hiringJob", "hiring"])("restores only the original %s target", key => {
   const search = `?${key}=${id}`;
   expect(authDestination(queue, search)).toBe(queue + search);
   expect(authDestination(queue, search + search.replace("?", "&"))).toBe(queue);

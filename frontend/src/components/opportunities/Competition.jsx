@@ -1,3 +1,4 @@
+import { Participation } from "./Participation";
 import { useState } from "react";
 import {
   groups,
@@ -43,6 +44,8 @@ export function CompetitionFields({ draft, field, lockedForm }) {
   return (
     <section className="competition">
       <h4>Competition settings</h4>
+      <label><input type="checkbox" disabled={lockedForm} checked={!!c.participation} onChange={e=>set({participation:e.target.checked})}/> Separate registration, team setup and private project submission</label>
+      {c.participation&&<label><input type="checkbox" disabled={lockedForm} checked={!!c.revisions} onChange={e=>set({revisions:e.target.checked})}/> Allow project revisions before the round deadline</label>}
       <label>
         Cover crop position
         <input
@@ -174,6 +177,42 @@ export function CompetitionFields({ draft, field, lockedForm }) {
                 />
               </label>
             ))}
+            {c.participation && (
+              <fieldset disabled={lockedForm}>
+                <legend>Additional requirements for round {i + 1}</legend>
+                <label>
+                  Declaration each contributor must accept (optional)
+                  <textarea
+                    maxLength={2000}
+                    value={r.declaration || ""}
+                    onChange={(event) => set({
+                      rounds: c.rounds.map((a, n) => i === n
+                        ? { ...a, declaration: event.target.value } : a),
+                    })}
+                  />
+                </label>
+                {Object.entries({
+                  problem: "Problem", solution: "Solution", objectives: "Objectives",
+                  impact: "Expected impact", method: "Methodology", repository: "Repository URL",
+                  demo: "Demo URL", website: "Website URL", portfolio: "Portfolio URL", video: "Video URL",
+                }).map(([key, title]) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={!!r.requiredFields?.includes(key)}
+                      onChange={(event) => {
+                        const keys = new Set(r.requiredFields);
+                        if (event.target.checked) keys.add(key);
+                        else keys.delete(key);
+                        set({ rounds: c.rounds.map((a, n) => i === n
+                          ? { ...a, requiredFields: [...keys] } : a) });
+                      }}
+                    />
+                    Require {title}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <button
               type="button"
               onClick={() =>
@@ -333,6 +372,8 @@ export function CompetitionPanel({ org, row, refresh }) {
     [username, name] = useState(""),
     [role, assign] = useState("MANAGER"),
     [date, extend] = useState(""),
+    [announcement, writeAnnouncement] = useState(""),
+    [receipt, setReceipt] = useState(""),
     [index, pick] = useState(0);
   const c = row.details?.competition;
   async function run(action, fields = {}, before) {
@@ -356,6 +397,10 @@ export function CompetitionPanel({ org, row, refresh }) {
         before,
       );
       if (action) {
+        if (action === "ANNOUNCE") {
+          writeAnnouncement("");
+          setReceipt("Announcement saved. Open configuration history for the recipient count.");
+        }
         show(null);
         await refresh();
       } else {
@@ -377,6 +422,7 @@ export function CompetitionPanel({ org, row, refresh }) {
     previous = data?.history[index + 1];
   return (
     <section className="competition">
+      {c?.participation && row.publishedAt && <Participation row={row} host={org}/>}
       <p>
         {phase(row)} · {c?.zone || "UTC"}{" "}
         {c?.registerBy && " · Register by " + c.registerBy.replace("T", " ")}
@@ -396,6 +442,7 @@ export function CompetitionPanel({ org, row, refresh }) {
           </button>
         </p>
       )}
+      {receipt && <p role="status">{receipt}</p>}
       {data && (
         <fieldset disabled={busy}>
           <legend>{data.phase}</legend>
@@ -409,6 +456,28 @@ export function CompetitionPanel({ org, row, refresh }) {
             </>
           ) : (
             <>
+              {c?.participation && row.status === "PUBLISHED" &&
+                ["ADMIN", "MANAGER"].includes(data.role) && (
+                  <details>
+                    <summary>Announce to approved participants</summary>
+                    <label>
+                      In-app announcement
+                      <input
+                        maxLength={150}
+                        value={announcement}
+                        onChange={(event) => {
+                          setReceipt("");
+                          writeAnnouncement(event.target.value);
+                        }}
+                      />
+                    </label>
+                    <p>All active members of approved entries receive this update. Omit personal information.</p>
+                    <button type="button" disabled={!announcement.trim()}
+                      onClick={() => run("ANNOUNCE", { announcement })}>
+                      Send announcement
+                    </button>
+                  </details>
+                )}
               {data.role !== "COORDINATOR" &&
                 c?.approval &&
                 ["DRAFT", "PAUSED"].includes(row.status) && (
@@ -520,6 +589,9 @@ export function CompetitionPanel({ org, row, refresh }) {
                   >
                     Load older revisions
                   </button>
+                )}
+                {current.action === "ANNOUNCE" && (
+                  <p>Sent to {current.snapshot.delivered} participants · {current.snapshot.announcement}</p>
                 )}
                 {previous && (
                   <p>

@@ -1,7 +1,9 @@
 import { groups } from "../../../shared/competition.mjs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
+import { Participation } from "../components/opportunities/Participation";
+import { opportunitiesApi } from "../api/opportunities";
 import {
   CompetitionFields,
   Terms,
@@ -51,4 +53,20 @@ it("shows every configured organizer text field in the participant guide", () =>
   expect(container.querySelector("dl a").getAttribute("href")).toBe(
     "https://example.org/contest",
   );
+});
+
+it("shows only aggregate report filters to a coordinator", async () => {
+  const row = { id: "challenge-fixture", version: 3, details: { competition: {} }, questions: [] };
+  const fetchEntries = vi.spyOn(opportunitiesApi, "entries").mockResolvedValue({
+    role: "COORDINATOR", revision: 3, totals: { entries: 1 }, items: [], more: false,
+  });
+  render(<Participation row={row} host="organization-fixture" />);
+  fireEvent.click(screen.getByRole("button", { name: "Participant management" }));
+  await screen.findByText(/Coordinator access includes aggregate reports/);
+  expect(screen.getByText("Registration report")).toBeTruthy();
+  expect(screen.getByLabelText("Created from")).toBeTruthy();
+  expect(screen.queryByLabelText("Team or username")).toBeNull();
+  expect(screen.queryByLabelText("Registration status")).toBeNull();
+  expect(screen.queryByText("No matching entries.")).toBeNull();
+  expect(fetchEntries).toHaveBeenCalledWith(row.id, "organization-fixture", { page: 1 }, expect.any(AbortSignal));
 });

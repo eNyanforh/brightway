@@ -1,3 +1,5 @@
+import { reconcileChallengeUploads } from "./modules/opportunities/challenge-cleanup.js";
+import { createApplicationStorage } from "./modules/opportunities/opportunity.storage.js";
 import {processCompetitions} from "./modules/opportunities/competition.js";
 import { processHiring } from "./modules/opportunities/hiring.js";
 
@@ -41,8 +43,24 @@ async function shutdown(signal) {
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 
+const challengeStorage = createApplicationStorage();
+let cleaning = false;
+async function cleanup() {
+  if (cleaning) return;
+  cleaning = true;
+  try {
+    const { failed } = await reconcileChallengeUploads(prisma, challengeStorage);
+    if (failed) console.error("Challenge file cleanup deferred", failed);
+  } catch {
+    console.error("Challenge file cleanup unavailable. Retrying next minute.");
+  } finally {
+    cleaning = false;
+  }
+}
+
 let running=false;
 async function reminders(){
+  void cleanup();
   if(running)return;
   running=true;
   try{await processHiring(prisma);}

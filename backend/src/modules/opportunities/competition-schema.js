@@ -29,6 +29,8 @@ export const competitionDetails = z.strictObject({
       .optional(),
     position: z.number().int().min(0).max(100).optional(),
     zone: z.string().min(1).max(80),
+    participation: z.boolean().optional(),
+    revisions: z.boolean().optional(),
     approval: z.boolean().default(false),
     rounds: z
       .array(
@@ -36,6 +38,11 @@ export const competitionDetails = z.strictObject({
           name: str.min(1).max(120),
           description: str,
           instructions: str,
+          declaration: str.optional(),
+          requiredFields: z.array(z.enum([
+            "problem", "solution", "objectives", "impact", "method",
+            "repository", "demo", "website", "portfolio", "video",
+          ])).max(10).refine((keys) => new Set(keys).size === keys.length).optional(),
           deadline: z.string().length(16),
         }),
       )
