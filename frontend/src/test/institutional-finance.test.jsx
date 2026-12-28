@@ -59,3 +59,28 @@ it("withdraws sponsor data when a revalidation request stalls", async () => {
     expect(screen.queryByText(/Receipt ABC/)).toBeNull();
   } finally { vi.useRealTimers(); }
 });
+
+it("clears sponsor receipts on offline events and rechecks access before redisplay", async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(response(statement))
+    .mockResolvedValueOnce(response({ grantId: "consent" })).mockResolvedValueOnce(denied());
+  vi.stubGlobal("fetch", fetcher);
+  render(<InstitutionalFinance campusId="one" linkId="sponsor" />);
+  toggle();
+  await screen.findByText(/Receipt ABC/);
+  fireEvent(window, new Event("offline"));
+  expect(screen.queryByText(/Receipt ABC/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh financial access" }));
+  await screen.findByText("Access denied");
+  expect(screen.queryByText(/Receipt ABC/)).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it("drops the previous personal statement when the education track changes", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(statement)).mockResolvedValueOnce(denied()));
+  const view = render(<InstitutionalFinance campusId="one" engine="TVET" />);
+  toggle();
+  await screen.findByText(/Receipt ABC/);
+  view.rerender(<InstitutionalFinance campusId="one" engine="GRADE_SCHOOL" />);
+  expect(screen.queryByText(/Receipt ABC/)).toBeNull();
+  await screen.findByText("Access denied");
+});

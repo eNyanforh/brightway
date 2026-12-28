@@ -88,3 +88,7 @@ Awaiting full head verification. Classification NOT READY. Next verify the candi
 ## Agent 1 · round 2 takeover · 2026-12-28
 
 Verified draft #246 at 7f99c6344ecef146e4696d331e79366ac7acc974 against main 1cfd5d919ea266fb37a0f43d4b46a7d13522dafa. All 139 patches accounted for (+9281/-137), 60 commits, seven successful workflows, no review threads or submitted reviews. 55 open PRs and 251 branch names returned. API-only workspace, no mounted repository, prior worktrees or stashes available. Preserve published ancestry. Next prepare supervised role cases and review outstanding acceptance dependencies.
+
+### Round 2 privacy and recovery candidate
+
+Parent ea15618757533d5103946ce4b6510ec785d0aafb. Sponsor views now clear on reported disconnect and personal track changes remount the statement. Added refresh and two regression cases. Combined journey checks idempotent reversal and balance before archive comparison. Candidate CI pending. Next verify logs and complete role package.

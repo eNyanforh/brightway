@@ -314,6 +314,14 @@ async function runCampus(page, context, training) {
     await expect(finance.getByText("Outstanding · LRD 1000.01")).toBeVisible();
     await expect(finance.getByText(/^Receipt /)).toBeVisible();
     await expect(finance.getByText("Record manual payment")).toHaveCount(0);
+    const paid = await db.institutionalEntry.findFirstOrThrow({ where: { campusId: id, action: "PAYMENT", reference: "SYNTHETIC-" + id.toUpperCase() } });
+    const ledger = createCampusService({ prisma: db, now });
+    const undo = { action: "REVERSE", engine: "GRADE_SCHOOL", requestKey: randomUUID(), parentId: paid.id, reason: "Synthetic recovery correction" };
+    await ledger.financeChange(officer.actor, id, undo);
+    await ledger.financeChange(officer.actor, id, undo);
+    const corrected = await ledger.personalFinance(learner.actor, id, { engine: "GRADE_SCHOOL" });
+    expect(corrected.invoices.find(row => row.id === paid.parentId).outstanding).toBe("120005");
+    expect(await db.institutionalEntry.count({ where: { parentId: paid.id, action: "REVERSE" } })).toBe(1);
     await page.getByRole("button",{name:"Open my Campus"}).click();
     await page.getByRole("button",{name:"Assessments",exact:true}).click();
     await expect(page.getByText("Explain the next term")).toBeVisible();

@@ -112,7 +112,9 @@ function Records({ campusId, engine, linkId, manage }) {
         setData(result);
       } catch (error) { clearTimeout(watchdog); if (!signal.aborted) setMessage(error.message); }
     }
-    read();
+    if (linkId && (document.hidden || navigator.onLine === false)) close();
+    else read();
+    if (linkId) window.addEventListener("offline", close);
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", close);
     window.addEventListener("focus", close);
@@ -121,6 +123,7 @@ function Records({ campusId, engine, linkId, manage }) {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", close);
       window.removeEventListener("focus", close);
+      window.removeEventListener("offline", close);
     };
   }, [campusId, engine, linkId, manage, revision]);
   async function save(input) {
@@ -138,7 +141,10 @@ function Records({ campusId, engine, linkId, manage }) {
       if (!signal.aborted) { if ([401, 403, 404].includes(error.status)) setData(null); setMessage(error.message); }
     } finally { saving.current = false; setBusy(false); }
   }
-  return <div aria-busy={busy}>
+  const loading = !data && !message;
+  return <div aria-busy={busy || loading}>
+    {loading && <p role="status">Loading institutional finance…</p>}
+    {!data && message && !busy && <button type="button" onClick={() => { setMessage(""); setRevision(n => n + 1); }}>Refresh financial access</button>}
     {message && <p role="status">{message}</p>}
     {data && <fieldset disabled={busy}>
       <legend>{manage ? "Institutional accounts" : "Statement"}</legend>
@@ -172,6 +178,6 @@ export default function InstitutionalFinance({ campusId, engines, engine = "GRAD
     <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? "Close institutional finance" : "Institutional fees and receipts"}</button>
     {open && <>{engines && <label>Education track<select value={selected} onChange={e => setSelected(e.target.value)}>
       {engines.map(e => <option key={e} value={e}>{e.replaceAll("_", " ")}</option>)}</select></label>}
-      <Records key={[campusId, selected, linkId].join(":")} campusId={campusId} engine={selected} linkId={linkId} manage={!!engines} /></>}
+      <Records key={[campusId, engines ? selected : engine, linkId, !!engines].join(":")} campusId={campusId} engine={engines ? selected : engine} linkId={linkId} manage={!!engines} /></>}
   </section>;
 }

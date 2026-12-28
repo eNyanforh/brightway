@@ -67,3 +67,16 @@ jobs:
           for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource DegreeTask DegreeAttempt DegreeMark DegreeResult GradeSchoolAttempt TvetSubmission TvetResult TvetCertificate InstitutionalEntry VirtualCampusAudit; do
             cmp "$source_db-$table" "$target_db-$table"
           done
+          for action in SCHEDULE ISSUE PAYMENT REVERSE GRANT REVOKE; do
+            pg psql -U brightway -At -v ON_ERROR_STOP=1 -d "$target_db" -c 'SELECT DISTINCT action FROM "InstitutionalEntry"' | grep -Fx "$action"
+          done
+          for db in "$source_db" "$target_db"; do
+            pg psql -U brightway -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name' > "$db-history"
+          done
+          cmp "$source_db-history" "$target_db-history"
+          for file in backend/prisma/migrations/*/migration.sql; do
+            echo "$(basename "$(dirname "$file")")|$(sha256sum "$file" | cut -d' ' -f1)"
+          done | LC_ALL=C sort > expected-history
+          LC_ALL=C sort "$target_db-history" > actual-history
+          cmp expected-history actual-history
+          wc -l actual-history
