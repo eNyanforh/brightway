@@ -30,9 +30,11 @@ export const guardian = z.strictObject({ studentId: id, username, relationship: 
 export const guardianDecision = z.strictObject({ expectedVersion: version, decision: z.enum(["CONFIRM", "REVOKE"]) });
 export const schedule = z.strictObject({ offeringId: id, weekday: z.number().int().min(1).max(7), startsAt: z.number().int().min(0).max(1439), endsAt: z.number().int().min(1).max(1440), room: z.string().trim().max(100).default("") }).refine(v => v.endsAt > v.startsAt);
 export const attendance = z.strictObject({ offeringId: id, heldOn: date, startsAt: z.number().int().min(0).max(1439).default(0) });
-export const assessment = z.strictObject({ offeringId: id, title: text(160), maxScore: z.number().gt(0).max(100000), weight: z.number().gt(0).max(100), heldOn: date });
+const written = z.string().trim().min(1).max(8000).refine(v => !v.includes("\0"));
+export const answer = z.strictObject({assessmentId:id,answer:written});
+export const assessment = z.strictObject({ instructions:written.optional(), deadline:z.iso.datetime().transform(v=>new Date(v)).optional(), offeringId: id, title: text(160), maxScore: z.number().gt(0).max(100000), weight: z.number().gt(0).max(100), heldOn: date });
 const attendanceRecord = z.strictObject({ registrationId: id, status: z.enum(["PRESENT", "ABSENT", "LATE", "EXCUSED"]) });
-const score = z.strictObject({ registrationId: id, score: z.number().min(0).max(100000) });
+const score = z.strictObject({ feedback:written.optional(), registrationId: id, score: z.number().min(0).max(100000) });
 export const submission = kind => z.strictObject({ expectedVersion: version, finalize: z.boolean(), records: z.array(kind === "attendance" ? attendanceRecord : score).max(500).refine(v => unique(v.map(r => r.registrationId))) });
 export const query = z.strictObject({ periodId: id.optional(), cursor: id.optional(), q: z.string().trim().max(80).default("") });
 export const identifier = value => parse(id, value);

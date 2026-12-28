@@ -70,7 +70,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     if (!actor?.accountId || !actor?.sessionId) throw s.fail(401, "Please sign in again.");
     const account = await db.account.findUnique({ where: { id: actor.accountId }, select: { status: true, emailVerifiedAt: true } });
     if (account?.status !== "ACTIVE" || !await db.session.findFirst({ where: { id: actor.sessionId, accountId: actor.accountId, expiresAt: { gt: now() } } })) throw s.fail(401, "Please sign in again.");
-    if (write && !account.emailVerifiedAt) throw s.fail(403, "Verify your email before confirming a guardian relationship.");
+    if (write && !account.emailVerifiedAt) throw s.fail(403, "Verify your email before continuing.");
     if ((await db.mfaFactor.findUnique({ where: { accountId: actor.accountId } }))?.enabled) await assertMfaSession(db, actor.accountId, actor.sessionId, now());
   }
   async function dateWithin(db, campusId, offering, date) {
@@ -97,7 +97,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     const rows = offerings.map(o => {
       const scores = allScores.filter(r => r.assessment.offeringId === o.id), attendance = allAttendance.filter(r => r.attendance.offeringId === o.id);
       return { offering: projectOffering(o), grade: s.calculateGrade(scores.map(r => ({ score: r.score, maxScore: r.assessment.maxScore, weight: r.assessment.weight })), o.subject.passingMark),
-        assessments: scores.map(r => ({ id: r.assessment.id, title: r.assessment.title, heldOn: r.assessment.heldOn, score: r.score, maxScore: r.assessment.maxScore, weight: r.assessment.weight })),
+        assessments: scores.map(r => ({ id: r.assessment.id, title: r.assessment.title, heldOn: r.assessment.heldOn, score: r.score, maxScore: r.assessment.maxScore, weight: r.assessment.weight, ...(!r.feedback ? {} : {feedback:r.feedback}) })),
         attendance: attendance.map(r => ({ id: r.attendance.id, heldOn: r.attendance.heldOn, startsAt: r.attendance.startsAt, status: r.status })) };
     });
     return { schoolName: school.displayName, registration: projectRegistration(registration), subjects: rows };
@@ -311,7 +311,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         const row = await subjectAccess(db, ctx, actor, campusId, offeringId);
         const [students, attendance, assessments] = await Promise.all([
           roster(db, row), db.gradeSchoolAttendance.findMany({ where: { campusId, offeringId: row.id }, include: { records: true }, orderBy: { heldOn: "desc" } }),
-          db.gradeSchoolAssessment.findMany({ where: { campusId, offeringId: row.id }, include: { scores: true }, orderBy: { heldOn: "desc" } }),
+          db.gradeSchoolAssessment.findMany({ where: { campusId, offeringId: row.id }, include: { scores: true, attempts:{orderBy:{revision:"desc"}} }, orderBy: { heldOn: "desc" } }),
         ]);
         await subjectAccess(db, ctx, actor, campusId, offeringId);
         return { offering: projectOffering(row), students: students.map(projectRegistration), attendance, assessments };
@@ -322,14 +322,22 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
       return work(actor, campusId, true, false, async (db, ctx) => {
         const offering = await subjectAccess(db, ctx, actor, campusId, data.offeringId);
         await dateWithin(db, campusId, offering, data.heldOn);
+        if (!!data.instructions !== !!data.deadline) throw s.fail(400,"Provide both instructions and a deadline.");
+        if (data.deadline && (data.deadline <= now() || data.deadline < offering.period.startsOn ||
+            +data.deadline >= +offering.period.endsOn + 86400000)) throw s.fail(400,"Choose a future deadline within the academic period.");
         if (kind === "attendance" && data.heldOn > now()) throw s.fail(400, "Attendance cannot be recorded for a future date.");
         const model = kind === "attendance" ? "gradeSchoolAttendance" : "gradeSchoolAssessment";
         const previous = await db[model].findFirst({ where: { campusId, offeringId: offering.id, ...(kind === "attendance" ? { heldOn: data.heldOn, startsAt: data.startsAt } : { title: data.title }) } });
         if (previous) {
-          if (kind !== "attendance" && (previous.maxScore !== data.maxScore || previous.weight !== data.weight || +previous.heldOn !== +data.heldOn)) throw conflict();
+          if (kind !== "attendance" && ((previous.instructions ?? undefined) !== data.instructions || Number(previous.deadline ?? 0) !== Number(data.deadline ?? 0) || previous.maxScore !== data.maxScore || previous.weight !== data.weight || +previous.heldOn !== +data.heldOn)) throw conflict();
           return previous;
         }
         const row = await db[model].create({ data: { ...data, campusId } });
+        if (data.deadline) {
+          const students = await roster(db,offering);
+          await notifyClass(db,students.map(r=>({recipientId:r.student.accountId,eventKey:"school-task:"+row.id+":"+r.id,
+            kind:"CAMPUS",title:"A new school assignment is available in My Campus.",href:ownHref,actorAccountId:actor.accountId})));
+        }
         await audit(db, actor, campusId, "SESSION_CREATED", { kind, recordId: row.id, offeringId: offering.id });
         return row;
       });
@@ -342,13 +350,15 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         const offering = await subjectAccess(db, ctx, actor, campusId, row.offeringId);
         if (row.version !== data.expectedVersion || row.status !== "DRAFT") throw conflict();
         const students = await roster(db, offering);
+        if (row.deadline && now() < row.deadline) throw s.fail(409,"Grade after the assignment closes.");
+        if (!isAttendance && students.some(r=>r.student.accountId===actor.accountId)) throw s.fail(403,"Self-grading is unavailable.");
         s.completeRoster(students, data.records, data.finalize);
         if (!isAttendance && data.records.some(r => r.score > row.maxScore)) throw s.fail(400, "Scores cannot exceed the assessment maximum.");
         const recordsModel = isAttendance ? "gradeSchoolAttendanceRecord" : "gradeSchoolScore", field = isAttendance ? "attendanceId" : "assessmentId";
         await db[recordsModel].deleteMany({ where: { campusId, [field]: row.id } });
         if (data.records.length) await db[recordsModel].createMany({ data: data.records.map(r => ({ ...r, campusId, [field]: row.id })) });
         const updated = await db[model].update({ where: { id: row.id }, data: { version: { increment: 1 }, ...(data.finalize ? { status: "FINAL", finalizedAt: now() } : {}) } });
-        await audit(db, actor, campusId, data.finalize ? "FINAL_SUBMITTED" : "DRAFT_SAVED", { kind, recordId: row.id, version: updated.version, records: data.records });
+        await audit(db, actor, campusId, data.finalize ? "FINAL_SUBMITTED" : "DRAFT_SAVED", { kind, recordId: row.id, version: updated.version, records: isAttendance ? data.records : data.records.map(r=>({registrationId:r.registrationId})) });
         if (data.finalize && isAttendance) {
           const registrationsById = new Map(students.map(r => [r.id, r]));
           const absent = new Map(data.records.filter(r => r.status === "ABSENT").map(r => {
@@ -383,6 +393,37 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         return { items };
       });
     },
+    async answer(actor, registrationId, input) {
+      const { assessmentId, answer } = s.parse(s.answer, input);
+      return tx(async db => {
+        await live(db,actor,true);
+        const where = { id:s.identifier(registrationId), status:"ACTIVE", student:{ accountId:actor.accountId, status:"ACTIVE" } };
+        const registration = await db.gradeSchoolRegistration.findFirst({where});
+        if (!registration) throw s.fail(403,"Active student registration required.");
+        const { campusId } = registration;
+        await db.account.updateMany({where:{id:actor.accountId,status:"ACTIVE"},data:{identityRevision:{increment:0}}});
+        await db.organization.updateMany({where:{id:campusId,status:"ACTIVE"},data:{staffVersion:{increment:0}}});
+        await live(db,actor,true);
+        await eligible(db,campusId);
+        const task = await get(db,"gradeSchoolAssessment",campusId,assessmentId,{offering:true});
+        const current = await db.gradeSchoolRegistration.findFirst({where:{
+          ...rosterWhere(task.offering), id:registrationId, studentId:registration.studentId,
+          student:{accountId:actor.accountId,status:"ACTIVE"},
+        }});
+        if (!current || !task.deadline || task.offering.teacherId === actor.accountId)
+          throw s.fail(403,"Assignment unavailable.");
+        await assertRegistrationBilling(db,current,now());
+        const scope = {campusId,assessmentId,registrationId};
+        const last = await db.gradeSchoolAttempt.findFirst({where:scope,orderBy:{revision:"desc"}});
+        const submittedAt = now();
+        if (task.status !== "DRAFT" || submittedAt >= task.deadline) throw s.fail(409,"Assignment closed.");
+        const revision = (last?.revision ?? 0)+1;
+        const attempt = await db.gradeSchoolAttempt.create({data:{...scope,answer,revision,submittedAt},
+          select:{id:true,answer:true,revision:true,submittedAt:true}});
+        await audit(db,actor,campusId,"ATTEMPT_SUBMITTED",{assessmentId,registrationId,attemptId:attempt.id,revision});
+        return attempt;
+      });
+    },
     async learnerReport(actor, registrationId, asGuardian = false) {
       return tx(async db => {
         await live(db, actor);
@@ -392,6 +433,17 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         await eligible(db, registration.campusId);
         await assertRegistrationBilling(db, registration, now());
         const result = await report(db, registration);
+        if (!asGuardian) {
+          const tasks = await db.gradeSchoolAssessment.findMany({
+            where:{campusId:registration.campusId,offeringId:{in:result.subjects.map(row=>row.offering.id)},deadline:{not:null}},
+            select:{id:true,offeringId:true,title:true,instructions:true,deadline:true,maxScore:true,
+              attempts:{where:{registrationId},orderBy:{revision:"desc"},select:{id:true,revision:true,answer:true,submittedAt:true}}},
+            orderBy:[{deadline:"asc"},{id:"asc"}],
+          });
+          const instant = now();
+          result.assignments = tasks.map(task=>({...task,closed:instant>=task.deadline}));
+        }
+
         const announcements = await db.campusAnnouncement.findMany({ where: { campusId: registration.campusId, withdrawnAt: null, audience: "CAMPUS" }, select: { id: true, title: true, body: true, createdAt: true }, take: 50, orderBy: { createdAt: "desc" } });
         // Keep student and contact data out of unrelated accounts and all drafts out of reports.
         await live(db, actor); await eligible(db, registration.campusId);

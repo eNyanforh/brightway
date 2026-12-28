@@ -10,7 +10,7 @@ import { createCampusPreviewRoutes } from "../../backend/src/modules/campus/camp
 import { seedOrganizationProfile } from "../../backend/test-support/organization-profile-seed.js";
 
 test("activate campus, invite a learner and accept without acquiring staff access", async ({ page, context }) => {
-  test.setTimeout(60000);
+  test.setTimeout(120000);
   const connectionString = process.env.TEST_DATABASE_URL;
   const target = new URL(connectionString);
   if (process.env.GITHUB_ACTIONS !== "true" || target.hostname !== "127.0.0.1" || target.pathname !== "/brightway_campus_browser_test") throw Error("Isolated Actions database required");
@@ -152,6 +152,19 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await school("registrations/" + registration.id + "/status", { status: "ACTIVE", expectedVersion: 1 }, "PUT");
     await signIn(teacher);
     expect((await school(roster, undefined, "GET")).students).toHaveLength(1);
+    const schoolTask = await school("assessments",{offeringId:offering.id,title:"Number patterns",maxScore:10,weight:10,
+      heldOn:"2030-02-01",instructions:"Explain the next term",deadline:"2030-02-01T12:00:00Z"});
+    await signIn(learner);
+    await page.goto("/learning?view=campus");
+    await page.getByRole("button",{name:"Open my Campus"}).click();
+    await page.getByRole("button",{name:"Assessments",exact:true}).click();
+    await expect(page.getByText("Explain the next term")).toBeVisible();
+    await page.getByLabel("Your answer").fill("Each term increases by two.");
+    await page.getByRole("button",{name:"Submit answer"}).click();
+    await expect(page.getByText("Latest submission · Attempt 1")).toBeVisible();
+    await signIn(teacher);
+    const taskRows = (await school(roster,undefined,"GET")).assessments;
+    expect(taskRows.find(a=>a.id===schoolTask.id).attempts[0].answer).toBe("Each term increases by two.");
     await db.organizationMembership.update({ where: { id: member.id }, data: { enabled: false } });
     await school(roster, undefined, "GET", true);
     await signIn(owner);

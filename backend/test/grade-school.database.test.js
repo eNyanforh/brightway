@@ -183,10 +183,38 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       assert.equal(JSON.stringify(report).includes(second.username), false);
       assert.equal(await db.platformNotification.count({ where: { recipientId: student.id, kind: "CAMPUS_GRADES" } }), 2);
       assert.ok(await db.virtualCampusAudit.count({ where: { campusId: org.id, actorId: teacher.id, action: "SCHOOL_FINAL_SUBMITTED" } }) >= 3);
+    });
+    await t.test("published assignments protect submissions and only release finalized feedback",async()=>{
+      const deadline = new Date(+now()+60000);
+      const closed = createGradeSchoolService({prisma:db,now:()=>deadline});
+      const data = {offeringId:offering.id,title:"Written task",heldOn:"2030-02-01",maxScore:10,weight:5,
+        instructions:"Explain the solution",deadline:deadline.toISOString()};
+      await assert.rejects(school.createSession(other.actor,org.id,"assessments",data),{status:403});
+      const {id} = await school.createSession(teacher.actor,org.id,"assessments",data);
+      const input = {assessmentId:id,answer:"Private solution"};
+      await assert.rejects(school.answer(second.actor,r1.id,input),{status:403});
+      await assert.rejects(school.answer(guardian.actor,r1.id,input),{status:403});
+      await Promise.all([1,2].map(()=>school.answer(student.actor,r1.id,input)));
+      const [task] = (await school.learnerReport(student.actor,r1.id)).assignments;
+      assert.equal(task.closed,false);
+      assert.deepEqual(task.attempts.map(a=>a.revision),[2,1]);
+      assert.deepEqual((await school.learnerReport(second.actor,r2.id)).assignments[0].attempts,[]);
+      assert.equal((await school.subject(teacher.actor,org.id,offering.id)).assessments.find(a=>a.id===id).attempts.length,2);
+      await assert.rejects(db.gradeSchoolAttempt.delete({where:{id:task.attempts[0].id}}),/immutable/);
+      await assert.rejects(closed.answer(student.actor,r1.id,input),{status:409});
+      const draft = {expectedVersion:1,finalize:false,records:[{registrationId:r1.id,score:8,feedback:"Well reasoned"},{registrationId:r2.id,score:0}]};
+      await assert.rejects(school.submit(teacher.actor,org.id,"assessments",id,draft),{status:409});
+      await closed.submit(teacher.actor,org.id,"assessments",id,draft);
+      assert.equal(JSON.stringify(await closed.learnerReport(student.actor,r1.id)).includes("Well reasoned"),false);
+      await closed.submit(teacher.actor,org.id,"assessments",id,{...draft,expectedVersion:2,finalize:true});
+      assert.equal(JSON.stringify(await closed.learnerReport(student.actor,r1.id)).includes("Well reasoned"),true);
+      assert.equal(JSON.stringify(await closed.learnerReport(second.actor,r2.id)).includes("Well reasoned"),false);
+    });
+    await t.test("suspension revokes student access",async()=>{
       const member = await db.gradeSchoolStudent.findUnique({ where: { id: r1.studentId } });
       await school.changeStatus(owner.actor, org.id, "student", member.id, { expectedVersion: member.version, status: "SUSPENDED" });
       await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });
-      assert.equal((await school.staffReport(owner.actor, org.id, r1.id)).subjects.find(r => r.offering.id === offering.id).grade.percent, 88);
+      assert.equal((await school.staffReport(owner.actor, org.id, r1.id)).subjects.find(r => r.offering.id === offering.id).grade.percent, 87.62);
       await school.changeStatus(owner.actor, org.id, "student", member.id, { expectedVersion: member.version + 1, status: "ACTIVE" });
     });
     await t.test("current staff revocation, Campus pausing and verified-operation loss immediately close access", async () => {
@@ -204,6 +232,10 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
   } finally {
     await clearCampusFoundation(db, organizations);
     await clearBilling(db, organizations);
+    await db.$transaction(async tx=>{
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.gradeSchoolAttempt.deleteMany({where:{campusId:{in:organizations}}});
+    });
     for (const model of ["gradeSchoolScore", "gradeSchoolAttendanceRecord", "gradeSchoolAssessment", "gradeSchoolAttendance", "gradeSchoolSchedule", "gradeSchoolElective", "gradeSchoolGuardian", "gradeSchoolRegistration", "gradeSchoolOffering", "gradeSchoolStudent", "gradeSchoolPeriod", "gradeSchoolSection", "gradeSchoolSubject", "gradeSchoolClass", "gradeSchoolYear", "virtualCampusAudit", "campusAnnouncement"]) await db[model].deleteMany({ where: { campusId: { in: organizations } } });
     await db.virtualCampus.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.admissionApplication.deleteMany({ where: { applicantId: { in: accounts } } });

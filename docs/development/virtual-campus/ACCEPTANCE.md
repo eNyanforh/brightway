@@ -13,7 +13,7 @@ Partial local evidence only. The [original register](../../virtual-campus-mvp-st
 | H · official records | Frozen scale, released total, correction reason, personal record history and append-only database triggers | Semester totals, approved exports, graduation and independent policy sign-off |
 | I · learner interface | Learning, My Campus, classroom, responsive browser runs and axe checks | Screen readers, sustained revocation, focus-related loss of unsaved answers and large histories |
 | J · AI | No new entitlement or provider introduced | Keep disabled pending enrollment, minor privacy and provider review |
-| Grade School | Existing Grade School SQL registration, attendance, published reports and guardian gates | Assignment distribution, submissions, promotion and progression |
+| Grade School | Registration, attendance, guardian gates, published text assignments, immutable answers, weighted results and feedback | File submissions, promotion and progression |
 | TVET | Existing intake, competency, retake and certificate tests | Learner assignment submission and complete practical journey |
 | Finance | Existing billing regression covers platform fees | Separate institutional tuition, invoices, payments, balances, receipts and consent-scoped sponsor reports |
 | Communications and audit | Existing generic Campus notifications and audit records reused. Scores and text omitted from messages | Hosted delivery, end-to-end notification destinations and audit exports |

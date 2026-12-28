@@ -33,7 +33,7 @@ export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv
       }
       if (['/', '/guardians'].includes(req.path)) return next();
       const patterns = [
-        [/^\/registrations\/([^/]+)$/, 'gradeSchoolRegistration'],
+        [/^\/registrations\/([^/]+)(?:\/attempts)?$/, 'gradeSchoolRegistration'],
         [/^\/guardians\/registrations\/([^/]+)$/, 'gradeSchoolRegistration'],
         [/^\/guardians\/([^/]+)$/, 'gradeSchoolGuardian'],
         [/^\/tvet\/(?:supporters\/)?enrolments\/([^/]+)$/, 'tvetEnrolment'],
@@ -53,7 +53,7 @@ export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv
     if (!['myCampus', 'guardianRequests', 'supporters'].includes(key)) return target[key];
     return async (...args) => { const result = await target[key](...args); return { ...result, items: result.items.filter(row => rollout.allows(row.campusId)) }; };
   } });
-  const school = scoped(createGradeSchoolService({ prisma })), tvet = scoped(createTvetService({ prisma }));
+  const school = scoped(createGradeSchoolService({ prisma, now })), tvet = scoped(createTvetService({ prisma }));
   router.use(createCampusRoutes({ ...common, campus: createCampusService({ prisma, materialStorage, now }), isEnabledFor: rollout.allows }));
   router.use(createGradeSchoolRoutes({ ...common, school, tvet }));
   router.use(createTvetRoutes({ ...common, tvet }));

@@ -2426,6 +2426,7 @@ model GradeSchoolStudent {
   @@unique([campusId, id])
 }
 model GradeSchoolRegistration {
+  attempts GradeSchoolAttempt[]
   billingCharge BillingCharge?
   id String @id @default(uuid())
   campusId String
@@ -2509,6 +2510,9 @@ model GradeSchoolAttendanceRecord {
   @@index([registrationId])
 }
 model GradeSchoolAssessment {
+  instructions String?
+  deadline DateTime?
+  attempts GradeSchoolAttempt[]
   id String @id @default(uuid())
   campusId String
   offeringId String
@@ -2525,6 +2529,7 @@ model GradeSchoolAssessment {
   @@unique([offeringId, title])
 }
 model GradeSchoolScore {
+  feedback String?
   campusId String
   assessmentId String
   assessment GradeSchoolAssessment @relation(fields: [campusId, assessmentId], references: [campusId, id], onDelete: Restrict)
@@ -3702,4 +3707,18 @@ model DegreeResult {
   markIds String[]
   createdAt DateTime @default(now())
   @@unique([campusId,offeringId,studentId,revision])
+}
+
+model GradeSchoolAttempt {
+  id String @id @default(uuid())
+  campusId String
+  registrationId String
+  assessmentId String
+  assessment GradeSchoolAssessment @relation(fields:[campusId,assessmentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  registration GradeSchoolRegistration @relation(fields:[campusId,registrationId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  answer String
+  submittedAt DateTime
+  @@unique([assessmentId,registrationId,revision])
+  @@index([campusId,registrationId])
 }
