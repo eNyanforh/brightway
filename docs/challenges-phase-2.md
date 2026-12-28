@@ -41,7 +41,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |2|Multi-round publication|PostgreSQL|
 |3|Both participation modes|PostgreSQL|
 |4|Eligibility settings|Partial — organizer criteria and self-declarations, optional profile sharing tested for privacy, no issued credential fixture|
-|5|Submission settings|Partial — round instructions, questions, post types|
+|5|Submission settings|Partial — round instructions, questions, post types and configurable additional required fields. Isolated checks passed, composer and SQL pending|
 |6|Explore|Partial — Phase 1 shell only|
 |7|Individual registration|Browser — full capacity waitlist route|
 |8|Draft recovery|Browser — save and reload|
@@ -74,7 +74,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |35|Repository and demo URLs|PostgreSQL — HTTPS and invalid scheme rejection|
 |36|Project recovery|Browser — autosave and reload|
 |37|Concurrent editing|PostgreSQL|
-|38|Originality and AI|Partial — per-member confirmation and AI disclosure tested, organizer-defined declarations outstanding|
+|38|Originality and AI|Partial — per-member confirmation and AI disclosure tested, organizer-defined round declaration and exact-text confirmation implemented, CI pending|
 |39|Individual final project|PostgreSQL|
 |40|Team final project|Browser and PostgreSQL|
 |41|Immutable snapshots|PostgreSQL — prior final preserved after revision|
@@ -115,4 +115,4 @@ Small samples limit tail estimates. Repeat on the release candidate with several
 
 ## Continuation
 
-Prioritize server-side authorization and lifecycle gaps before releasing any listing. Complete exceptional membership replacement, organizer-defined declarations, credential verification and feedback, historical rule and document retrieval, roster lock notifications and reliable replay. Verify later-round navigation and reminders after the listing cutoff. Finish offline recovery, upload progress, historical cleanup, revision comparison, reporting, participant communications, full browser coverage, eight-width accessibility checks, large data benchmarks and hosted recovery rehearsal. No Cloudflare credentials or physical device evidence. Use existing processing only for PDFs, supported images and links. Direct Office/video ingestion and public publishing need separate validation. Phase 3 judging, advancement decisions and awards are out of scope.
+Prioritize server-side authorization and lifecycle gaps before releasing any listing. Complete exceptional membership replacement, credential verification and feedback, historical rule and document retrieval, roster lock notifications and reliable replay. Verify later-round navigation and reminders after the listing cutoff. Finish offline recovery, upload progress, historical cleanup, revision comparison, reporting, participant communications, full browser coverage, eight-width accessibility checks, large data benchmarks and hosted recovery rehearsal. No Cloudflare credentials or physical device evidence. Use existing processing only for PDFs, supported images and links. Direct Office/video ingestion and public publishing need separate validation. Phase 3 judging, advancement decisions and awards are out of scope.

@@ -38,6 +38,11 @@ export const competitionDetails = z.strictObject({
           name: str.min(1).max(120),
           description: str,
           instructions: str,
+          declaration: str.optional(),
+          requiredFields: z.array(z.enum([
+            "problem", "solution", "objectives", "impact", "method",
+            "repository", "demo", "website", "portfolio", "video",
+          ])).max(10).refine((keys) => new Set(keys).size === keys.length).optional(),
           deadline: z.string().length(16),
         }),
       )

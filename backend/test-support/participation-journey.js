@@ -31,6 +31,7 @@ export async function journey({
     rounds: ["Prototype", "Final"].map((name, i) => ({
       name,
       description: name,
+      ...(i ? { requiredFields: ["method"], declaration: "We documented our research." } : {}),
       instructions: "Submit your prototype",
       deadline: "2030-0" + (i + 2) + "-01T12:00",
     })),
@@ -643,15 +644,29 @@ export async function journey({
     assert.equal(final.history[0].reason, authorization.message);
     assert.equal(final.history.find((h) => h.action === "SUBMIT").project.title, project.title);
     await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
-    const next = { ...project, title: "Final research" };
+    const acceptedDeclaration = competition.rounds[1].declaration;
+    const incomplete = { ...project, title: "Final research" };
+    e = await run(member, e, "SAVE", { project: incomplete });
+    await assert.rejects(
+      run(lead, e, "ENDORSE", { project: incomplete, consent: true, acceptedDeclaration }),
+      { status: 409 },
+    );
+    const next = { ...incomplete, method: "Field observations" };
     e = await run(member, e, "SAVE", { project: next });
+    const confirmation = { project: next, consent: true, acceptedDeclaration };
+    await assert.rejects(run(member, e, "SUBMIT", confirmation), { status: 409 });
+    await assert.rejects(
+      run(lead, e, "ENDORSE", { ...confirmation, acceptedDeclaration: "Old terms" }),
+      { status: 409 },
+    );
+    e = await run(lead, e, "ENDORSE", confirmation);
     await assert.rejects(
       run(member, e, "SUBMIT", { project: next, consent: true }),
       { status: 409 },
     );
-    e = await run(lead, e, "ENDORSE", { project: next, consent: true });
-    e = await run(member, e, "SUBMIT", { project: next, consent: true });
+    e = await run(member, e, "SUBMIT", confirmation);
     const history = (await read(lead)).items[0].history.filter((h) => h.action === "SUBMIT");
+    assert.equal(history[0].acceptedDeclaration, acceptedDeclaration);
     assert.deepEqual(history.slice(0, 2).map((h) => h.round), [2, 1]);
     advance("2030-03-01T12:00:00Z");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });

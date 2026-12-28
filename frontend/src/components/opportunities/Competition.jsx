@@ -177,6 +177,42 @@ export function CompetitionFields({ draft, field, lockedForm }) {
                 />
               </label>
             ))}
+            {c.participation && (
+              <fieldset disabled={lockedForm}>
+                <legend>Additional requirements for round {i + 1}</legend>
+                <label>
+                  Declaration each contributor must accept (optional)
+                  <textarea
+                    maxLength={2000}
+                    value={r.declaration || ""}
+                    onChange={(event) => set({
+                      rounds: c.rounds.map((a, n) => i === n
+                        ? { ...a, declaration: event.target.value } : a),
+                    })}
+                  />
+                </label>
+                {Object.entries({
+                  problem: "Problem", solution: "Solution", objectives: "Objectives",
+                  impact: "Expected impact", method: "Methodology", repository: "Repository URL",
+                  demo: "Demo URL", website: "Website URL", portfolio: "Portfolio URL", video: "Video URL",
+                }).map(([key, title]) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={!!r.requiredFields?.includes(key)}
+                      onChange={(event) => {
+                        const keys = new Set(r.requiredFields);
+                        if (event.target.checked) keys.add(key);
+                        else keys.delete(key);
+                        set({ rounds: c.rounds.map((a, n) => i === n
+                          ? { ...a, requiredFields: [...keys] } : a) });
+                      }}
+                    />
+                    Require {title}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <button
               type="button"
               onClick={() =>

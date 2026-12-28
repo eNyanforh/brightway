@@ -122,6 +122,7 @@ const command = z.strictObject({
   message: text.max(500).optional(),
   declaration: declaration.optional(),
   project: project.optional(),
+  acceptedDeclaration: text.max(2000).optional(),
   purpose: z
     .string()
     .regex(/^(project|logo|teamEvidence|evidence|[a-f0-9-]{36})$/i)
@@ -272,6 +273,7 @@ function view(e, user, role, locked, termsRevision) {
                 : {}),
               ...(["SUBMIT", "REGISTER"].includes(h.action)
                 ? {
+                    acceptedDeclaration: h.snapshot.acceptedDeclaration,
                     instructions: h.snapshot.terms?.rounds?.[h.snapshot.round - 1]?.instructions,
                     postRequirements: h.snapshot.postRequirements,
                     rules: h.snapshot.terms?.rules,
@@ -962,6 +964,16 @@ export function participation({
           case "SUBMIT":
             projectOpen();
             check(!e.submitted && d.project);
+            if (a !== "SAVE") {
+              const round = c.rounds?.[e.round - 1];
+              for (const key of round?.requiredFields || [])
+                check(d.project[key]?.trim(), "Complete the required field: " + key);
+              check(
+                !round?.declaration ||
+                  (d.consent && d.acceptedDeclaration === round.declaration),
+                "Confirm the current round declaration.",
+              );
+            }
             if (a === "ENDORSE" || (a === "SUBMIT" && e.team)) {
               check(
                 e.team && d.consent && isDeepStrictEqual(e.project, d.project),
@@ -1081,6 +1093,8 @@ export function participation({
           questions: row.questions,
           postRequirements: row.postRequirements,
         });
+      if (["ENDORSE", "SUBMIT"].includes(a) && c.rounds?.[e.round - 1]?.declaration)
+        snapshot.acceptedDeclaration = c.rounds[e.round - 1].declaration;
       if (a === "QUALIFY") {
         snapshot.fromRound = e.round - 1;
         snapshot.requirements = c.rounds[e.round - 1];

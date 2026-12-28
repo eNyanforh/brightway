@@ -845,6 +845,7 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                   <summary>Terms at version {h.revision}</summary>
                   <p>{h.rules}</p>
                   <p>{h.instructions}</p>
+                  {h.acceptedDeclaration && <p>Accepted declaration · {h.acceptedDeclaration}</p>}
                   <p>{h.rights}</p>
                 </details>
               )}
@@ -886,7 +887,14 @@ function Project({ row, e, busy, run, picker, act }) {
   }));
   const [dirty, mark] = useState(false),
     [confirmedVersion, agree] = useState(null);
+  const round = row.details.competition.rounds?.[e.round - 1];
+  const required = new Set([
+    "title", "summary", "description", "ai", "contributors", ...(round?.requiredFields || []),
+  ]);
+  const [acceptedAt, acknowledge] = useState(null);
+  const acceptedDeclaration = acceptedAt === e.version ? round?.declaration : undefined;
   const consent = confirmedVersion === e.version;
+  const ready = consent && (!round?.declaration || !!acceptedDeclaration);
   const save = useRef(null);
   const fieldId = useId();
   const c = row.details.competition;
@@ -934,30 +942,17 @@ function Project({ row, e, busy, run, picker, act }) {
             <div key={k}>
               <label htmlFor={fieldId + k}>
                 {label}
-                {[
-                  "title",
-                  "summary",
-                  "description",
-                  "ai",
-                  "contributors",
-                ].includes(k)
-                  ? " (required)"
-                  : ""}
+                {required.has(k) ? " (required)" : ""}
               </label>
               <textarea
                 id={fieldId + k}
-                aria-required={[
-                  "title",
-                  "summary",
-                  "description",
-                  "ai",
-                  "contributors",
-                ].includes(k)}
+                aria-required={required.has(k)}
                 maxLength={k === "title" ? 180 : 4000}
                 value={project[k]}
                 onChange={(ev) => {
                   set({ ...project, [k]: ev.target.value });
                   mark(true);
+                  acknowledge(null);
                   agree(null);
                 }}
               />
@@ -969,6 +964,7 @@ function Project({ row, e, busy, run, picker, act }) {
             onChange={(id, value) => {
               set({ ...project, posts: { ...project.posts, [id]: value } });
               mark(true);
+              acknowledge(null);
               agree(null);
             }}
           />
@@ -995,18 +991,28 @@ function Project({ row, e, busy, run, picker, act }) {
               I confirm originality, permission to use this material, the AI
               disclosure and the current competition terms.
             </label>
+            {round?.declaration && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!acceptedDeclaration}
+                  onChange={(event) => acknowledge(event.target.checked ? e.version : null)}
+                />
+                I accept this declaration · {round.declaration}
+              </label>
+            )}
             {e.leader
               ? act(
                   "Submit final project",
                   "SUBMIT",
-                  { project, consent },
-                  !consent || (e.team && dirty),
+                  { project, consent, acceptedDeclaration },
+                  !ready || (e.team && dirty),
                 )
               : act(
                   "Confirm saved project",
                   "ENDORSE",
-                  { project, consent },
-                  !consent || dirty,
+                  { project, consent, acceptedDeclaration },
+                  !ready || dirty,
                 )}
           </>
         </>
