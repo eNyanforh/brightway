@@ -774,6 +774,11 @@ export function participation({
             break;
           }
           case "DECLARE":
+            if (d.consent && c.declarations)
+              check(
+                d.acceptedDeclaration === c.declarations,
+                "Review and accept the current participant declaration.",
+              );
             check(
               d.declaration &&
                 (editable || mine.consent !== row.competitionRevision),
@@ -1164,7 +1169,11 @@ export function participation({
           .filter((f) => f.purpose === "project")
           .map((f) => f.id);
       }
-      if (a === "DECLARE") snapshot.declaration = d.declaration;
+      if (a === "DECLARE") {
+        snapshot.declaration = d.declaration;
+        if (d.consent && c.declarations)
+          snapshot.acceptedDeclaration = c.declarations;
+      }
       if (a === "NOTE") snapshot.note = d.message;
       if (a === "SAVE") snapshot.project = e.project;
       if (a === "SUBMIT" || a === "REGISTER")

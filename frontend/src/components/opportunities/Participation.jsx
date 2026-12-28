@@ -394,6 +394,9 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
     requirements: {},
     ...self?.declaration,
   });
+  const [acceptedTerms, setAcceptedTerms] = useState(null);
+  const declarationText = row.details.competition.declarations;
+  const acceptedDeclaration = acceptedTerms === e.version ? declarationText : undefined;
   const draft = ["DRAFT", "RETURNED", "WAITLIST"].includes(e.state);
   const active = !terminal.includes(e.state);
   const writable = active && row.status === "PUBLISHED";
@@ -457,6 +460,9 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
       <p>{e.description}</p>
       <strong>{states[e.state]}</strong>
       {e.message && <p>{e.message}</p>}
+      {e.state === "APPROVED" && e.round > 1 && (
+        <p>Qualified for round {e.round} · {row.details.competition.rounds?.[e.round - 1]?.name}</p>
+      )}
       {e.members.map((m) => (
         <div key={m.username}>
           <p>
@@ -743,6 +749,14 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                         <option value="UNSURE">Needs verification</option>
                         <option value="NOT_MET">I do not meet this</option>
                       </select>
+                      <span role="status">
+                        {declaration.requirements[key] === "UNSURE" &&
+                          "Explain what needs verification and add evidence if available."}
+                        {declaration.requirements[key] === "NOT_MET" &&
+                          (key === "preferred"
+                            ? "This preference is optional."
+                            : "Describe the gap for the eligibility reviewer.")}
+                      </span>
                     </label>
                   ))}
                 <p>
@@ -786,6 +800,16 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                     "evidence",
                     "Private supporting evidence · PDF or image, 5 MiB maximum",
                   )}
+                {declarationText && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!acceptedDeclaration}
+                      onChange={(ev) => setAcceptedTerms(ev.target.checked ? e.version : null)}
+                    />
+                    I accept the participant declaration · {declarationText}
+                  </label>
+                )}
                 {confirm}
                 {draft &&
                   act("Save registration draft", "DECLARE", {
@@ -795,8 +819,8 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                 {act(
                   "Confirm declaration",
                   "DECLARE",
-                  { declaration, consent },
-                  !consent,
+                  { declaration, consent, acceptedDeclaration },
+                  !consent || (!!declarationText && !acceptedDeclaration),
                 )}
               </details>
             )}

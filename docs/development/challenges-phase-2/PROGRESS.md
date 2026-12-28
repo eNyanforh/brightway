@@ -8,3 +8,7 @@ Rows 15 and 17 — exceptional substitution only on locked returned teams. No se
 69f55cb — 390, 768 and 1280 integrated journeys passed at https://github.com/eNyanforh/brightway/actions/runs/52276084846. Node 24 job 161664759719 passed 470 backend, 490 frontend and 77 isolated database tests. Unit invocation skipped 52. Seven frontend lint warnings.
 All seven jobs passed on 69f55cb across runs 52276084846, 52276084864, 52276084870 and 52276084880.
 Row 53 — 1280px GitHub Actions only. Before synthetic cleanup, dump the disposable PostgreSQL service and restore into a new database. Require nonempty qualification and round 2 submission, compare full ordered records for all four Challenge tables and PlatformNotification. No external credentials, storage bytes or production access.
+6190fe7 — 390, 768 and 1280 journeys passed. Job 161669754371 confirmed the populated PostgreSQL restore matched all five tables. This includes metadata only, not object bytes.
+Rows 1, 4, 6, 17, 38 and 45 — added exact participant declaration confirmation, eligibility feedback and tests for revision-matched issuer records, administrator MFA, Explore navigation and keyboard confirmation in round two.
+Integration review — scanned all 54 other open PR file lists. Campus overlap is schema.prisma. Scholarship #190 also touches opportunities service, routes, database tests and UI. Recheck against main before integration. No migrations changed during this continuation.
+All seven jobs passed at 6190fe7 in runs 52277589126, 52277589091, 52277589007 and 52277588966.

@@ -24,6 +24,7 @@ export async function journey({
     rules: "Use original work",
     education: "Confirm student status",
     preferred: "Presentation experience",
+    declarations: "I am authorized to register.",
     limit: 2,
     minTeam: 2,
     maxTeam: 3,
@@ -80,6 +81,7 @@ export async function journey({
   const read = (who) => service.participation(who.actor, id);
   const staff = (e, action, fields = {}) => run(owner, e, action, fields, true);
   const declare = {
+    acceptedDeclaration: competition.declarations,
     consent: true,
     declaration: {
       shareProfile: true,
@@ -197,7 +199,37 @@ export async function journey({
     documents.readEntryFile(third.actor, id, null, asset.id),
     { status: 403 },
   );
-  e = await run(lead, e, "DECLARE", declare);
+  await assert.rejects(
+    run(lead, e, "DECLARE", { ...declare, acceptedDeclaration: "Obsolete" }),
+    { status: 409 },
+  );
+  const profile = await db.profile.update({
+    where: { personId: lead.personId },
+    data: { educationMode: "RECORDS" },
+  });
+  const school = await db.educationRecord.create({
+    data: {
+      profileId: profile.id, institution: "Test Institute", qualification: "Water studies",
+      startMonth: "2028-01", current: true, description: "Private record", status: "VERIFIED",
+    },
+  });
+  try {
+    await db.credentialReview.create({
+      data: {
+        kind: "education", recordId: school.id, profileId: profile.id, status: "VERIFIED",
+        revision: school.revision, issuerName: "Synthetic issuer", note: "Private review",
+      },
+    });
+    e = await run(lead, e, "DECLARE", declare);
+    await db.educationRecord.update({
+      where: { id: school.id }, data: { revision: { increment: 1 } },
+    });
+    assert.deepEqual((await service.applicationProfile(lead.actor)).credentials, []);
+  } finally {
+    await db.credentialReview.deleteMany({ where: { profileId: profile.id, recordId: school.id } });
+    await db.educationRecord.delete({ where: { id: school.id } });
+    await db.profile.update({ where: { id: profile.id }, data: { educationMode: "NONE" } });
+  }
   assert.equal(
     (await read(member)).items[0].members.find((m) => m.leader).declaration,
     undefined,
@@ -213,6 +245,9 @@ export async function journey({
   );
   const staffView = (await service.participation(owner.actor, id, org.id))
     .items[0];
+  assert.deepEqual(staffView.members.find((m) => m.leader).profile.credentials, [
+    { title: "Water studies", organization: "Test Institute", verifiedBy: "Synthetic issuer" },
+  ]);
   assert(
     staffView.members.every(
       (m) => m.profile.name.startsWith("Synthetic") && !m.profile.email,
@@ -546,6 +581,15 @@ export async function journey({
           .getByRole("button", { name: "Register individually" })
           .click();
         await page.getByText("Waitlisted", { exact: true }).first().waitFor();
+        await page.getByLabel(/Education · Confirm student status/).selectOption("UNSURE");
+        await page.getByText(/Explain what needs verification/).waitFor();
+        await page.getByLabel(/Preferred requirements · Presentation experience/).selectOption("NOT_MET");
+        await page.getByText("This preference is optional.").waitFor();
+        await page.getByLabel(/I accept the current competition rules/).check();
+        const confirm = page.getByRole("button", { name: "Confirm declaration" });
+        assert(await confirm.isDisabled());
+        await page.getByLabel(/I accept the participant declaration/).check();
+        assert(await confirm.isEnabled());
         await page.getByLabel(/How I meet/).fill("Synthetic local participant");
         await page
           .getByRole("button", { name: "Save registration draft" })
@@ -607,6 +651,33 @@ export async function journey({
         console.log("Challenge CSV reconciled against independent SQL");
       },
     );
+  }
+  if (visit && process.env.COMPETITION_SHELL === "1") {
+    await visit({
+      db, org, service, user: owner, role: "PUBLISH", signIn: true,
+      application: row, now, width: 1280,
+    }, async (page) => {
+      const card = page.getByRole("article", { name: "Coastal challenge", exact: true });
+      await card.getByRole("button", { name: "Participant management" }).click();
+      await card.getByText("Registration report", { exact: true }).waitFor();
+      await card.getByText("Coastal innovators", { exact: true }).first().waitFor();
+      console.log("Administrator MFA reached dedicated challenge registrations");
+    });
+    await visit({
+      db, org, service, user: member, application: row, role: "SHELL", now, width: 1280,
+    }, async (page) => {
+      const rail = page.locator(".bw-explore-open-opportunities");
+      await rail.getByText(/Browse all opportunities/).click({ timeout: 25000 });
+      await page.waitForURL("**/opportunities");
+      const search = page.getByRole("searchbox", { name: "Search opportunities" });
+      await search.fill("Coastal challenge");
+      await search.press("Enter");
+      await page.getByText("Coastal challenge", { exact: true }).first().click();
+      await page.waitForURL("**/opportunities/" + id);
+      await page.getByRole("heading", { name: "Registration and submissions" }).waitFor();
+      await page.getByText("Project submitted", { exact: true }).first().waitFor();
+      console.log("Explore search reached the participant's submitted project");
+    });
   }
   const outgoing = await person("outgoing", true);
   const incoming = await person("incoming", true);
@@ -710,7 +781,31 @@ export async function journey({
       run(member, e, "SUBMIT", { project: next, consent: true }),
       { status: 409 },
     );
-    e = await run(member, e, "SUBMIT", confirmation);
+    if (visit) {
+      await visit({
+        db, org, service, user: member, application: row, role: "JOB_DETAIL", now,
+        width: Number(process.env.HIRING_WIDTH) || 390,
+      }, async (page) => {
+        page.on("dialog", (dialog) => dialog.accept());
+        await page.getByText(/Qualified for round 2/).waitFor();
+        const method = page.getByLabel("Methodology (required)", { exact: true });
+        assert.equal(await method.inputValue(), next.method);
+        const button = page.getByRole("button", { name: "Submit final project" });
+        await page.getByLabel(/I confirm originality/).check();
+        assert(await button.isDisabled());
+        const acceptance = page.getByLabel(/I accept this declaration/);
+        await acceptance.focus();
+        await page.keyboard.press("Space");
+        assert(await button.isEnabled());
+        await button.click();
+        await page.getByText("Project submitted", { exact: true }).first().waitFor();
+        await page.getByText("Entry history", { exact: true }).click();
+        await page.getByText("Submission version " + (e.version + 1), { exact: true }).waitFor();
+        console.log("Round 2 requirements, keyboard consent and historical final passed");
+      });
+      e = (await read(member)).items[0];
+      assert.equal(e.submitted, true);
+    } else e = await run(member, e, "SUBMIT", confirmation);
     const history = (await read(lead)).items[0].history.filter((h) => h.action === "SUBMIT");
     assert.equal(history[0].acceptedDeclaration, acceptedDeclaration);
     assert.deepEqual(history.slice(0, 2).map((h) => h.round), [2, 1]);

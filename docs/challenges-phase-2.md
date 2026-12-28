@@ -37,12 +37,12 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 
 | # | Requirement | Evidence |
 |---|---|---|
-|1|Administrator MFA|Partial — shared authentication journey|
+|1|Administrator MFA|Partial — added administrator sign-in and Phase 2 management journey, pending CI|
 |2|Multi-round publication|PostgreSQL|
 |3|Both participation modes|PostgreSQL|
-|4|Eligibility settings|Partial — organizer criteria and self-declarations, optional profile sharing tested for privacy, no issued credential fixture|
+|4|Eligibility settings|Partial — exact declaration text, nonblocking eligibility feedback, synthetic issuer and stale credential revision test pending CI|
 |5|Submission settings|Partial — round instructions, questions, post types and configurable additional required fields. SQL passed at 69f55cb, composer journey pending|
-|6|Explore|Partial — Phase 1 shell only|
+|6|Explore|Partial — Phase 2 Explore search to submitted project added, pending CI|
 |7|Individual registration|Browser — full capacity waitlist route|
 |8|Draft recovery|Browser — save and reload|
 |9|Supporting evidence|Local S3 — PDF and byte comparison|
@@ -51,9 +51,9 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |12|Invite multiple members|PostgreSQL|
 |13|Accept|PostgreSQL|
 |14|Decline|PostgreSQL|
-|15|Replace member|Partial — ordinary changes plus locked replacement on returned teams. Six isolated branch checks passed. Database and browser verification pending|
+|15|Replace member|Partial — ordinary changes plus locked replacement on returned teams. Decline, consent, atomic swap, revocation and resubmission passed at 6190fe7. UI pending|
 |16|Member consent|PostgreSQL|
-|17|Team eligibility|Partial — size, consent, member requirements and forced reconfirmation on exceptional replacement. Database coverage pending|
+|17|Team eligibility|Partial — size, consent, member requirements and forced reconfirmation on exceptional replacement. Database passed at 6190fe7. Eligibility feedback pending|
 |18|Duplicate participation|PostgreSQL|
 |19|Team registration|PostgreSQL|
 |20|Reviewer assignment|PostgreSQL|
@@ -89,7 +89,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |50|Reports and exports|Partial — browser CSV against three SQL totals and date-filtered service checks|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
 |52|Concurrency|PostgreSQL — last place and conflicting saves|
-|53|Backup and restore|Partial — marker and migration history passed on 69f55cb. Added populated restore comparison before fixture cleanup. CI verification pending. Hosted objects excluded.|
+|53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. Hosted object bytes and coordinated recovery pending.|
 |54|Jobs|PostgreSQL — shared journey|
 |55|Scholarships|PostgreSQL — shared journey|
 |56|Phase 1|PostgreSQL — legacy journey|
