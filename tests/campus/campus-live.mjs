@@ -345,9 +345,13 @@ async function runCampus(page, context, training) {
     await expect(finance.getByText("Record manual payment")).toHaveCount(0);
     const paid = await db.institutionalEntry.findFirstOrThrow({ where: { campusId: id, action: "PAYMENT", reference: "SYNTHETIC-" + id.toUpperCase() } });
     const ledger = createCampusService({ prisma: db, now });
-    const undo = { action: "REVERSE", engine: "GRADE_SCHOOL", requestKey: randomUUID(), parentId: paid.id, reason: "Synthetic recovery correction" };
-    await ledger.financeChange(officer.actor, id, undo);
-    await ledger.financeChange(officer.actor, id, undo);
+    const undo = { action: "REVERSE", engine: "GRADE_SCHOOL", requestKey: randomUUID(), parentId: paid.id, reason: "Synthetic recovery correction", evidence: "Synthetic deposit slip" };
+    const proposal = await ledger.financeChange(officer.actor, id, undo);
+    expect(await ledger.financeChange(officer.actor, id, undo)).toEqual(proposal);
+    const approval = { action: "REVIEW", engine: undo.engine, parentId: proposal.id, requestKey: randomUUID(), decision: "APPROVE", reason: "Matched synthetic slip" };
+    await expect(ledger.financeChange(officer.actor, id, approval)).rejects.toMatchObject({ status: 403 });
+    const accepted = await ledger.financeChange(owner.actor, id, approval);
+    expect(await ledger.financeChange(owner.actor, id, approval)).toEqual(accepted);
     const corrected = await ledger.personalFinance(learner.actor, id, { engine: "GRADE_SCHOOL" });
     expect(corrected.invoices.find(row => row.id === paid.parentId).outstanding).toBe("120005");
     expect(await db.institutionalEntry.count({ where: { parentId: paid.id, action: "REVERSE" } })).toBe(1);

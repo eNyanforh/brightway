@@ -11,12 +11,14 @@ const key = { requestKey: z.uuid(), engine };
 const target = { ...key, parentId: z.uuid() };
 const line = z.strictObject({ kind: z.enum(["TUITION", "REGISTRATION", "OTHER"]), label, cents: amount });
 const command = z.discriminatedUnion("action", [
+  z.strictObject({ ...target, action: z.literal("REVIEW"), decision: z.enum(["APPROVE", "REJECT"]), reason: label }),
+  z.strictObject({ ...key, action: z.literal("CLOSE"), day: z.iso.date(), snapshot: z.string().regex(/^[a-f0-9]{64}$/), evidence: label, reason: label }),
   z.strictObject({ ...key, action: z.literal("SCHEDULE"), year: label.optional(), term: label.optional(), periodId: z.uuid().optional(), programId: z.uuid().optional(),
     effective: z.iso.date(), until: z.iso.date(), currency: z.enum(["USD", "LRD"]), lines: z.array(line).min(1).max(30) }),
   z.strictObject({ ...target, action: z.literal("ISSUE"), username: label, due: z.iso.date() }),
   z.strictObject({ ...target, action: z.literal("PAYMENT"), cents: amount, reference: label.toUpperCase() }),
-  z.strictObject({ ...target, action: z.literal("CREDIT"), cents: amount, reason: label }),
-  z.strictObject({ ...target, action: z.enum(["REVERSE", "CANCEL"]), reason: label }),
+  z.strictObject({ ...target, action: z.literal("CREDIT"), cents: amount, reason: label, evidence: label }),
+  z.strictObject({ ...target, action: z.enum(["REVERSE", "CANCEL"]), reason: label, evidence: label }),
 ]);
 const consent = z.discriminatedUnion("action", [
   z.strictObject({ ...key, action: z.literal("GRANT"), linkId: z.uuid(), expires: z.iso.datetime() }),
@@ -203,6 +205,98 @@ async function resolve(db, actor, campusId, { engine, linkId }, now) {
   }) };
 }
 
+const reviewActions = ["FINANCE_REQUEST", "FINANCE_DECISION", "FINANCE_CLOSE"];
+const corrections = ["CREDIT", "REVERSE", "CANCEL"];
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+async function reviews(db, scope, actorId, now) {
+  const { campusId, engine } = scope;
+  const log = await db.virtualCampusAudit.findMany({ where: { campusId, action: { in: reviewActions },
+    data: { path: ["engine"], equals: engine } }, orderBy: { createdAt: "asc" } });
+  const decisions = new Map(log.filter(r => r.action === "FINANCE_DECISION").map(r => [r.data.proposalId, r]));
+  const closed = new Map(log.filter(r => r.action === "FINANCE_CLOSE").map(r => [r.data.day, r]));
+  const requests = log.filter(r => r.action === "FINANCE_REQUEST").map(({ id, actorId: proposer, data }) => {
+    const decision = decisions.get(id);
+    return { id, proposer, ...data.input, currency: data.currency, cents: data.cents, source: data.source,
+      canReview: !decision && ![proposer, data.source, data.learnerId].includes(actorId),
+      decision: decision?.data.decision, reviewer: decision?.actorId, note: decision?.data.reason };
+  });
+  // Reconcile on posting date. A later reversal never rewrites an earlier day's cash.
+  const entries = await db.institutionalEntry.findMany({ where: { ...scope, action: { in: ["PAYMENT", ...corrections] } },
+    select: { id: true, actorId: true, learnerId: true, createdAt: true, currency: true, action: true, cents: true, details: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  const days = new Map(), today = now().toISOString().slice(0, 10);
+  for (const row of entries) {
+    const day = row.createdAt.toISOString().slice(0, 10);
+    if (!days.has(day)) days.set(day, { ids: [], totals: {}, cancellations: 0, independent: true });
+    const group = days.get(day);
+    group.ids.push(row.id);
+    if ([row.actorId, row.learnerId, row.details.proposer].includes(actorId)) group.independent = false;
+    if (row.action === "CANCEL") group.cancellations++;
+    else {
+      const totals = group.totals[row.currency] ??= { PAYMENT: "0", REVERSE: "0", CREDIT: "0" };
+      totals[row.action] = String(BigInt(totals[row.action]) + row.cents);
+    }
+  }
+  const collections = Array.from(days, ([day, group]) => {
+    const closure = closed.get(day);
+    return { day, totals: group.totals, cancellations: group.cancellations, snapshot: digest(group.ids),
+      canClose: !closure && day < today && group.independent, closedBy: closure?.actorId,
+      evidence: closure?.data.evidence, reason: closure?.data.reason };
+  });
+  return { requests, collections };
+}
+
+// The caller holds the organization write lock throughout validation, posting and audit.
+async function change(db, actor, campusId, input, now) {
+  const { engine, requestKey, action, parentId, reason, evidence } = input;
+  const actorId = actor.accountId, scope = { campusId, engine };
+  const fingerprint = digest(input);
+  const retry = await db.virtualCampusAudit.findFirst({ where: { campusId, actorId,
+    action: { in: reviewActions }, data: { path: ["requestKey"], equals: requestKey } } });
+  if (retry) {
+    if (retry.data.fingerprint !== fingerprint) invalid("Request key already used for a different operation.");
+    return { id: retry.data.entryId ?? retry.id };
+  }
+  if (!corrections.includes(action) && !["REVIEW", "CLOSE"].includes(action))
+    return append(db, actor, campusId, input, now, () => prepareChange(db, campusId, input, now));
+  if (await db.institutionalEntry.findFirst({ where: { campusId, actorId, requestKey } }))
+    invalid("Request key already used for a different operation.");
+  const record = (event, data) => db.virtualCampusAudit.create({ data: { campusId, actorId, action: event,
+    createdAt: now(), data: { engine, requestKey, fingerprint, ...data } }, select: { id: true } });
+  if (action === "CLOSE") {
+    const { collections } = await reviews(db, scope, actorId, now);
+    const day = collections.find(row => row.day === input.day);
+    if (!day?.canClose) throw denied();
+    if (day.snapshot !== input.snapshot) invalid("Refresh the daily collections before closing.");
+    return record("FINANCE_CLOSE", { day: day.day, snapshot: day.snapshot, totals: day.totals,
+      cancellations: day.cancellations, evidence, reason });
+  }
+  if (action !== "REVIEW") {
+    const prepared = await prepareChange(db, campusId, input, now);
+    if (prepared.learnerId === actorId) throw denied();
+    const source = await db.institutionalEntry.findFirstOrThrow({ where: { ...scope, id: parentId } });
+    return record("FINANCE_REQUEST", { input, source: source.actorId, learnerId: prepared.learnerId,
+      currency: source.currency, cents: String(prepared.cents ?? source.cents) });
+  }
+  const proposal = await db.virtualCampusAudit.findFirst({ where: { campusId, id: parentId, action: "FINANCE_REQUEST" } });
+  if (!proposal || proposal.data.engine !== engine ||
+      [proposal.actorId, proposal.data.source, proposal.data.learnerId].includes(actorId)) throw denied();
+  if (await db.virtualCampusAudit.findFirst({ where: { campusId, action: "FINANCE_DECISION",
+    data: { path: ["proposalId"], equals: parentId } } })) invalid("Request already reviewed.");
+  const decision = { proposalId: parentId, decision: input.decision, reason };
+  if (input.decision === "REJECT") return record("FINANCE_DECISION", decision);
+  const original = campusParse(command, proposal.data.input);
+  if (original.engine !== engine || !corrections.includes(original.action)) throw denied();
+  const posted = await append(db, actor, campusId, { ...original, requestKey }, now, async () => {
+    const prepared = await prepareChange(db, campusId, original, now);
+    prepared.details = { ...prepared.details, proposalId: parentId, proposer: proposal.actorId, evidence: original.evidence };
+    return prepared;
+  });
+  await record("FINANCE_DECISION", { ...decision, entryId: posted.id });
+  return posted;
+}
+
 export function institutionalFinance({ transaction, access, now }) {
   async function manage(db, actor, campusId, engine, write = false) {
     const ctx = await access(db, actor, campusId, { capability: "organization.campus.billing.manage", requireActive: true, write, lock: write });
@@ -218,15 +312,16 @@ export function institutionalFinance({ transaction, access, now }) {
         const fees = await db.institutionalEntry.findMany({ where: { ...scope, action: "SCHEDULE" }, orderBy: { createdAt: "desc" } });
         const rows = await invoices(db, scope, true);
         const catalog = await feeCatalog(db, campusId, selected);
+        const review = await reviews(db, scope, actor.accountId, now);
         await manage(db, actor, campusId, selected);
-        return { ...catalog, invoices: rows, schedules: fees.map(f => ({ id: f.id, actorId: f.actorId, ...f.details, currency: f.currency, cents: String(f.cents) })) };
+        return { ...review, ...catalog, invoices: rows, schedules: fees.map(f => ({ id: f.id, actorId: f.actorId, ...f.details, currency: f.currency, cents: String(f.cents) })) };
       });
     },
     async financeChange(actor, campusId, body) {
       const input = campusParse(command, body);
       return transaction(async db => {
         await manage(db, actor, campusId, input.engine, true);
-        return append(db, actor, campusId, input, now, () => prepareChange(db, campusId, input, now));
+        return change(db, actor, campusId, input, now);
       });
     },
     async financeAccess(actor, campusId, query) {
