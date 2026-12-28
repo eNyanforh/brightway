@@ -65,7 +65,26 @@ test("Sprint 12 SQL: registration units, ledger, bulk receipts, adjustments, not
     await t.test("notices are deduplicated and late jobs give seven complete days before access enforcement", async () => {
       clock = new Date("2030-01-24T12:00:00Z"); await freshAdmin(admin);
       // Earliest normal notice is day 23; the actual time of delivery starts the seven days.
-      const result = await billing.processNotices(); assert.equal(result.notified, 1); assert.equal((await billing.processNotices()).notified, 0);
+      const permission = "organization.campus.billing.manage";
+      const officer = await account("officer"), revoked = await account("revoked");
+      for (const member of [officer, revoked]) {
+        const enabled = member.id === officer.id;
+        const membership = await db.organizationMembership.create({ data: {
+          organizationId: org.id, accountId: member.id, role: "STAFF", permissions: enabled ? [] : [permission],
+        } });
+        await db.campusPermissionGrant.create({ data: {
+          campusId: org.id, membershipId: membership.id, scope: "CAMPUS", permission, enabled,
+        } });
+      }
+      assert.equal((await billing.processNotices([])).inspected, 0);
+      assert.equal((await billing.processNotices([randomUUID()])).inspected, 0);
+      const result = await billing.processNotices([org.id]); assert.equal(result.notified, 1); assert.equal((await billing.processNotices()).notified, 0);
+      const reminders = await db.platformNotification.findMany({ where: {
+        recipientId: { in: [owner.id, officer.id, revoked.id, outsider.id] },
+        eventKey: { startsWith: "billing-reminder:" },
+      } });
+      assert.deepEqual(reminders.map(n => n.recipientId).sort(), [owner.id, officer.id].sort());
+      assert.ok(reminders.every(n => n.href === "/campus/" + org.id + "/billing"));
       const c = await db.billingCharge.findUnique({ where: { id: charge2.id } }); assert.equal(c.enforceAt.toISOString(), "2030-01-31T12:00:00.000Z");
       clock = new Date("2030-01-31T11:59:59Z"); assert.equal((await school.learnerReport(second.actor, r2.id)).registration.id, r2.id);
       clock = new Date("2030-01-31T12:00:00Z"); await assert.rejects(school.learnerReport(second.actor, r2.id), { status: 403 }); assert.equal((await school.myCampus(second.actor)).items[0].billing.restricted, true); assert.equal((await school.learnerReport(student.actor, r1.id)).registration.id, r1.id);

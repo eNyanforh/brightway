@@ -182,10 +182,13 @@ export function createBillingService({ prisma, now = () => new Date() }) {
     },
     // Run hourly from the operator scheduler. A late run extends the notice window;
     // access is derived at read time, never by overwriting academic membership states.
-    async processNotices() {
+    async processNotices(organizationIds = null) {
+      // The automatic preview runner always supplies the rollout allowlist.
+      if (organizationIds && !organizationIds.length) return { inspected: 0, notified: 0 };
       const rows = await prisma.$queryRaw`
         SELECT c."id", c."campusId" FROM "BillingCharge" c
-        WHERE c."engine" = 'GRADE_SCHOOL' AND c."noticeAt" IS NULL AND c."dueAt" <= ${new Date(+now() + 7 * s.DAY)}
+        WHERE (${organizationIds === null} OR c."campusId" = ANY(string_to_array(${organizationIds?.join(",") ?? ""}, ',')))
+        AND c."engine" = 'GRADE_SCHOOL' AND c."noticeAt" IS NULL AND c."dueAt" <= ${new Date(+now() + 7 * s.DAY)}
         AND c."amountCents" + COALESCE((SELECT SUM(a."amountCents") FROM "BillingAdjustment" a WHERE a."chargeId"=c."id"),0)
           - COALESCE((SELECT SUM(a."amountCents") FROM "CampusPaymentAllocation" a JOIN "CampusPayment" p ON p."id"=a."paymentId" WHERE a."chargeId"=c."id" AND p."status"='CONFIRMED'),0) > 0
         AND EXISTS (SELECT 1 FROM "VirtualCampus" v JOIN "Organization" o ON o."id"=v."organizationId" JOIN "OrganizationRequest" r ON r."id"=o."requestId" WHERE v."organizationId"=c."campusId" AND v."status"='ACTIVE' AND 'GRADE_SCHOOL'=ANY(v."enabledEngines") AND v."configurationStatus"='READY' AND o."status"='ACTIVE' AND o."verifiedAt" IS NOT NULL AND (o."type"='SCHOOL' OR o."offersTraining") AND r."status"='APPROVED')
@@ -200,8 +203,20 @@ export function createBillingService({ prisma, now = () => new Date() }) {
         const timestamp = now(), enforceAt = new Date(Math.max(+c.dueAt, +timestamp + 7 * s.DAY));
         await db.billingCharge.update({ where: { id: c.id }, data: { noticeAt: timestamp, enforceAt } });
         await notify(db, { recipientId: c.learnerAccountId, eventKey: `billing-notice:${c.id}:${+timestamp}`, kind: "CAMPUS_BILLING", title: `Your school has an unpaid BrightWay registration fee. Contact school administration. Campus access may be restricted from ${enforceAt.toISOString().slice(0, 10)} if it remains unpaid.`, href: "/learning?view=campus" });
-        const staff = await db.organizationMembership.findMany({ where: { organizationId: c.campusId, enabled: true, account: { status: "ACTIVE" }, OR: [{ role: "PRIMARY_ADMIN" }, { permissions: { has: BILLING } }] }, select: { accountId: true } });
-        for (const a of staff) await notify(db, { recipientId: a.accountId, eventKey: `billing-reminder:${c.semesterId}:${a.accountId}:${timestamp.toISOString().slice(0, 10)}`, kind: "CAMPUS_BILLING", title: "Outstanding BrightWay registration fees require payment. Affected students have received at least one week's notice before access enforcement. Please also communicate with pre-registered students.", href: `/organization-workspace/${c.campusId}/campus` });
+        // Match campusMemberPermissions. An explicit scoped withdrawal overrides a legacy grant.
+        const grant = { campusId: c.campusId, scope: "CAMPUS", permission: BILLING };
+        const staff = await db.organizationMembership.findMany({
+          where: {
+            organizationId: c.campusId, enabled: true, account: { status: "ACTIVE" },
+            OR: [
+              { role: "PRIMARY_ADMIN" },
+              { campusGrants: { some: { ...grant, enabled: true } } },
+              { permissions: { has: BILLING }, campusGrants: { none: { ...grant, enabled: false } } },
+            ],
+          },
+          select: { accountId: true },
+        });
+        for (const a of staff) await notify(db, { recipientId: a.accountId, eventKey: `billing-reminder:${c.semesterId}:${a.accountId}:${timestamp.toISOString().slice(0, 10)}`, kind: "CAMPUS_BILLING", title: "Outstanding BrightWay registration fees require payment. Affected students have received at least one week's notice before access enforcement. Please also communicate with pre-registered students.", href: `/campus/${c.campusId}/billing` });
         await billingAudit(db, c.campusId, {}, "PAYMENT_NOTICE", { chargeId: c.id, noticeAt: timestamp.toISOString(), enforceAt: enforceAt.toISOString() }); notified++;
       });
       return { inspected: rows.length, notified };

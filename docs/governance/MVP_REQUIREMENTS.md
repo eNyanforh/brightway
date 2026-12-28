@@ -1,96 +1,182 @@
-# Original sprint inventory
+# MVP requirements and evidence ledger
 
-IDs are sprint and bullet number on pages 3–6. Evidence reconciliation in progress.
+Baseline fa64112064043bbd70beaa5aaed4d5ad37048de6, assessed 28 December 2026. See draft [PR #246](https://github.com/eNyanforh/brightway/pull/246) for exact latest candidate results. Do not carry a passing run to a later revision.
 
-- S01.01 Initialize the brand-new BrightWay frontend and backend codebases; configure React/Vite, Express, Prisma and PostgreSQL.
-- S01.02 Build Person, Account, Profile, Demography, mandatory professional Profile Photo, Education, Experience, Skills and Interests.
-- S01.03 Implement authentication, password reset and 2FA.
-- S01.04 Implement backend-calculated profile completion.
-- S01.05 Build manual individual, education, experience and profile-photo verification workflows.
-- S01.06 Enforce locked verification rules: verified name protection, photo review after verification, 7-day verification target and 14-day public-removal rule for unresolved credentials.
-- S01.07 Create the first BrightWay Admin verification workspace.
-- S01.08 Acceptance: a user can register, complete the applicable profile, undergo verification, become Verified and unlock verified-only public publishing.
-- S02.01 Build OrganizationRequest, Organization, global operating locations and organization types.
-- S02.02 Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?'
-- S02.03 Implement the 72-hour organization verification target.
-- S02.04 Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance.
-- S02.05 Do not require organization evidence-document uploads in the MVP.
-- S02.06 Ensure no organization becomes public or operational before BrightWay verification.
-- S03.01 Build OrganizationMembership, roles and granular permissions.
-- S03.02 Implement Personal/Organization context switching without creating duplicate accounts.
-- S03.03 Use the same core staffing architecture for schools and non-school organizations.
-- S03.04 Prepare permission extensions for Virtual Campus, but do not grant Campus permissions unless Virtual Campus is active.
-- S03.05 Audit sensitive membership and permission changes.
-- S04.01 Build Follow for individuals and organizations.
-- S04.02 Build person-to-person Connection Requests, Received/Sent request views, acceptance and My Connections.
-- S04.03 Build blocking and enforce it across network, messaging and recommendations.
-- S04.04 Build Profile Views with locked notification behavior: Person -> Person can notify; Organization -> Person notifies; organization profile views do not notify the organization.
-- S04.05 Deduplicate repeated profile-view notifications.
-- S05.01 Build verified-only public posting, commenting and reposting; verified organizations publish through authorized staff.
-- S05.02 Build appreciation and content interaction records.
-- S05.03 Build Explore with For You and Following feeds.
-- S05.04 Build People, Organization, Opportunity and Program discovery/search foundations.
-- S05.05 Use deterministic weighted recommendations first; machine learning is not required for MVP.
-- S05.06 Enforce all visibility, block and verification rules in backend queries.
-- S06.01 Build Jobs, Scholarships, Challenges and Events.
-- S06.02 Give every Opportunity type its locked unique gradient card identity.
-- S06.03 Build organization-defined questions and the internal Apply/Participate/Register flows.
-- S06.04 Do not implement external application URLs or redirects.
-- S06.05 Build applicant status tracking and organization review permissions.
-- S06.06 Keep applications private to the applicant and authorized organization staff.
-- S07.01 Build global education/training Programs and Admission Cycles.
-- S07.02 Build Learning > Discover for institutions, programs and open admissions.
-- S07.03 Support global country/location filtering.
-- S07.04 Build on-BrightWay admission applications and organization review.
-- S07.05 Keep Admission separate from official Virtual Campus registration/enrolment.
-- S07.06 Organizations outside Liberia may use Discover/Programs/Admissions even though Virtual Campus is unavailable to them.
-- S08.01 Build direct messaging for connected individuals.
-- S08.02 Support text, images, documents and shared BrightWay content.
-- S08.03 Implement sent, delivered and read states.
-- S08.04 Add Active Now, Last Active and typing indicators, subject to privacy.
-- S08.05 Build official BrightWay-to-user/organization messaging with the actual Admin actor retained in audit.
-- S08.06 Build the global Notification service with only All and Unread tabs in the primary UI.
-- S09.01 Build ProductAvailability and VirtualCampus eligibility services.
-- S09.02 Virtual Campus is available only to eligible organizations operating in Liberia at MVP.
-- S09.03 Use verified operating location, not merely headquarters country, for eligibility.
-- S09.04 Build Virtual Campus activation, status, shared Campus permissions, announcements and settings.
-- S09.05 Organizations that do not activate Virtual Campus receive no Campus academic or billing permissions.
-- S09.06 Support the two Campus engines: Grade School and TVET.
-- S10.01 Build Subjects/Courses, Classes and Sections, Academic Years and Terms/Semesters.
-- S10.02 Build period-aware subject offerings and compulsory/elective status.
-- S10.03 Build teacher assignment with uniqueness for Academic Period + Class/Section + Subject.
-- S10.04 Build admissions-to-registration and returning-student registration workflows.
-- S10.05 Implement PRE_REGISTERED, ACTIVE, SUSPENDED and FORMER student states as applicable.
-- S10.06 Build schedules, subject-based attendance, draft/final attendance, assessments and grades.
-- S10.07 Send parent/guardian absence alerts only after final attendance submission.
-- S10.08 Keep Learning > My Campus restricted to students/learners; teachers use organization context.
-- S11.01 Build TVET Programs/Trades, Intakes/Cohorts, Sections, optional Modules and schedules.
-- S11.02 Build instructor assignments scoped to Program/Intake/Section/Module as applicable.
-- S11.03 Build learner enrolment and learner records.
-- S11.04 Build TVET attendance and applicable Parent/Guardian/Sponsor notifications.
-- S11.05 Support both score-based and competency-based/practical assessments.
-- S11.06 Support Competent and Not Yet Competent outcomes.
-- S11.07 Build completion and Certificate/Achievement records.
-- S11.08 Do not add online course delivery; Online Learning remains Post-MVP.
-- S12.01 Build BillingAccount, ledger, charges, payments, payment allocation and adjustments.
-- S12.02 Grade School rule: US$1 per officially registered student per semester.
-- S12.03 TVET rule: US$1 per unique learner per Program/Intake duration; modules never create extra platform charges.
-- S12.04 Admission acceptance alone must not create a BrightWay Campus charge.
-- S12.05 Support bulk Grade School payment of outstanding registrations.
-- S12.06 Implement the locked 30-day Grade School payment window and one-week prior student notice before applicable access enforcement.
-- S12.07 Keep institution tuition/program/material fees separate from BrightWay platform charges.
-- S12.08 Use database uniqueness/idempotency to prevent duplicate charges.
-- S13.01 Complete Admin dashboard and permission-driven internal roles.
-- S13.02 Build Verification Admin, Support Admin, Billing Admin, Moderation Admin, Agent and Super Admin workspaces.
-- S13.03 Add Opportunity/content oversight, reports and moderation cases.
-- S13.04 Complete official BrightWay messaging controls.
-- S13.05 Expose operational queues and actionable metrics without turning the MVP into a full BI platform.
-- S13.06 Ensure every sensitive action has an immutable audit trail.
-- S14.01 Complete server-side authorization testing across users, organizations, classes, programs and Admin roles.
-- S14.02 Test 2FA, rate limiting, validation, upload security, privacy and contact visibility.
-- S14.03 Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET.
-- S14.04 Prove retry/idempotency behavior cannot duplicate billing charges.
-- S14.05 Test realtime messaging/presence and unreliable-network behavior.
-- S14.06 Validate database migrations, backup/restore, audit integrity and production configuration.
-- S14.07 Performance-test critical feeds, search, messaging and Campus operations.
-- S14.08 Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules.
+Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions from final directive §§10–11. The 21 locked §32 checks are cross-references, not additional credit. A compound item requires all of its parts. This is coverage of this inventory, not a percentage of engineering effort.
+
+V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
+
+Implementation 94/102 (92.2%). Verification 44/102 (43.1%). Human sign-off remains separate.
+
+| Scope | Total | V | I | P | N | B |
+|---|---:|---:|---:|---:|---:|---:|
+| S01 | 8 | 3 | 4 | 1 | 0 | 0 |
+| S02 | 6 | 2 | 4 | 0 | 0 | 0 |
+| S03 | 5 | 3 | 2 | 0 | 0 | 0 |
+| S04 | 5 | 2 | 3 | 0 | 0 | 0 |
+| S05 | 6 | 0 | 6 | 0 | 0 | 0 |
+| S06 | 6 | 0 | 6 | 0 | 0 | 0 |
+| S07 | 6 | 3 | 3 | 0 | 0 | 0 |
+| S08 | 6 | 5 | 1 | 0 | 0 | 0 |
+| S09 | 6 | 5 | 1 | 0 | 0 | 0 |
+| S10 | 8 | 3 | 5 | 0 | 0 | 0 |
+| S11 | 8 | 6 | 2 | 0 | 0 | 0 |
+| S12 | 8 | 6 | 1 | 1 | 0 | 0 |
+| S13 | 6 | 1 | 5 | 0 | 0 | 0 |
+| S14 | 8 | 1 | 3 | 2 | 0 | 2 |
+| DG | 5 | 2 | 2 | 0 | 0 | 1 |
+| IF | 5 | 2 | 2 | 0 | 0 | 1 |
+
+## Evidence index
+
+Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference decisions A02 and A03. Modules are relative to backend/src/modules, routes are representative under /api/v1 and C denotes /organization-workspace/:organizationId/campus. UI names refer to frontend/src pages or components. Models are in backend/prisma/schema.prisma. Tests identify suites, not blanket proof. Additional Campus journeys run from tests/campus/campus-live.mjs. S14 uses all domain checks plus .github/workflows and the recovery scripts.
+
+| Scope | Master sections or exception | Source | Models | Route anchors | UI | Test anchors |
+|---|---|---|---|---|---|---|
+| S01 | 1–7,23 | auth/registration.service.js, profile/profile.service.js, credentials/credential.service.js, photos/profile-photo-review.service.js | Person Account PhotoAsset Profile EducationRecord ExperienceRecord CredentialReview MfaFactor | /auth/register /auth/mfa /profile/me /admin/profile-photos | RegisterPage ProfilePage CredentialReviewsPage | backend/test/registration.database.test.js, backend/test/profile.database.test.js, backend/test/credentials.database.test.js, backend/test/mfa.database.test.js, backend/test/profile-photo-review.database.test.js |
+| S02 | 4,8,22 | organizations/organization.service.js, organizations/organization-profile.service.js | OrganizationRequest OrganizationOperatingLocation OrganizationRequestAudit Organization | /organization-requests /organizations/:id | OrganizationRequestsPage OrganizationReviewPage | backend/test/organizations.database.test.js |
+| S03 | 3,9,26 | organizations/organization-staff.service.js, campus/campus-permissions.js | OrganizationMembership OrganizationInvitation OrganizationStaffAudit CampusPermissionGrant | /my-workspace /organization-workspace/:orgId | OrganizationWorkspacePage WorkPage | backend/test/organization-staff.database.test.js, backend/test/campus-foundation.database.test.js |
+| S04 | 10,16 | network/network.service.js, network/network-follow.service.js, notifications/notifications.service.js | NetworkPair NetworkFollow ProfileVisit ProfileViewNotification | /network /network/follows/:kind/:username /profiles/:username/view | NetworkPage PublicPersonPage NotificationsPage | backend/test/network.database.test.js, backend/test/network-follow.database.test.js, backend/test/notifications.database.test.js |
+| S05 | 11–12,26 | posts/organization-posts.service.js, search/content-search.service.js, search/directory-search.service.js, recommendations/people-suggestions.service.js | MemberPost OrganizationPost PostComment PostLike PostRepost PostReport | /explore/posts /search /search/content /explore/suggestions/people | ExplorePage DirectorySearchPage | frontend/e2e/explore-layout.spec.mjs, frontend/e2e/content-search.spec.mjs, frontend/e2e/people-suggestions.spec.mjs |
+| S06 | 13,16,28.2 | opportunities/opportunity.service.js | Opportunity OpportunityApplication OpportunityApplicationEvent OpportunityApplicationFile ChallengeEntry | /opportunities /organization-workspace/:organizationId/applications | OpportunitiesPage OpportunityDetailPage OrganizationApplications | backend/test/opportunities.database.test.js, frontend/e2e/opportunities.spec.mjs |
+| S07 | 14,28.3 | learning/learning.service.js | Program AdmissionCycle AdmissionApplication AdmissionApplicationEvent | /learning/discover /learning/programs/:id /admission-cycles | LearningPage AdmissionDetailPage ProgramDetailPage | backend/test/learning.database.test.js, frontend/e2e/learning.spec.mjs |
+| S08 | 15–16,27 | messaging/messaging.service.js, notifications/notifications.service.js | MessagingConversation DirectMessage MessageAttachment MessagingPresence MessagingTyping PlatformNotification | /messaging/conversations /messaging/shared-content /notifications | MessagesPage NotificationsPage | backend/test/messaging.database.test.js, backend/test/notifications.database.test.js, frontend/e2e/messaging.spec.mjs, frontend/e2e/notifications.spec.mjs |
+| S09 | 4,17,20 | campus/campus.service.js, campus/campus-rollout.js | ProductAvailability VirtualCampus CampusPermissionGrant CampusAnnouncement | C C/workspace/:section | CampusActivationPage CampusManagementPage | backend/test/campus.database.test.js, backend/test/campus-foundation.database.test.js, frontend/e2e/campus-activation.spec.mjs, frontend/e2e/campus-workspace.spec.mjs |
+| S10 | 18,20,28.4–5 | grade-school/grade-school.service.js | GradeSchoolYear GradeSchoolPeriod GradeSchoolOffering GradeSchoolRegistration GradeSchoolAttendance GradeSchoolAssessment GradeSchoolGuardian | C/grade-school /my-campus/registrations/:id | SchoolStudents SchoolTeaching MyCampus AcademicReport | backend/test/grade-school.database.test.js |
+| S11 | 19–20,28.6 | tvet/tvet.service.js | TvetProgram TvetIntake TvetModule TvetAssignment TvetEnrolment TvetAssessment TvetResult TvetCertificate | C/tvet /my-campus/tvet/enrolments/:id | TvetLearners TvetTraining TvetReport | backend/test/tvet.database.test.js |
+| S12 | 21,23 | billing/billing.service.js, billing/billing-core.js | BillingAccount BillingCharge BillingSemester BillingLedgerEntry CampusPayment CampusPaymentAllocation BillingAdjustment BillingAudit | C/billing /management/billing | CampusManagementPage ManagementPage | backend/test/billing.database.test.js |
+| S13 | 22–23 | management/management-access.service.js, management/management-operations.service.js, management/management-authority.js | ManagementStaff ManagementAction ManagementCase ManagementStaffAudit | /management/access /management/statistics /management/tools/:kind | ManagementPage ManagementOperationsPage ManagementCasesPage | backend/test/management.database.test.js, backend/test/management-operations.database.test.js, frontend/e2e/management-operations.spec.mjs |
+| S14 | 23–30,32 | auth/mfa.service.js, campus/campus.service.js, billing/billing.service.js, messaging/messaging.service.js | Session MfaFactor VirtualCampusAudit BillingAudit DirectMessage | /auth/mfa /health /health/database C | AccountSecurityPage CampusManagementPage MessagesPage | backend/test/mfa.database.test.js, backend/test/campus-foundation.database.test.js, backend/test/billing.database.test.js, backend/test/messaging.database.test.js |
+| DG | A02 §10 | campus/degree.service.js, campus/degree-assessments.js, campus/degree-materials.js | DegreeStudent DegreeRegistration DegreeOffering DegreeAttempt DegreeResult DegreeResource | C/degree /my-campus/degrees | DegreePage DegreeAssessments | backend/test/campus-foundation.database.test.js |
+| IF | A03 §§10–11 | campus/institutional-finance.js | InstitutionalEntry VirtualCampusAudit | C/institutional-finance C/institutional-finance/statement C/institutional-finance/consent | InstitutionalFinance MyCampus | backend/test/grade-school.database.test.js, backend/test/tvet.database.test.js, backend/test/campus-foundation.database.test.js |
+
+## Original and approved additional requirements
+
+| ID | Scope | Required behavior | State | Evidence or remaining action |
+|---|---|---|---|---|
+| S01.01 | S01 | Initialize the brand-new BrightWay frontend and backend codebases; configure React/Vite, Express, Prisma and PostgreSQL. | V | Locked install, Prisma generation and build |
+| S01.02 | S01 | Build Person, Account, Profile, Demography, mandatory professional Profile Photo, Education, Experience, Skills and Interests. | I | Confirm the professional-photo standard with reviewers |
+| S01.03 | S01 | Implement authentication, password reset and 2FA. | V | Session, reset and MFA regression |
+| S01.04 | S01 | Implement backend-calculated profile completion. | V | Completion fixture checks applicable fields and verified email |
+| S01.05 | S01 | Build manual individual, education, experience and profile-photo verification workflows. | I | Witness complete manual review across identity and credential queues |
+| S01.06 | S01 | Enforce locked verification rules: verified name protection, photo review after verification, 7-day verification target and 14-day public-removal rule for unresolved credentials. | I | Replay target, expiry, false-credential removal and name/photo changes in one public-view journey |
+| S01.07 | S01 | Create the first BrightWay Admin verification workspace. | I | Validate queue ownership with independent staff |
+| S01.08 | S01 | Acceptance: a user can register, complete the applicable profile, undergo verification, become Verified and unlock verified-only public publishing. | P | Join signup to verified publication in a single browser session |
+| S02.01 | S02 | Build OrganizationRequest, Organization, global operating locations and organization types. | I | Check location changes and public activation together |
+| S02.02 | S02 | Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?' | I | Confirm exact non-school wording and fields |
+| S02.03 | S02 | Implement the 72-hour organization verification target. | V | Service computes 72 hours from request creation |
+| S02.04 | S02 | Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance. | I | Witness agent assistance and recommendation through handoff |
+| S02.05 | S02 | Do not require organization evidence-document uploads in the MVP. | V | Request fixture creates without evidence upload |
+| S02.06 | S02 | Ensure no organization becomes public or operational before BrightWay verification. | I | Replay pending and revoked organization visibility in every surface |
+| S03.01 | S03 | Build OrganizationMembership, roles and granular permissions. | V | SQL invitation, acceptance and scoped grants |
+| S03.02 | S03 | Implement Personal/Organization context switching without creating duplicate accounts. | I | Check badge and account switching across product surfaces |
+| S03.03 | S03 | Use the same core staffing architecture for schools and non-school organizations. | V | OrganizationMembership reused by both staffing paths |
+| S03.04 | S03 | Prepare permission extensions for Virtual Campus, but do not grant Campus permissions unless Virtual Campus is active. | I | Compare paused, ineligible and reactivated grants across engines |
+| S03.05 | S03 | Audit sensitive membership and permission changes. | V | Staff consent and revocation audit regression |
+| S04.01 | S04 | Build Follow for individuals and organizations. | V | Follow event and idempotency checks |
+| S04.02 | S04 | Build person-to-person Connection Requests, Received/Sent request views, acceptance and My Connections. | V | SQL consent, replay and relationship transitions plus network fixtures |
+| S04.03 | S04 | Build blocking and enforce it across network, messaging and recommendations. | I | Repeat block during recommendation refresh and messaging reconnect |
+| S04.04 | S04 | Build Profile Views with locked notification behavior: Person -> Person can notify; Organization -> Person notifies; organization profile views do not notify the organization. | I | Confirm viewer context and recipient matrix through UI |
+| S04.05 | S04 | Deduplicate repeated profile-view notifications. | I | Confirm deduplication window under competing refreshes |
+| S05.01 | S05 | Build verified-only public posting, commenting and reposting; verified organizations publish through authorized staff. | I | Check unverified author, comment and repost across feeds |
+| S05.02 | S05 | Build appreciation and content interaction records. | I | Reconcile interaction counts on retry |
+| S05.03 | S05 | Build Explore with For You and Following feeds. | I | Compare feed audiences with two connected accounts |
+| S05.04 | S05 | Build People, Organization, Opportunity and Program discovery/search foundations. | I | Check all entity types in one search journey |
+| S05.05 | S05 | Use deterministic weighted recommendations first; machine learning is not required for MVP. | I | Check weighting and dismissed candidates against product rules |
+| S05.06 | S05 | Enforce all visibility, block and verification rules in backend queries. | I | Check stale deep links after visibility and membership change |
+| S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | I | Exercise Event decisions and registration alongside the three existing flows |
+| S06.02 | S06 | Give every Opportunity type its locked unique gradient card identity. | I | Compare four gradients on every card surface |
+| S06.03 | S06 | Build organization-defined questions and the internal Apply/Participate/Register flows. | I | Exercise Event required question and private answer review |
+| S06.04 | S06 | Do not implement external application URLs or redirects. | I | Check every editor and direct API rejects external application workflow |
+| S06.05 | S06 | Build applicant status tracking and organization review permissions. | I | Check Event outcome, notification target and revoked reviewer |
+| S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. | I | Exercise Event draft, unrelated reviewer and foreign organization denial |
+| S07.01 | S07 | Build global education/training Programs and Admission Cycles. | V | SQL program lifecycle and admission windows |
+| S07.02 | S07 | Build Learning > Discover for institutions, programs and open admissions. | I | Cross-check all three Discover tabs with real API |
+| S07.03 | S07 | Support global country/location filtering. | V | Ghana and Liberia filter fixtures |
+| S07.04 | S07 | Build on-BrightWay admission applications and organization review. | V | SQL competing decisions and file isolation |
+| S07.05 | S07 | Keep Admission separate from official Virtual Campus registration/enrolment. | I | Assert no enrollment and no charge after acceptance |
+| S07.06 | S07 | Organizations outside Liberia may use Discover/Programs/Admissions even though Virtual Campus is unavailable to them. | I | Assert successful Ghana admission with no Campus or billing account |
+| S08.01 | S08 | Build direct messaging for connected individuals. | V | Connected-only SQL thread creation |
+| S08.02 | S08 | Support text, images, documents and shared BrightWay content. | V | Text, attachment ownership and scoped sharing |
+| S08.03 | S08 | Implement sent, delivered and read states. | V | Monotonic delivery and read state tests |
+| S08.04 | S08 | Add Active Now, Last Active and typing indicators, subject to privacy. | V | Typing expiry and opt-out SQL checks |
+| S08.05 | S08 | Build official BrightWay-to-user/organization messaging with the actual Admin actor retained in audit. | V | Management actor and public sender checks |
+| S08.06 | S08 | Build the global Notification service with only All and Unread tabs in the primary UI. | I | Check deduplicated destinations and tabs across account changes |
+| S09.01 | S09 | Build ProductAvailability and VirtualCampus eligibility services. | V | Availability and eligibility service tests |
+| S09.02 | S09 | Virtual Campus is available only to eligible organizations operating in Liberia at MVP. | V | Denied unsupported operation and preview closure |
+| S09.03 | S09 | Use verified operating location, not merely headquarters country, for eligibility. | V | Operating-location tests independent of headquarters |
+| S09.04 | S09 | Build Virtual Campus activation, status, shared Campus permissions, announcements and settings. | I | Witness settings and announcements through lifecycle |
+| S09.05 | S09 | Organizations that do not activate Virtual Campus receive no Campus academic or billing permissions. | V | Inactive access and workspace denial |
+| S09.06 | S09 | Support the two Campus engines: Grade School and TVET. | V | Separate school and training database journeys |
+| S10.01 | S10 | Build Subjects/Courses, Classes and Sections, Academic Years and Terms/Semesters. | I | Witness simultaneous year setup and class capacity |
+| S10.02 | S10 | Build period-aware subject offerings and compulsory/elective status. | I | Verify electives when returning in a new period |
+| S10.03 | S10 | Build teacher assignment with uniqueness for Academic Period + Class/Section + Subject. | V | Assignment conflict and scope constraints |
+| S10.04 | S10 | Build admissions-to-registration and returning-student registration workflows. | I | Reconcile accepted admission and returning record with registrar |
+| S10.05 | S10 | Implement PRE_REGISTERED, ACTIVE, SUSPENDED and FORMER student states as applicable. | I | Verify exact waiting copy and all state transitions |
+| S10.06 | S10 | Build schedules, subject-based attendance, draft/final attendance, assessments and grades. | I | Reconcile timetable, marks and attendance with institution |
+| S10.07 | S10 | Send parent/guardian absence alerts only after final attendance submission. | V | SQL draft privacy and finalized alerts |
+| S10.08 | S10 | Keep Learning > My Campus restricted to students/learners; teachers use organization context. | V | Staff and learner navigation plus direct access tests |
+| S11.01 | S11 | Build TVET Programs/Trades, Intakes/Cohorts, Sections, optional Modules and schedules. | I | Witness complete intake and module setup |
+| S11.02 | S11 | Build instructor assignments scoped to Program/Intake/Section/Module as applicable. | V | SQL instructor scope and denial |
+| S11.03 | S11 | Build learner enrolment and learner records. | V | Training-specific enrolment and roster |
+| S11.04 | S11 | Build TVET attendance and applicable Parent/Guardian/Sponsor notifications. | I | Validate alert recipients for each confirmed relationship |
+| S11.05 | S11 | Support both score-based and competency-based/practical assessments. | V | SQL scoring and competency tests |
+| S11.06 | S11 | Support Competent and Not Yet Competent outcomes. | V | Competency outcomes and reassessment history |
+| S11.07 | S11 | Build completion and Certificate/Achievement records. | V | Certificate lifecycle and combined journey |
+| S11.08 | S11 | Do not add online course delivery; Online Learning remains Post-MVP. | V | Separate in-person engine scope preserved |
+| S12.01 | S12 | Build BillingAccount, ledger, charges, payments, payment allocation and adjustments. | V | Ledger, allocation and adjustment regression |
+| S12.02 | S12 | Grade School rule: US$1 per officially registered student per semester. | V | Semester charge and uniqueness fixtures |
+| S12.03 | S12 | TVET rule: US$1 per unique learner per Program/Intake duration; modules never create extra platform charges. | V | Intake uniqueness across modules |
+| S12.04 | S12 | Admission acceptance alone must not create a BrightWay Campus charge. | I | Assert acceptance has zero charges directly |
+| S12.05 | S12 | Support bulk Grade School payment of outstanding registrations. | V | Bulk allocation and receipt fixture |
+| S12.06 | S12 | Implement the locked 30-day Grade School payment window and one-week prior student notice before applicable access enforcement. | P | Wire authorized notice dispatch and test revoked grants |
+| S12.07 | S12 | Keep institution tuition/program/material fees separate from BrightWay platform charges. | V | Independent ledger tables and totals |
+| S12.08 | S12 | Use database uniqueness/idempotency to prevent duplicate charges. | V | Concurrent duplicate registration and replay |
+| S13.01 | S13 | Complete Admin dashboard and permission-driven internal roles. | I | Witness dashboard capabilities across roles |
+| S13.02 | S13 | Build Verification Admin, Support Admin, Billing Admin, Moderation Admin, Agent and Super Admin workspaces. | I | Exercise six distinct staff sessions and revocation |
+| S13.03 | S13 | Add Opportunity/content oversight, reports and moderation cases. | I | Verify moderation of all four opportunity types |
+| S13.04 | S13 | Complete official BrightWay messaging controls. | V | Official actor records in messaging test |
+| S13.05 | S13 | Expose operational queues and actionable metrics without turning the MVP into a full BI platform. | I | Reconcile actions and queue counts with operational staff |
+| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | I | Review immutable history for every sensitive transition |
+| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | I | Close residual cross-product authority cases |
+| S14.02 | S14 | Test 2FA, rate limiting, validation, upload security, privacy and contact visibility. | I | Verify hosted upload, scanner and rate policy |
+| S14.03 | S14 | Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET. | P | Link all journeys including registration and verification |
+| S14.04 | S14 | Prove retry/idempotency behavior cannot duplicate billing charges. | V | Billing retry and uniqueness database test |
+| S14.05 | S14 | Test realtime messaging/presence and unreliable-network behavior. | I | Test reconnect and revoked relationship on actual transport |
+| S14.06 | S14 | Validate database migrations, backup/restore, audit integrity and production configuration. | B | Hosted coordinated recovery, monitoring and staging proof required |
+| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | Collect representative feed, search, chat and Campus load baselines |
+| S14.08 | S14 | Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules. | B | Owner, security and institutional release signatures |
+| DG.01 | DG | Dedicated staff workspace, learner-only discovery and scoped duties | V | Workspace separation and scoped delegate tests |
+| DG.02 | DG | Degree admissions, registration, academic periods and progression history | I | Verify representative progression records with registrar |
+| DG.03 | DG | Teaching assignments, timetable, attendance and materials | I | Observe timetable and materials with assigned lecturer |
+| DG.04 | DG | Written submissions, release, corrections, frozen results and term totals | V | Immutable written work and released revisions in combined suite |
+| DG.05 | DG | Supervised Phase 2–3 foundation approval before dependent work | B | Execute role cards with witnesses |
+| IF.01 | IF | Enrollment-scoped fee schedules, period links, USD/LRD and invoice uniqueness | V | Scope, exact cents and duplicate issue SQL checks |
+| IF.02 | IF | Partial payments, receipts, credits, reversals and cancellations | V | Ledger and reversal replay tests |
+| IF.03 | IF | Relationship-scoped sponsor consent, expiry, revocation and private display | I | Witness offline limits, expiration and minor consent |
+| IF.04 | IF | Reconciliation, audit retention and recovery of financial history | I | Reconcile balances and hosted restoration independently |
+| IF.05 | IF | Institutional sign-off on financial and family privacy controls | B | Finance and safeguarding approval required |
+
+## Master §32 checks in document order
+
+- M32.1 → S02.01 S07.06 · BrightWay core works globally without Liberia-specific assumptions.
+- M32.2 → S09.02–03 · Virtual Campus activation is unavailable unless the organization has a qualifying operation in Liberia and meets eligibility.
+- M32.3 → S02.06 · No unverified organization is publicly operational.
+- M32.4 → S05.01 · No unverified individual can bypass the API to publish public posts/comments/reposts.
+- M32.5 → S06.04 · No external Opportunity application flow exists.
+- M32.6 → S04.04 · Organization→individual profile views can notify the individual; organization-profile views do not notify the organization.
+- M32.7 → S10.08 · Learning > My Campus is restricted to learners/students.
+- M32.8 → S10.08 DG.01 · Teachers/instructors use organization context and scoped assignments.
+- M32.9 → S10.07 · Grade School attendance is subject-based; absence alerts wait for final submission.
+- M32.10 → S09.06 · Grade School and TVET data models are not collapsed into one fake academic structure.
+- M32.11 → S12.02 · Grade School billing is $1 per officially registered student per semester.
+- M32.12 → S12.03 · TVET billing is $1 per unique learner per Program/Intake duration.
+- M32.13 → S12.04 · Admission acceptance alone does not create Campus billing.
+- M32.14 → S10.05 · PRE_REGISTERED learners do not receive full Campus access.
+- M32.15 → S01.06 · Verified names cannot be directly edited.
+- M32.16 → S01.06 · Replacement photos for verified individuals are not public until approved.
+- M32.17 → S01.06 · Credential verification timing and 14-day public-removal rule are implemented.
+- M32.18 → S14.02 · Contact visibility is enforced by API responses.
+- M32.19 → S13.06 S12.01 · Sensitive Admin and billing actions are auditable.
+- M32.20 → S01.02 · Username changing is absent from the MVP.
+- M32.21 → S01.03 · 2FA is present in the MVP.

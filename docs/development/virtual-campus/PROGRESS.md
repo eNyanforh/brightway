@@ -108,3 +108,7 @@ Next task after CI is the owner-authorized isolated Campus preview and witnessed
 ## Final MVP freeze · 28 December 2026
 
 A01–05. Confirmed parent fa64112064043bbd70beaa5aaed4d5ad37048de6, draft #246. Compared git hash-object of both uploads with published blob IDs. Retrieved 32 master sections, 13 tables and 92 sprint bullets. New governance and root AGENTS.md supersede historical missing-source notes. Next complete traceability and check billing dispatch. Hosted resources and human acceptance remain open.
+
+### S12.06 · automatic notice and recipient correction
+
+Freeze d6474e8c64e513a2d7cd5b79a479ec8bbde2e73f verified both original Git blobs. Baseline audit of 102 control groups in docs/governance/MVP_REQUIREMENTS.md. billing.service.js now selects effective scoped grants and suppresses withdrawn legacy recipients. server.js runs hourly for the preview allowlist only. billing.database.test.js adds audience, isolation and destination checks. Node syntax checked. Run npm run test:database --workspace backend -- --migrate in isolated Actions and check results on #246. Next test Event registration, Ghana admissions and connected messaging across accounts.
