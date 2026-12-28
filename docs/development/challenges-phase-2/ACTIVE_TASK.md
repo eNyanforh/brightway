@@ -1,1 +1,1 @@
-See HANDOVER.md for the single active task and AGENT_LOCK.md for ownership.
+AGENT 2 owns Opportunities on draft #213. Verify the active candidate against main and the acceptance register. Private staging and manual acceptance are deferred. See HANDOVER.md for release gates and AGENT_LOCK.md for transfer rules.

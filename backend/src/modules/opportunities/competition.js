@@ -36,18 +36,14 @@ const command = z.strictObject({
   deadline: z.iso.datetime().optional(),
 });
 export async function notify(db, recipientId, eventKey, title, href) {
-  await db.platformNotification.createMany({
-    data: [
-      {
-        recipientId,
-        eventKey: "challenge:" + eventKey,
-        kind: "CHALLENGE",
-        title: title.slice(0, 200),
-        href,
-      },
-    ],
-    skipDuplicates: true,
-  });
+  // Match reminder eligibility in the insert itself, including host notices.
+  await db.$executeRaw`INSERT INTO "PlatformNotification"
+    (id,"recipientId","eventKey",kind,title,href)
+    SELECT gen_random_uuid()::text,recipient.id,${"challenge:" + eventKey},
+      'CHALLENGE',${title.slice(0, 200)},${href}
+    FROM "Account" recipient
+    WHERE recipient.id=${recipientId} AND recipient.status='ACTIVE'
+    ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
 }
 export async function hosts(db, org, key, title) {
   const recipients = await db.organizationMembership.findMany({
@@ -224,11 +220,13 @@ export async function record(db, actor, id, action, now, extra = {}) {
     }[action];
     if(row.details?.competition?.participation) await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
  SELECT gen_random_uuid()::text,s."accountId",${"challenge:"+key},'CHALLENGE',${(title+" · "+row.title).slice(0,200)},'/opportunities/'||s."opportunityId"
- FROM "ChallengeSeat" s WHERE s."opportunityId"=${id} AND s.state='ACTIVE'
+ FROM "ChallengeSeat" s JOIN "Account" recipient ON recipient.id=s."accountId" AND recipient.status='ACTIVE'
+ WHERE s."opportunityId"=${id} AND s.state='ACTIVE'
  ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
     await db.$executeRaw`INSERT INTO "PlatformNotification"(id,"recipientId","eventKey",kind,title,href)
  SELECT gen_random_uuid()::text,a."applicantId",${"challenge:" + key},'CHALLENGE',${(title + " · " + row.title).slice(0, 200)},'/applications/'||a.id
- FROM "OpportunityApplication" a WHERE a."opportunityId"=${id} AND a.status!='WITHDRAWN'
+ FROM "OpportunityApplication" a JOIN "Account" recipient ON recipient.id=a."applicantId" AND recipient.status='ACTIVE'
+ WHERE a."opportunityId"=${id} AND a.status!='WITHDRAWN'
  ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
   }
 }

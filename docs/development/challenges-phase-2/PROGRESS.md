@@ -33,3 +33,14 @@ Findings (source inspection, synthetic input reproduction reasoning; new tests p
 - AUD-01 open, participation.js / opportunity.routes.js / challenge-cleanup.js: source review confirms scoped session checks, MFA for organization operations, version and active-seat constraints, upload intent and cleanup claim, historical hash verification and per-account limits. No new demonstrated application defect in inspected sections; full inherited diff review, malicious PDF/image processing and resource exhaustion audit remain incomplete. No security certification.
 
 No new hosted or manual evidence; register remains 54 scoped, rows 49/53 partial. New preflight hardening requires exact-head CI. Next: verify new CI, complete remaining full diff audit and combined main/Campus integration (do not change Campus branches), then owner provisioning and manual gates. AGENT 2 exclusive; no merge, deployment, purchase or production access.
+
+
+## Opportunities MVP review after 5a7572ec3fe9998838519099ebfd158babe5a67d
+
+All seven baseline jobs passed. Main 3fdc213 adds a Jobs interviewer removal journey. Include its test files and status notes from the tested PR integration tree so candidate and CI agree. Campus #245 b01f1aa remains unchanged. No schema or shared authentication changes.
+
+- NOTIFY-01, medium, competition.js notify and record. Direct inserts and lifecycle broadcasts used active seats or non-withdrawn applications without checking recipient account status. Suspended recipients could accumulate new inbox entries. Match reminder eligibility in the insert and retain event uniqueness. participation-journey.js checks a suspended teammate, duplicate direct notice, lifecycle audience, transaction rollback and successful retry.
+- RECOVERY-01, test gap, challenge-object-restore.js. Corruption alone did not exercise temporarily absent bytes. Remove a synthetic object, expect service unavailability for the authorized reader and denial for a different team, then restore and compare bytes. No provider claim.
+- Evidence processing in credentials/evidence.process.js limits input to 5 MiB, delegates images and runs PDF validation with a bounded worker and eight-second timeout. These are defensive controls, not certification. Shared Opportunities regression uses the Jobs, Scholarship and legacy journeys. Respect the existing Scholarship expiry policy hold.
+
+Verification for this increment belongs to the resulting SHA on #213. Next inspect seven job conclusions and compare tested tree with candidate. Manual device, assistive technology and hosted checks remain deferred. No merge authorization.

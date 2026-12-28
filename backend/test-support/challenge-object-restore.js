@@ -41,14 +41,24 @@ export async function verifyObjectRestore({
       recovered.set("applications/" + asset.id, bytes);
     }
     const reader = createOpportunityService({
-      prisma: restored, now, storage: { async get(key) { return recovered.get(key); } },
+      prisma: restored, now, storage: { async get(key) {
+        if (!recovered.has(key)) throw Object.assign(new Error("Object unavailable"), { status: 503 });
+        return recovered.get(key);
+      } },
     });
     const read = (who) => reader.readEntryFile(who.actor, id, null, savedFile);
     assert.deepEqual((await read(member)).bytes, evidence);
     await assert.rejects(read(third), { status: 403 });
-    recovered.set("applications/" + savedFile, Buffer.from("corrupted fixture"));
+    const key = "applications/" + savedFile;
+    const original = recovered.get(key);
+    recovered.delete(key);
+    await assert.rejects(read(member), { status: 503 });
+    await assert.rejects(read(third), { status: 403 });
+    recovered.set(key, original);
+    assert.deepEqual((await read(member)).bytes, evidence);
+    recovered.set(key, Buffer.from("corrupted fixture"));
     await assert.rejects(read(member), { status: 409 });
-    console.log("Recovered and hashed", rows.length, "synthetic objects. History, denial and corruption checks passed");
+    console.log("Recovered and hashed", rows.length, "synthetic objects. History, missing object, retry, denial and corruption checks passed");
   } finally {
     await restored.$disconnect();
     await rm(directory, { recursive: true, force: true });

@@ -15,3 +15,8 @@ New opt-in preflight and mocked tests at 7f4616c4b7dc08a96c165d4bb5975cf5d42de50
 
 ## Final engineering audit continuation
 3053f145 is now independently verified green across seven jobs. Preflight corrections 80354cd, staging guide 6f36e59 and findings in PROGRESS.md at 0bffe77. Latest head in #213; fresh CI required. Main 3fdc213 changed hiring regression and status docs; Campus #245 b01f1aa unchanged, combined 110 migration check repeated successfully on 3053f145. Next verify exact head CI and finish full inherited code audit and main/Campus integration. Rows 49 and 53 hosted blocked; physical/manual pending. Do not declare engineering complete until independent work finished. AGENT 2 remains exclusive; no successor without owner transfer.
+
+
+## Opportunities MVP continuation
+
+AGENT 2 remains active. Hosting and manual acceptance deferred. Baseline 5a7572ec3fe9998838519099ebfd158babe5a67d passed seven CI jobs. This checkpoint incorporates main 3fdc213's Jobs test and release notes, filters suspended recipients and extends rollback and object recovery checks. See PROGRESS.md and #213 for the resulting SHA and checks. Verify the branch and CI tree before continuing. If any job fails, start with its first failing assertion. Check Campus #245 for changes before modifying shared contracts. Keep rows 49 and 53 partial, the PR draft and Scholarship expiry on policy hold. No production access or merge. AGENT 3 needs an explicit ownership transfer.

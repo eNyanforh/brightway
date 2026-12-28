@@ -1,7 +1,7 @@
 import { reconcileChallengeUploads } from "../src/modules/opportunities/challenge-cleanup.js";
 import { createOpportunityService } from "../src/modules/opportunities/opportunity.service.js";
 import { randomUUID } from "node:crypto";
-import { processCompetitions } from "../src/modules/opportunities/competition.js";
+import { notify, processCompetitions, record } from "../src/modules/opportunities/competition.js";
 import assert from "node:assert/strict";
 async function auditControls(page, region) {
   const { default: axe } = await import("axe-core");
@@ -917,6 +917,35 @@ export async function journey({
     assert.equal((await reminders()).length, 0);
     await db.account.update({ where: { id: member.id }, data: { status: "SUSPENDED" } });
     try {
+      // Exercise actual inserts before rolling back a failed delivery transaction.
+      const directKey = "test:" + randomUUID();
+      const audience = async (client, key) => (await client.platformNotification.findMany({
+        where: { eventKey: "challenge:" + key }, select: { recipientId: true },
+      })).map((n) => n.recipientId);
+      let lifecycleKey;
+      const rollback = new Error("Simulated rollback after notification writes");
+      await assert.rejects(db.$transaction(async (tx) => {
+        const changed = await tx.opportunity.update({
+          where: { id }, data: { version: { increment: 1 } },
+        });
+        lifecycleKey = id + ":" + changed.version;
+        await record(tx, owner.actor, id, "EDIT", now);
+        for (const user of [member, lead, lead])
+          await notify(tx, user.id, directKey, "Draft updated", "/opportunities/" + id);
+        assert.deepEqual(await audience(tx, directKey), [lead.id]);
+        const recipients = await audience(tx, lifecycleKey);
+        assert(recipients.includes(lead.id));
+        assert(!recipients.includes(member.id));
+        await processCompetitions(tx, dueSoon);
+        assert.equal(await tx.platformNotification.count({
+          where: { eventKey: { startsWith: "competition:Round:" + id + ":2:" } },
+        }), 1);
+        throw rollback;
+      }), (error) => error === rollback);
+      assert.deepEqual(await audience(db, directKey), []);
+      assert.deepEqual(await audience(db, lifecycleKey), []);
+      assert.equal((await reminders()).length, 0);
+      console.log("Active notification audiences and atomic rollback verified");
       await processCompetitions(db, dueSoon);
       assert.deepEqual((await reminders()).map((n) => n.recipientId), [lead.id]);
     } finally {
