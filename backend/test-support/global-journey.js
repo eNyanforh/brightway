@@ -1,3 +1,4 @@
+import { createLearningService } from "../src/modules/learning/learning.service.js";
 import { createDirectorySearch } from "../src/modules/search/directory-search.service.js";
 import { createOrganizationPosts } from "../src/modules/posts/organization-posts.service.js";
 import { measureReads } from "./acceptance-timing.js";
@@ -44,12 +45,40 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
     }
     const feed = createOrganizationPosts(options);
     const search = createDirectorySearch(options);
+    const learning = createLearningService(options);
+    const findOrg = async () => (await search(applicant.actor, { kind: "organizations", q: org.name })).items
+      .some(item => item.href === "/organizations/" + org.id && item.verified);
+    const findOwner = async () => (await search(applicant.actor, { kind: "people", q: owner.username })).items
+      .some(item => item.username === owner.username);
+    const findProgram = async () => (await learning.browse(applicant.actor, { q: program.title })).items
+      .some(item => item.id === program.id);
+    assert.equal(await findOwner(), true);
+    assert.equal(await findOrg(), true);
+    assert.equal(await findProgram(), true);
+    await db.organization.update({ where: { id: org.id }, data: { status: "SUSPENDED" } });
+    try {
+      assert.equal(await findOrg(), false);
+      assert.equal(await discover(), false);
+      assert.equal(await findProgram(), false);
+      await assert.rejects(events.detail(applicant.actor, draft.id), { status: 404 });
+      await assert.rejects(learning.programDetail(applicant.actor, program.id), { status: 404 });
+    } finally {
+      await db.organization.update({ where: { id: org.id }, data: { status: "ACTIVE" } });
+    }
+    assert.equal(await findOrg(), true);
+    assert.equal(await discover(), true);
+    assert.equal(await findProgram(), true);
     await measureReads("Explore", () => feed.feed(applicant.actor, { view: "for-you" }), page => Array.isArray(page.items));
     await measureReads("Directory", () => search(applicant.actor, { q: "Synthetic" }), page => Array.isArray(page.items));
     await measureReads("Direct messages", () => chat.detail(owner.actor, conversation.id), page => page.items.length === 2);
     const form = { action: "SUBMIT", expectedVersion: 0, expectedOpportunityVersion: published.version, shareProfile: true, answers: {} };
     await assert.rejects(events.saveApplication(applicant.actor, draft.id, form), { status: 400 });
     form.answers[question.id] = "Private synthetic answer";
+    const saved = await events.saveApplication(applicant.actor, draft.id, { ...form, action: "SAVE", shareProfile: false });
+    assert.equal(saved.status, "DRAFT");
+    await assert.rejects(events.reviewDetail(owner.actor, org.id, saved.id), { status: 404 });
+    await assert.rejects(events.application(outsider.actor, saved.id), { status: 404 });
+    form.expectedVersion = saved.version;
     const app = await events.saveApplication(applicant.actor, draft.id, form);
     assert.equal(app.status, "SUBMITTED");
     await assert.rejects(events.saveApplication(applicant.actor, draft.id, form), { status: 409 });
@@ -92,6 +121,9 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
     await db.organizationMembership.update({ where: { id: staff.id }, data: { enabled: false } });
     await assert.rejects(view(), { status: 404 });
     await action(owner, applicant, "BLOCK", 2);
+    assert.equal(await findOwner(), false);
+    await assert.rejects(chat.detail(applicant.actor, conversation.id), { status: 404 });
+    await assert.rejects(chat.detail(owner.actor, conversation.id), { status: 404 });
     await assert.rejects(chat.send(applicant.actor, conversation.id, { body: "Disconnected retry", requestKey: randomUUID() }), { status: 404 });
     console.log("Ghana admission, connected sharing, Event registration, scoped review, notification and block passed");
   } finally {

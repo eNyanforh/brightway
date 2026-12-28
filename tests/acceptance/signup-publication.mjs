@@ -44,7 +44,8 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     return [reviewer, await managementSessionFixture(prisma, reviewer)];
   };
   try {
-    await page.route("**/api/**", async route => {
+    page.setDefaultTimeout(12000);
+    await page.route(url => url.pathname.startsWith("/api/v1/"), async route => {
       const background = backgroundMessaging(route);
       if (background) return background;
       const request = route.request();
@@ -139,7 +140,7 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     await page.reload();
     await expect(page.getByText(body, { exact: true }).first()).toBeVisible();
   } finally {
-    await page.unrouteAll({ behavior: "wait" });
+    if (!page.isClosed()) await page.unrouteAll({ behavior: "wait" });
     await prisma.$disconnect();
   }
 });

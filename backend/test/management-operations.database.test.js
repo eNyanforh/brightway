@@ -1,3 +1,6 @@
+import { seedOrganizationProfile, clearOrganizationProfiles } from "../test-support/organization-profile-seed.js";
+import { createManagementService } from "../src/modules/management/management-access.service.js";
+import { createBillingService } from "../src/modules/billing/billing.service.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -69,4 +72,85 @@ test("database reports resolve public usernames, enforce conflicts, and operatio
  const marker=`SYNTHETIC_PAGE_${randomUUID().slice(0,8)}`,instant=new Date(),eventIds=Array.from({length:25},()=>randomUUID());await f.db.managementStaffAudit.createMany({data:eventIds.map(id=>({id,actorId:f.root.staffId,targetStaffId:f.root.staffId,action:marker,reason:"Synthetic cursor continuity test.",createdAt:instant}))});await f.db.managementAction.create({data:{id:eventIds[0],actorId:f.root.staffId,requestKey:randomUUID(),requestHash:"f".repeat(64),action:marker,targetType:"STAFF",targetId:f.root.staffId,reason:"Synthetic cross-source ID collision.",result:{},createdAt:instant}});const first=await f.ops.audit(f.root,{q:marker}),second=await f.ops.audit(f.root,{q:marker,cursor:first.nextCursor});assert.equal(first.items.length,20);assert.equal(second.items.length,6);assert.equal(new Set([...first.items,...second.items].map(r=>`${r.source}:${r.id}`)).size,26);
  const ops=await f.ops.operations(f.root);assert(ops.counts.openCases>=1);assert(Object.values(ops.counts).every(n=>Number.isInteger(n)&&n>=0));const limited=await f.staff([]);await assert.rejects(f.ops.operations(limited),{status:403});await assert.rejects(f.ops.audit(limited,{}),{status:403});
  }finally{await f.close();}
+});
+
+test("management roles keep separate tools, billing access and revocable sessions", { skip }, async () => {
+  const f = await fixture();
+  try {
+    const dashboard = createManagementService({ prisma: f.db });
+    const billing = createBillingService({ prisma: f.db });
+    const context = actor => dashboard.context(actor.staffId, actor.sessionId);
+    const root = await context(f.root);
+    assert.equal(root.role.isSuperAdmin, true);
+    assert.ok(root.tools.every(tool => tool.allowed));
+    for (const [capabilities, allowed] of [
+      [["identity-reviewer", "credential-reviewer", "organization-approver"], ["identity", "credentials", "photos", "names", "organizations"]],
+      [["organization-agent"], ["organizations"]],
+      [["support-agent"], ["support", "official-messages"]],
+      [["moderation-agent"], ["moderation", "post-reviews"]],
+      [["billing-admin"], []], // Billing is separately gated during preview.
+    ]) {
+      const actor = await f.staff(capabilities);
+      const current = await context(actor);
+      assert.deepEqual(current.tools.filter(tool => tool.allowed).map(tool => tool.key).sort(), allowed.sort());
+      await assert.rejects(dashboard.statistics(actor.staffId, actor.sessionId), { status: 403 });
+      if (capabilities.includes("billing-admin")) assert.ok(Array.isArray((await billing.queue(actor)).items));
+      else await assert.rejects(billing.queue(actor), { status: 403 });
+      await assert.rejects(dashboard.context(actor.staffId, f.root.sessionId), { status: 403 });
+      await f.db.managementStaff.update({ where: { id: actor.staffId }, data: { version: { increment: 1 }, capabilities: [] } });
+      await assert.rejects(context(actor), { status: 403 });
+      await assert.rejects(billing.queue(actor), { status: 403 });
+    }
+  } finally { await f.close(); }
+});
+
+test("opportunity reports protect drafts and applicant data, require independent assigned moderation and audit one removal", { skip }, async () => {
+  const f = await fixture();
+  let org;
+  try {
+    const publisher = await f.account();
+    org = await f.organization(publisher);
+    await seedOrganizationProfile(f.db, org.id);
+    const reporter = await f.personal(await f.account());
+    const moderator = await f.staff(["moderation-agent"]);
+    const related = await f.staff(["moderation-agent"]);
+    const support = await f.staff(["support-agent"]);
+    await f.db.managementConflict.create({ data: { staffId: related.staffId, accountId: publisher.id, reason: "Related to the publishing account." } });
+    for (const type of ["JOB", "SCHOLARSHIP", "CHALLENGE", "EVENT"]) {
+      const listing = await f.db.opportunity.create({ data: {
+        organizationId: org.id, authorId: publisher.id, requestKey: randomUUID(), inputHash: "a".repeat(64),
+        type, title: "Synthetic " + type, description: "Synthetic public listing for independent review.",
+        location: "Monrovia", workMode: "IN_PERSON", questions: [], deadline: new Date("2031-01-01"),
+      } });
+      const report = { kind: "REPORT", targetType: "OPPORTUNITY", targetId: listing.id,
+        subject: "Review this listing", body: "Synthetic report for moderation.", requestKey: randomUUID() };
+      await assert.rejects(f.cases.create(report, reporter), { status: 404 });
+      await f.db.opportunity.update({ where: { id: listing.id }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+      const { id } = await f.cases.create(report, reporter);
+      assert.equal((await f.cases.detail(reporter, id)).opportunity, undefined);
+      await assert.rejects(f.cases.detail(support, id), { status: 403 });
+      const { opportunity } = await f.cases.detail(moderator, id);
+      assert.deepEqual(Object.keys(opportunity).sort(), ["description", "organization", "title", "type", "version"]);
+      assert.equal(opportunity.type, type);
+      await assert.rejects(f.cases.action(related, id, action(1, "ASSIGN_SELF")), { status: 403 });
+      const remove = { ...action(2, "REMOVE_OPPORTUNITY"), opportunityVersion: opportunity.version };
+      await assert.rejects(f.cases.action(moderator, id, { ...remove, expectedVersion: 1 }), { status: 403 });
+      await f.cases.action(moderator, id, action(1, "ASSIGN_SELF"));
+      await assert.rejects(f.cases.action(moderator, id, { ...remove, opportunityVersion: opportunity.version + 1 }), { status: 409 });
+      const result = await f.cases.action(moderator, id, remove);
+      assert.deepEqual(await f.cases.action(moderator, id, remove), result);
+      assert.equal(result.opportunityId, listing.id);
+      assert.equal((await f.db.opportunity.findUniqueOrThrow({ where: { id: listing.id } })).status, "REMOVED");
+      assert.equal(await f.db.managementAction.count({ where: { targetId: id, action: "CASE_REMOVE_OPPORTUNITY", actorId: moderator.staffId } }), 1);
+      assert.equal((await f.cases.detail(moderator, id)).opportunity, undefined);
+      assert.equal(JSON.stringify(await f.cases.detail(reporter, id)).includes(remove.reason), false);
+    }
+  } finally {
+    try {
+      if (org) {
+        await f.db.opportunity.deleteMany({ where: { organizationId: org.id } });
+        await clearOrganizationProfiles(f.db, [org.id]);
+      }
+    } finally { await f.close(); }
+  }
 });

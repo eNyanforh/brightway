@@ -30,9 +30,16 @@ test("messaging HTTP rejects cross-origin writes and impersonation; live streams
     const reader = response.body.getReader(); let text = "";
     while (!text.includes("event: typing:start")) { const chunk = await reader.read(); assert.equal(chunk.done, false); text += new TextDecoder().decode(chunk.value); }
     for (const name of ["sync", "message:new", "message:delivered", "message:read", "conversation:read", "presence:update", "typing:start"]) assert(text.includes(`event: ${name}\n`), name);
+    await reader.cancel();
+    const resumed = await fetch(base + "/messaging/events", { headers: { Cookie: headers.Cookie }, signal: AbortSignal.timeout(4000) });
+    assert.equal(resumed.status, 200);
+    const second = resumed.body.getReader();
+    assert.match(new TextDecoder().decode((await second.read()).value), /event: sync/);
     revoked = true;
-    while (true) { const chunk = await reader.read(); if (chunk.done) break; text += new TextDecoder().decode(chunk.value); }
+    while (true) { const chunk = await second.read(); if (chunk.done) break; text += new TextDecoder().decode(chunk.value); }
     assert(text.includes("event: access:changed"));
     assert(!text.includes("senderStaffId"));
+    const denied = await fetch(base + "/messaging/events", { headers: { Cookie: headers.Cookie }, signal: AbortSignal.timeout(4000) });
+    assert.equal(denied.status, 401);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });

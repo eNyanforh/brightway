@@ -16,12 +16,31 @@ export function createManagementCases({ prisma, now = () => new Date() }) {
     if (!session || factor?.enabled && (!session.mfaVerifiedAt || session.mfaVersion !== factor.version)) throw fail(403, "A current personal sign-in is required.");
   }
   async function caseRecord(db, id) { const row = await db.managementCase.findUnique({ where: { id: parse(uuid, id) } }); if (!row) throw fail(404, "Case not found."); return row; }
+  // Never join applicant records, files, private questions or reviewer notes to a report.
+  const visibleListing = { status: "PUBLISHED", organization: {
+    status: "ACTIVE", request: { status: "APPROVED" }, profileReadyAt: { not: null },
+    profilePhotoId: { not: null }, username: { not: null }, profileSetupStep: 5,
+  } };
   async function target(db, input) {
+    if (input.targetType === "OPPORTUNITY") {
+      const listing = await db.opportunity.findFirst({
+        where: { id: input.targetId, ...visibleListing }, select: { id: true },
+      });
+      if (!listing) throw fail(404, "This opportunity is unavailable.");
+      return listing.id;
+    }
     if (!input.targetId && !input.targetUsername) return null;
     const row = await (input.targetType === "ACCOUNT" ? db.account : db.organization).findUnique({ where: input.targetId ? { id: input.targetId } : { username: input.targetUsername }, select: { id: true } });
     if (!row) throw fail(404, "Report target not found. Check the username."); return row.id;
   }
   async function noConflict(db, actorId, row) {
+    if (row.targetType === "OPPORTUNITY") {
+      const listing = await db.opportunity.findUnique({ where: { id: row.targetId }, select: { organizationId: true, authorId: true } });
+      if (!listing) throw fail(404, "This opportunity is unavailable.");
+      if (actorId === row.createdByStaffId || (await conflictAccounts(db, actorId)).includes(listing.authorId))
+        throw fail(403, "Another moderator must review this opportunity.");
+      return noConflict(db, actorId, { ...row, targetType: "ORGANIZATION", targetId: listing.organizationId });
+    }
     if (row.targetType === "ORGANIZATION") await db.organization.updateMany({ where:{id:row.targetId},data:{accessVersion:{increment:0}} });
     const accounts = await conflictAccounts(db, actorId);
     if (accounts.includes(row.creatorAccountId) || row.targetType === "ACCOUNT" && accounts.includes(row.targetId) || row.targetType === "ORGANIZATION" && await db.organizationMembership.count({ where: { organizationId: row.targetId, accountId: { in: accounts }, enabled: true } })) throw fail(403, "Another authorized staff member must handle this related case.");
@@ -50,13 +69,17 @@ export function createManagementCases({ prisma, now = () => new Date() }) {
     const row = await caseRecord(prisma, id), mg = !!actor.staffId;
     const staff = mg ? await operationAuthority(prisma, actor, permission(row.kind), now()) : null;
     if (!mg) { await owner(prisma, actor); if (row.creatorAccountId !== actor.accountId) throw fail(404, "Case not found."); }
+    const opportunity = mg && row.targetType === "OPPORTUNITY" ? await prisma.opportunity.findFirst({
+      where: { id: row.targetId, ...visibleListing },
+      select: { type: true, title: true, description: true, version: true, organization: { select: { name: true } } },
+    }) : null;
     const messages = await prisma.managementCaseMessage.findMany({ where: { caseId: row.id, ...(!mg ? { internal: false } : {}) }, take: 51, orderBy: [{ createdAt: "desc" }, { id: "desc" }], ...(messageCursor ? { cursor: { id: messageCursor }, skip: 1 } : {}), select: { id: true, body: true, internal: true, createdAt: true, authorAccountId: true, authorStaffId: true, ...(mg ? { authorStaff: { select: { username: true, fullName: true } } } : {}) } });
     const visible = messages.slice(0, 50).reverse().map(m => mg ? m : { id: m.id, body: m.body, createdAt: m.createdAt, author: m.authorStaffId ? "BrightWay Support" : "You" });
     if (mg) { const current = await operationAuthority(prisma, actor, permission(row.kind), now()); if (staff.version !== current.version) throw fail(403, "Management permissions changed."); }
     else await owner(prisma, actor);
     const publicRow = Object.fromEntries(Object.keys(summary).map(key => [key, row[key]]));
     if (!mg) delete publicRow.assignedStaffId;
-    return { ...publicRow, ...(mg ? { creatorAccountId: row.creatorAccountId, createdByStaffId: row.createdByStaffId, targetType: row.targetType, targetId: row.targetId } : {}), messages: visible, nextMessageCursor: messages.length > 50 ? messages[49].id : null };
+    return { ...publicRow, ...(mg ? { creatorAccountId: row.creatorAccountId, createdByStaffId: row.createdByStaffId, targetType: row.targetType, targetId: row.targetId, ...(opportunity ? { opportunity } : {}) } : {}), messages: visible, nextMessageCursor: messages.length > 50 ? messages[49].id : null };
   }
   return {
     create, detail,
@@ -78,6 +101,7 @@ export function createManagementCases({ prisma, now = () => new Date() }) {
         const row = await caseRecord(tx, id); await noConflict(tx, actor.staffId, row);
         if (row.version !== data.expectedVersion) throw fail(409, "This case changed. Reload before continuing.");
         const fields = {};
+        let removal;
         if (data.action === "ASSIGN_SELF") {
           if (closed(row.status) || row.assignedStaffId) throw fail(409, "This case is closed or already assigned.");
           Object.assign(fields, { assignedStaffId: actor.staffId, status: "IN_PROGRESS" });
@@ -86,7 +110,17 @@ export function createManagementCases({ prisma, now = () => new Date() }) {
           Object.assign(fields, { assignedStaffId: null, status: "OPEN" });
         } else {
           if (row.assignedStaffId !== actor.staffId) throw fail(403, "Assign the case to yourself before changing it.");
-          if (data.action === "STATUS") {
+          if (data.action === "REMOVE_OPPORTUNITY") {
+            if (row.kind !== "REPORT" || row.targetType !== "OPPORTUNITY" || closed(row.status))
+              throw fail(409, "An open opportunity report is required.");
+            const changed = await tx.opportunity.updateMany({
+              where: { id: row.targetId, version: data.opportunityVersion, ...visibleListing },
+              data: { status: "REMOVED", approvalBy: null, version: { increment: 1 } },
+            });
+            if (changed.count !== 1) throw fail(409, "This opportunity changed. Reload before reviewing it again.");
+            removal = { opportunityId: row.targetId, from: "PUBLISHED", to: "REMOVED", reviewedVersion: data.opportunityVersion };
+            // The moderator can now send a separate public response without disclosing the internal reason.
+          } else if (data.action === "STATUS") {
             if (row.status === data.status) throw fail(409, "That status is already saved.");
             if (data.status === "WAITING_FOR_USER" && !row.creatorAccountId) throw fail(400, "An internal case has no applicant to reply.");
             Object.assign(fields, { status: data.status, closedAt: closed(data.status) ? now() : null });
@@ -94,7 +128,7 @@ export function createManagementCases({ prisma, now = () => new Date() }) {
         }
         if ((await tx.managementCase.updateMany({ where: { id, version: data.expectedVersion }, data: { ...fields, version: { increment: 1 } } })).count !== 1) throw fail(409, "This case changed. Reload before continuing.");
         if (data.action === "STATUS" && row.creatorAccountId) await tx.managementCaseMessage.create({ data: { caseId: id, authorKey: `management:${actor.staffId}`, authorStaffId: actor.staffId, idempotencyKey: data.requestKey, body: data.reason, internal: false } });
-        const result = { id, version: row.version + 1 };
+        const result = { id, version: row.version + 1, ...removal };
         await operationAuthority(tx,actor,permission(row.kind),now(),true);
         return recordOperation(tx, actor.staffId, data.requestKey, value, { action: `CASE_${data.action}`, targetType: "CASE", targetId: id, reason: data.reason, result });
       });

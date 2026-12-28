@@ -90,8 +90,20 @@ link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,deci
       att=await tvet.createAttendance(teacher.actor,org.id,{assignmentId:a1.id,heldOn:"2030-02-01",startsAt:480});await assert.rejects(tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:true,records:[{enrolmentId:e1.id,status:"ABSENT"}]}),{status:400});att=await tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:false,records:[{enrolmentId:e1.id,status:"ABSENT"},{enrolmentId:e2.id,status:"PRESENT"}]});assert.equal((await tvet.learnerReport(guardian.actor,e1.id,true)).attendance.length,0);assert.equal(await db.platformNotification.count({where:{eventKey:{startsWith:"tvet-absence:"},recipientId:guardian.id}}),0);
     });
     await t.test("audit failure rolls attendance back and competing finalization sends one alert",async()=>{
+      const recipients = [guardian.id]; // already confirmed as SPONSOR
+      for (const relationship of ["PARENT", "GUARDIAN"]) {
+        const person = await account(relationship.toLowerCase());
+        const invitation = await tvet.linkSupporter(owner.actor, org.id, { learnerId: e1.learnerId, username: person.username, relationship });
+        await tvet.supporterDecision(person.actor, invitation.id, { expectedVersion: invitation.version, decision: "CONFIRM" });
+        recipients.push(person.id);
+      }
+      const pending = await account("pending");
+      await tvet.linkSupporter(owner.actor, org.id, { learnerId: e1.learnerId, username: pending.username, relationship: "PARENT" });
+      const alerts = () => db.platformNotification.findMany({ where: { eventKey: { startsWith: "tvet-absence:" + att.id + ":" } }, select: { recipientId: true } });
+      assert.deepEqual(await alerts(), []);
       const body={expectedVersion:att.version,finalize:true,records:[{enrolmentId:e1.id,status:"ABSENT"},{enrolmentId:e2.id,status:"PRESENT"}]},failing=new Proxy(db,{get(target,key){if(key==="$transaction")return fn=>db.$transaction(real=>fn(new Proxy(real,{get(tx,name){if(name==="virtualCampusAudit")return {create:async()=>{throw Error("Audit unavailable");}};return tx[name];}})));const v=target[key];return typeof v==="function"?v.bind(target):v;}});
       await assert.rejects(createTvetService({prisma:failing,now}).attendance(teacher.actor,org.id,att.id,body),/Audit unavailable/);assert.equal((await db.tvetAttendance.findUnique({where:{id:att.id}})).status,"DRAFT");const pair=await Promise.allSettled([tvet.attendance(teacher.actor,org.id,att.id,body),tvet.attendance(teacher.actor,org.id,att.id,body)]);assert.equal(pair.filter(r=>r.status==="fulfilled").length,1);assert.equal(await db.platformNotification.count({where:{eventKey:{startsWith:"tvet-absence:"},recipientId:guardian.id}}),1);await assert.rejects(db.tvetAttendance.update({where:{id:att.id},data:{version:{increment:1}}}));
+      assert.deepEqual((await alerts()).map(row => row.recipientId).sort(), recipients.sort());
     });
     await t.test("written training work stays scoped and preserves attempts outside the competency history",async()=>{
       const deadline=new Date(+now()+60000);

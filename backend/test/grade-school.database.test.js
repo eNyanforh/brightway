@@ -62,7 +62,10 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       optional = await cfg("offerings", { periodId: period.id, sectionId: section.id, subjectId: elective.id, mode: "ELECTIVE" });
       await assert.rejects(cfg("offerings", { periodId: period.id, sectionId: section.id, subjectId: subject.id, mode: "ELECTIVE" }), { status: 409 });
       await assert.rejects(db.gradeSchoolOffering.create({ data: { campusId: abroad.id, periodId: period.id, sectionId: section.id, subjectId: subject.id } }), { code: "P2003" });
-      await cfg("years", { name: "2030–2031", startsOn: "2030-08-01", endsOn: "2031-07-31" });
+      const nextYear = { name: "2030–2031", startsOn: "2030-08-01", endsOn: "2031-07-31" };
+      const attempts = await Promise.allSettled([cfg("years", nextYear), cfg("years", nextYear)]);
+      assert.equal(attempts.filter(result => result.status === "fulfilled").length, 1);
+      assert.equal(attempts.find(result => result.status === "rejected").reason.status, 409);
       assert.equal((await school.setup(owner.actor, org.id, { periodId: period.id })).years.length, 2);
     });
     await t.test("one teacher per offering, current staff grants, stale versions and timetable conflicts", async () => {
@@ -86,6 +89,8 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       assert.equal((await createOrganizationService({ prisma: db, now }).workAccess(student.id, student.actor.sessionId)).hasWork, true);
       assert.equal((await school.register(owner.actor, org.id, input)).id, r1.id);
       assert.match((await school.myCampus(student.actor)).items[0].message, /Welcome, Synthetic!/);
+      const waiting = (await school.myCampus(student.actor)).items[0];
+      assert.equal(waiting.message, "Welcome, Synthetic! Your registration has been confirmed by the school. Your Campus access is currently being finalized. Please be patient while the administration completes the process. You will receive full access once your registration is fully activated. — " + org.name + " Administration.");
       await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });
       await assert.rejects(school.register(owner.actor, org.id, { ...input, username: second.username, source: "ADMISSION", admissionId: randomUUID() }), { status: 400 });
       const program = await db.program.create({ data: { organizationId: org.id, authorId: owner.id, requestKey: randomUUID(), inputHash: "c".repeat(64), title: "Synthetic admission", description: "Synthetic", type: "SECONDARY", duration: "One year", field: "Education", studyMode: "ON_CAMPUS", countryCode: "LR", location: "Monrovia", requirements: "Synthetic", status: "PUBLISHED" } });
@@ -115,7 +120,10 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       assert.equal(promoted.status,"PRE_REGISTERED");
       assert.equal((await school.register(owner.actor,org.id,promote)).id,promoted.id);
       await assert.rejects(db.gradeSchoolRegistration.update({where:{id:promoted.id},data:{progression:"REPEAT"}}),/immutable/);
-      const returning = await school.register(owner.actor, org.id, { ...input, source: "RETURNING", periodId: later.id, electiveIds: [] });
+      await assert.rejects(school.register(owner.actor, org.id, { ...next, electiveIds: [optional.id] }), { status: 400 });
+      const laterArt = await cfg("offerings", { periodId: later.id, sectionId: section.id, subjectId: elective.id, mode: "ELECTIVE" });
+      const returning = await school.register(owner.actor, org.id, { ...input, source: "RETURNING", periodId: later.id, electiveIds: [laterArt.id] });
+      assert.deepEqual(await db.gradeSchoolElective.findMany({ where: { registrationId: returning.id }, select: { offeringId: true } }), [{ offeringId: laterArt.id }]);
       assert.equal(returning.progression,"CONTINUE");
       assert.equal(returning.status, "PRE_REGISTERED");
       assert.equal((await school.myCampus(student.actor)).items.length, 2);
@@ -346,6 +354,11 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });
       assert.equal((await school.staffReport(owner.actor, org.id, r1.id)).subjects.find(r => r.offering.id === offering.id).grade.percent, 87.62);
       await school.changeStatus(owner.actor, org.id, "student", member.id, { expectedVersion: member.version + 1, status: "ACTIVE" });
+      const former = await school.changeStatus(owner.actor, org.id, "student", member.id, { expectedVersion: member.version + 2, status: "FORMER" });
+      await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });
+      await assert.rejects(school.changeStatus(teacher.actor, org.id, "student", member.id, { expectedVersion: former.version, status: "ACTIVE" }), { status: 403 });
+      await school.changeStatus(owner.actor, org.id, "student", member.id, { expectedVersion: former.version, status: "ACTIVE" });
+      assert.equal((await school.learnerReport(student.actor, r1.id)).registration.id, r1.id);
     });
     await t.test("current staff revocation, Campus pausing and verified-operation loss immediately close access", async () => {
       await db.organizationMembership.updateMany({ where: { organizationId: org.id, accountId: teacher.id }, data: { enabled: false } });
