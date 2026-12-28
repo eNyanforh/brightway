@@ -33,6 +33,11 @@ test("isolated runtime audit preflight requires note cleanup and rejects destruc
     await db.query("SET LOCAL ROLE " + role);
     await db.query(sql);
     await db.query("RESET ROLE");
+    // Transaction-local fault in the disposable database. Rollback restores the guard.
+    await db.query("SAVEPOINT missing_guard");
+    await db.query('ALTER TABLE "ManagementAction" DISABLE TRIGGER audit_update_guard');
+    await blocked(/Missing immutable history trigger for ManagementAction/);
+    await db.query("ROLLBACK TO SAVEPOINT missing_guard");
     for (const privilege of ["DELETE", "TRUNCATE", "UPDATE (reason)"]) {
       await db.query('GRANT ' + privilege + ' ON "ManagementAction" TO ' + role);
       await blocked(/Unexpected runtime privileges for ManagementAction/);

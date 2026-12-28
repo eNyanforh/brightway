@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createProfileService } from "../src/modules/profile/profile.service.js";
 import { profilePatchSchema } from "../src/modules/profile/profile.schema.js";
 import { historySchema } from "../src/modules/profile/profile-history.schema.js";
-import { createCredentialService } from "../src/modules/credentials/credential.service.js";
+import { verifiedCredentials } from "../src/modules/notifications/notifications.service.js";
+import { createCredentialService, publicCredential, reviewView } from "../src/modules/credentials/credential.service.js";
 
 // Continue signup without pre-approving either credential. Only file processing and storage are synthetic.
 export async function completeProfile(db, owner, reviewer, session, now) {
@@ -34,11 +35,23 @@ export async function completeProfile(db, owner, reviewer, session, now) {
       expectedVersion: saved.version, revision, evidenceIds: [asset.id],
     });
     const review = await db.credentialReview.findUniqueOrThrow({ where: { kind_recordId: { kind, recordId } } });
+    const submitted = await db[kind + "Record"].findUniqueOrThrow({ where: { id: recordId } });
+    const start = +review.initialSubmittedAt;
+    const day = 86400000;
+    assert.equal(reviewView(review, new Date(start + 7 * day - 1)).overdue, false);
+    assert.equal(reviewView(review, new Date(start + 7 * day)).overdue, true);
+    assert.ok(publicCredential(submitted, review, new Date(start + 14 * day - 1)));
+    assert.equal(publicCredential(submitted, review, new Date(start + 14 * day)), null);
+    assert.equal(publicCredential({ ...submitted, status: "FALSE_CREDENTIAL" },
+      { ...review, status: "FALSE_CREDENTIAL" }, now()), null);
+    const visible = async () => (await verifiedCredentials(db, review.profileId)).some(item => item.id === recordId);
+    assert.equal(await visible(), false);
     await credentials.transition(reviewer.id, review.id, { expectedVersion: review.version }, true, session.id);
     assert.equal((await profiles.completion(person)).eligibleToRequestVerification, false);
     await credentials.transition(reviewer.id, review.id, {
       expectedVersion: review.version + 1, revision, status: "VERIFIED", note: "Synthetic issuer confirmed the supporting document.",
     }, false, session.id);
+    assert.equal(await visible(), true);
     saved = await profiles.read(person);
     assert.equal(saved[kind].records[0].status, "VERIFIED");
   }

@@ -37,7 +37,20 @@ enum PersonGender {
   PREFER_NOT_TO_SAY
 }
 
+model PeopleDismissal {
+  viewerId    String
+  candidateId String
+  createdAt   DateTime @default(now())
+  viewer      Account  @relation("SuggestionViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  candidate   Account  @relation("SuggestionCandidate", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@id([viewerId, candidateId])
+  @@index([candidateId])
+}
+
 model Account {
+  dismissedSuggestions PeopleDismissal[] @relation("SuggestionViewer")
+  dismissedByViewers   PeopleDismissal[] @relation("SuggestionCandidate")
   financeActions InstitutionalEntry[] @relation("financeActor")
   financeStatements InstitutionalEntry[] @relation("financeLearner")
   financeConsents InstitutionalEntry[] @relation("financeSponsor")

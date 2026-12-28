@@ -6,15 +6,19 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, 
 export default function PeopleSuggestions() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const active = useRef(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async username => {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
     setError("");
+    setSaving(true);
+    const action = username ? "/" + encodeURIComponent(username) + "/dismiss" : "";
     try {
-      const response = await fetch(apiBase + "/explore/suggestions/people", {
+      const response = await fetch(apiBase + "/explore/suggestions/people" + action, {
+        method: username ? "POST" : "GET",
         signal, cache: "no-store", credentials: "include",
       });
       const payload = await response.json().catch(() => null);
@@ -25,6 +29,7 @@ export default function PeopleSuggestions() {
     } catch (failure) {
       if (!signal.aborted) setError(failure.message || "Unable to reach BrightWay.");
     } finally {
+      if (!signal.aborted) setSaving(false);
       if (active.current === controller) active.current = null;
     }
   }, []);
@@ -54,6 +59,8 @@ export default function PeopleSuggestions() {
           <ul className="bw-suggestion-reasons" aria-label="Why this person is suggested">
             {person.reasons.map(reason => <li key={reason}>{reason}</li>)}
           </ul>
+          <button type="button" disabled={saving} aria-label={"Dismiss suggestion for @" + person.username}
+            onClick={() => void load(person.username)}>Dismiss</button>
         </li>
       ))}
     </ul>

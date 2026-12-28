@@ -17,6 +17,22 @@ BEGIN
     'VirtualCampusAudit','BillingAudit','InstitutionalEntry']
   LOOP
     rel := format('public.%I', t)::regclass;
+    -- A privilege check alone cannot prove the migration installed the right
+    -- row guard. Verify the active BEFORE UPDATE trigger for each history table.
+    IF NOT EXISTS (
+      SELECT FROM pg_trigger g
+      JOIN pg_proc f ON f.oid = g.tgfoid
+      WHERE g.tgrelid = rel AND NOT g.tgisinternal AND g.tgenabled IN ('O', 'A')
+        AND (g.tgtype & 19) = 19 AND g.tgqual IS NULL AND g.tgattr = ''::int2vector
+        AND f.pronamespace = 'public'::regnamespace
+        AND f.proname = CASE t
+          WHEN 'VirtualCampusAudit' THEN 'campus_audit_immutable'
+          WHEN 'BillingAudit' THEN 'billing_immutable'
+          WHEN 'InstitutionalEntry' THEN 'institutional_history_guard'
+          ELSE 'protect_audit_update' END
+    ) THEN
+      RAISE EXCEPTION 'Missing immutable history trigger for %', t;
+    END IF;
     IF NOT has_table_privilege(current_user, rel, 'SELECT')
       OR NOT has_table_privilege(current_user, rel, 'INSERT')
       OR has_table_privilege(current_user, rel, 'DELETE,TRUNCATE,TRIGGER')

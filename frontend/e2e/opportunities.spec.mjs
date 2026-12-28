@@ -10,6 +10,14 @@ const collaborator = { id: "99999999-9999-4999-8999-999999999999", name: "Collab
 const permissions = ["organization.opportunities.manage", "organization.applications.review"];
 const base = "/organization-workspace/" + oid;
 const initialOpportunity = { id, organization, organizationId: oid, type: "JOB", title: "Community research assistant", description: "Join a research team and help improve education outcomes across communities.", location: "Monrovia, Liberia", workMode: "IN_PERSON", deadline: "2099-12-01T12:00:00Z", status: "PUBLISHED", publishedAt: "2026-11-11T12:00:00Z", version: 2, questions: [{ id: qid, type: "YES_NO", label: "Can you join our team?", required: true, options: [] }], createdAt: "2026-11-11T12:00:00Z" };
+function expectInternalApplication(draft) {
+  const forbidden = ["externalApplicationUrl", "applicationUrl", "applyUrl", "redirectUrl", "applicationMethod"];
+  for (const key of forbidden) {
+    expect(draft).not.toHaveProperty(key);
+    expect(draft.details || {}).not.toHaveProperty(key);
+  }
+}
+
 async function fixture(page) {
   const state = { opportunity: structuredClone(initialOpportunity), application: null, drafts: [], scholarshipEditorDraft: null, assets: [], errors: [], calls: [] };
   page.on("pageerror", e => state.errors.push(e.message));
@@ -363,6 +371,7 @@ test("organization Challenge composer uses cover-left layout and preserves nativ
   expect(challenge.postRequirements[0].maxDurationSeconds).toBe(60);
   expect(challenge.postRequirements[1].maxWords).toBe(100);
   expect(challenge).not.toHaveProperty("applicationUrl");
+  expectInternalApplication(challenge);
   await noOverflow(page);
   expect(state.errors).toEqual([]);
   if (isMobile) await expect(page.locator(".bw-op-dashboard")).toBeVisible();
@@ -407,6 +416,7 @@ for (const [type, label] of [["EVENT", "Event"]]) {
     await expect(editor).toHaveCount(0);
     expect(state.drafts).toHaveLength(1);
     const saved = state.drafts[0];
+    expectInternalApplication(saved);
     expect(saved.type).toBe(type);
     expect(saved.workMode).toBe("HYBRID");
     expect(saved.location).toBe("Monrovia, Liberia");
@@ -481,6 +491,7 @@ test("Scholarship publishing uses seven guided steps and native application ques
   await editor.getByRole("button", { name: "Save draft" }).click();
   await expect(editor).toHaveCount(0);
   const saved = state.drafts[0];
+  expectInternalApplication(saved);
   expect(saved.type).toBe("SCHOLARSHIP");
   expect(saved.details.shortSummary).toBe("Funding the next generation of researchers.");
   expect(saved.details.awardsAvailable).toBe(5);
@@ -585,6 +596,7 @@ test("organization publishers create and publish a form, and reviewers send an a
   await editor.getByRole("button", { name: "Continue" }).click();
   await editor.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(editor).toHaveCount(0);
+  expectInternalApplication(state.drafts[0]);
   page.once("dialog", d => d.accept()); await page.getByRole("button", { name: "Publish", exact: true }).click(); await expect(page.locator(".bw-op-managed-card")).toContainText("Published");
   await noOverflow(page); await page.goto(base + "/applications");
   await page.getByRole("button", { name: /Synthetic Applicant/ }).click();

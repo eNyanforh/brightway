@@ -8,7 +8,11 @@ Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 96/102 (94.1%). Verification 76/102 (74.5%). Human sign-off remains separate.
+Implementation 97/102 (95.1%). Verification 85/102 (83.3%). Human sign-off remains separate.
+
+### Agent 4 · 28 December 2026 · automated evidence
+
+S14.03 has scoped combined evidence at 1790f41102539f14b913bf46a0d59877a8afbf4e. S01.06, S02.01, S02.06, S03.02, S05.05, S05.06, S06.01 and S06.04 use the automated cases in their rows. See [progress](../development/virtual-campus/PROGRESS.md) for local tests, exclusions and synthetic scope. No hosted acceptance or institutional credit. Earlier counts and open items below are historical.
 
 ### Agent 4 · scoped grants and application outcomes
 
@@ -34,12 +38,12 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 
 | Scope | Total | V | I | P | N | B |
 |---|---:|---:|---:|---:|---:|---:|
-| S01 | 8 | 4 | 4 | 0 | 0 | 0 |
-| S02 | 6 | 4 | 2 | 0 | 0 | 0 |
-| S03 | 5 | 4 | 1 | 0 | 0 | 0 |
+| S01 | 8 | 5 | 3 | 0 | 0 | 0 |
+| S02 | 6 | 6 | 0 | 0 | 0 | 0 |
+| S03 | 5 | 5 | 0 | 0 | 0 | 0 |
 | S04 | 5 | 5 | 0 | 0 | 0 | 0 |
-| S05 | 6 | 4 | 2 | 0 | 0 | 0 |
-| S06 | 6 | 4 | 2 | 0 | 0 | 0 |
+| S05 | 6 | 6 | 0 | 0 | 0 | 0 |
+| S06 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S07 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S08 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S09 | 6 | 6 | 0 | 0 | 0 | 0 |
@@ -47,7 +51,7 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 | S11 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S12 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S13 | 6 | 3 | 3 | 0 | 0 | 0 |
-| S14 | 8 | 2 | 2 | 2 | 0 | 2 |
+| S14 | 8 | 3 | 2 | 1 | 0 | 2 |
 | DG | 5 | 2 | 2 | 0 | 0 | 1 |
 | IF | 5 | 2 | 2 | 0 | 0 | 1 |
 
@@ -83,17 +87,17 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S01.03 | S01 | Implement authentication, password reset and 2FA. | V | Session, reset and MFA regression |
 | S01.04 | S01 | Implement backend-calculated profile completion. | V | Completion fixture checks applicable fields and verified email |
 | S01.05 | S01 | Build manual individual, education, experience and profile-photo verification workflows. | I | Witness complete manual review across identity and credential queues |
-| S01.06 | S01 | Enforce locked verification rules: verified name protection, photo review after verification, 7-day verification target and 14-day public-removal rule for unresolved credentials. | I | Replay target, expiry, false-credential removal and name/photo changes in one public-view journey |
+| S01.06 | S01 | Enforce locked verification rules: verified name protection, photo review after verification, 7-day verification target and 14-day public-removal rule for unresolved credentials. | V | profile-journey.js checks actual education and experience rows at day 7 and 14 and a false-status projection. signup-publication.mjs rejects a name patch and keeps the prior portrait public pending review. profile-photo-review.database verifies decisions. |
 | S01.07 | S01 | Create the first BrightWay Admin verification workspace. | I | Validate queue ownership with independent staff |
 | S01.08 | S01 | Acceptance: a user can register, complete the applicable profile, undergo verification, become Verified and unlock verified-only public publishing. | V | Combined desktop and mobile signup-publication.mjs with profile-journey.js. One account, credential and identity review services, 403 before approval, one verified published post after reload. Synthetic mail, media and session, browser routes intercepted |
-| S02.01 | S02 | Build OrganizationRequest, Organization, global operating locations and organization types. | I | Check location changes and public activation together |
+| S02.01 | S02 | Build OrganizationRequest, Organization, global operating locations and organization types. | V | organization-request-changes.database verifies an edited GH to LR location and approval. organizations.database and organization-journey.mjs cover NGO and company requests. |
 | S02.02 | S02 | Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?' | V | OrganizationRequestsPage.jsx and organizations-flow.test.jsx match the exact training question and omit it for schools. Backend strict fields and both NGO answers are exercised in organizations.test.js. |
 | S02.03 | S02 | Implement the 72-hour organization verification target. | V | Service computes 72 hours from request creation |
 | S02.04 | S02 | Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance. | V | organizations.database. Concurrent assignment and recommendation, checklist and notes, private setup assistance, final handoff |
 | S02.05 | S02 | Do not require organization evidence-document uploads in the MVP. | V | Request fixture creates without evidence upload |
-| S02.06 | S02 | Ensure no organization becomes public or operational before BrightWay verification. | I | Replay pending and revoked organization visibility in every surface |
+| S02.06 | S02 | Ensure no organization becomes public or operational before BrightWay verification. | V | Pending and recommended requests have no organization. organization-request-changes.database, organization-staff.database and global-journey.js deny public, workspace, feed, directory, program and Event access on suspension. |
 | S03.01 | S03 | Build OrganizationMembership, roles and granular permissions. | V | SQL invitation, acceptance and scoped grants |
-| S03.02 | S03 | Implement Personal/Organization context switching without creating duplicate accounts. | I | Check badge and account switching across product surfaces |
+| S03.02 | S03 | Implement Personal/Organization context switching without creating duplicate accounts. | V | organization-staff.database rechecks account and session IDs and population during switching. account-context-switcher, organization-staff-flow and campus-staff-entry cover header, drafts and stale access. |
 | S03.03 | S03 | Use the same core staffing architecture for schools and non-school organizations. | V | OrganizationMembership reused by both staffing paths |
 | S03.04 | S03 | Prepare permission extensions for Virtual Campus, but do not grant Campus permissions unless Virtual Campus is active. | V | Campus requires active eligibility before a grant. campus-foundation.database verifies pause, resume, disabled-product denial and revocation, including separate Degree rights. |
 | S03.05 | S03 | Audit sensitive membership and permission changes. | V | Staff consent and revocation audit regression |
@@ -106,12 +110,12 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S05.02 | S05 | Build appreciation and content interaction records. | V | organization-staff.database. Concurrent likes, repeated removal and per-reader saved state. manual-identity-review.database covers repost and comment replay |
 | S05.03 | S05 | Build Explore with For You and Following feeds. | V | Both post suites compare For You against Following before and after follow and visibility changes for people and organizations |
 | S05.04 | S05 | Build People, Organization, Opportunity and Program discovery/search foundations. | V | global-journey.js. One applicant finds the person, organization, published Event and program. Suspension removes public listings and blocking removes the person |
-| S05.05 | S05 | Use deterministic weighted recommendations first; machine learning is not required for MVP. | I | Check weighting and dismissed candidates against product rules |
-| S05.06 | S05 | Enforce all visibility, block and verification rules in backend queries. | I | Check stale deep links after visibility and membership change |
-| S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | I | Global journey covers Ghana Event registration and decision. Confirm full organization browser path |
+| S05.05 | S05 | Use deterministic weighted recommendations first; machine learning is not required for MVP. | V | network.database verifies combined score, career, skills, interests, tie order, blocks and durable one-way dismissal. network.http and people-suggestions.spec.mjs cover identity, origin and both layouts. |
+| S05.06 | S05 | Enforce all visibility, block and verification rules in backend queries. | V | organization-staff.database and manual-identity-review.database check blocked reads, saved posts, withdrawn content, photo access and copied management actions after membership revocation. |
+| S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | V | opportunities.spec.mjs exercises four editors. opportunities.database checks persisted listings and applications. organization-journey.mjs links Event publication to review and selection. |
 | S06.02 | S06 | Give every Opportunity type its locked unique gradient card identity. | V | Computed gradients for all four types on Explore and directory, mocked desktop and mobile listings |
 | S06.03 | S06 | Build organization-defined questions and the internal Apply/Participate/Register flows. | V | opportunities.database and global-journey.js. Internal submissions, missing required answer rejection, private Event answer review, Challenge opt-in and upload checks |
-| S06.04 | S06 | Do not implement external application URLs or redirects. | I | Check every editor and direct API rejects external application workflow |
+| S06.04 | S06 | Do not implement external application URLs or redirects. | V | opportunities.spec.mjs checks outbound drafts from all four editors. opportunities.database rejects external application and redirect fields on every type without persistence. |
 | S06.05 | S06 | Build applicant status tracking and organization review permissions. | V | global-journey.js verifies Event selection, notification target and reviewer revocation |
 | S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. | V | global-journey.js verifies Event draft privacy, unrelated reviewer and foreign organization denial |
 | S07.01 | S07 | Build global education/training Programs and Admission Cycles. | V | SQL program lifecycle and admission windows |
@@ -161,14 +165,14 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S13.03 | S13 | Add Opportunity/content oversight, reports and moderation cases. | V | management-operations.database. Four listing types, draft protection, conflicts, stale version, assignment, removal replay and audit count |
 | S13.04 | S13 | Complete official BrightWay messaging controls. | V | Official actor records in messaging test |
 | S13.05 | S13 | Expose operational queues and actionable metrics without turning the MVP into a full BI platform. | I | Reconcile actions and queue counts with operational staff |
-| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | I | Review immutable history for every sensitive transition |
-| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | I | Close residual cross-product authority cases |
+| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | I | Per-table trigger and restricted-role checks added. Full transition-to-event coverage review remains open |
+| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | I | Mixed-role, cross-tenant and revoked access tests added. Reconcile remaining authority paths with the supervised role matrix |
 | S14.02 | S14 | Test 2FA, rate limiting, validation, upload security, privacy and contact visibility. | I | Verify hosted upload, scanner and rate policy |
-| S14.03 | S14 | Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET. | P | Link all journeys including registration and verification |
+| S14.03 | S14 | Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET. | V | [Six combined cases](https://github.com/eNyanforh/brightway/actions/runs/52383525163) at 1790f41 on desktop and mobile Chromium. Real Express, PostgreSQL, applicant UI and separate School, Degree and TVET fixtures. Synthetic MFA sessions, mail, evidence processing and organization profile. No hosted or supervised evidence. |
 | S14.04 | S14 | Prove retry/idempotency behavior cannot duplicate billing charges. | V | Billing retry and uniqueness database test |
 | S14.05 | S14 | Test realtime messaging/presence and unreliable-network behavior. | V | The messaging route test covers pending connection limits. discovery-stream.js uses a real event stream, typing changes, cancellation, reconnection and a block. Physical unreliable networks remain untested. |
 | S14.06 | S14 | Validate database migrations, backup/restore, audit integrity and production configuration. | B | Hosted coordinated recovery, monitoring and staging proof required |
-| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | Synthetic timings for feed, directory, messaging and Campus billing. Representative load and thresholds pending |
+| S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | See pilot-workload.mjs and PROGRESS.md. Synthetic load only. Pilot distributions, device and network traces and agreed targets pending |
 | S14.08 | S14 | Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules. | B | Owner, security and institutional release signatures |
 | DG.01 | DG | Dedicated staff workspace, learner-only discovery and scoped duties | V | Workspace separation and scoped delegate tests |
 | DG.02 | DG | Degree admissions, registration, academic periods and progression history | I | Verify representative progression records with registrar |

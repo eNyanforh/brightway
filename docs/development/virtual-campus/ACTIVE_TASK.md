@@ -1,3 +1,7 @@
+# Agent 4 · 28 December 2026 · draft #246
+
+Use HANDOVER.md and PROGRESS.md for the latest evidence. Confirm the exact remote head and all seven runs. Keep witnessed and hosted gates open.
+
 # Agent 4 · Round 2
 
 See HANDOVER.md and PROGRESS.md for the current candidate. Earlier assignments below are historical.

@@ -1,3 +1,9 @@
+# Agent 4 · 28 December 2026 · draft #246
+
+At 1790f41102539f14b913bf46a0d59877a8afbf4e all seven passed. Combined 52383525163 passed six desktop/mobile cases including signup, verification, admission, Event and Campus paths. Other runs were BrightWay 52383525138, PostgreSQL 52383525167, Management 52383525118, Campus browser 52383525149, Jobs 52383525117 and private package 52383525160. Earlier combined 52381836950 on 4006cb4 was canceled during Chromium installation. Its six successes were not counted on this SHA.
+
+Next verify the new #246 head independently including the 120th migration, runtime guard checks and combined browser workflows. See PROGRESS.md and MVP_REQUIREMENTS.md for tested paths and scope. Ledger now 85 V, 12 I, 1 P, 4 B. S13.06 needs action-by-action audit coverage and S14.01 needs remaining cross-product authorization evidence. S14.07 requires pilot data and targets. Use ROLE_CASES.md and RELEASE_GATES.md for supervised and operational work. No release, external access or payment activation authorized.
+
 # Agent 4 · scoped enrollment and cross-product acceptance
 
 Parent 4006cb43cb19cdb7192e27a804ca70176282334b passed six workflows. Combined 52381836950 was still installing Chromium at inspection. Check the exact new draft #246 head for seven green runs and six combined cases. Reconcile S14.03, S06.04 and S05 against logs. Owner workload volumes, target percentiles, devices and networks are outstanding for S14.07. No release actions. See PROGRESS.md for local results.

@@ -99,7 +99,7 @@ router.use(createDirectorySearchRoutes({
   contentSearch: createContentSearch({ prisma, posts: publicPosts }),
   sessions, nodeEnv: env.NODE_ENV,
 }));
-router.use(createPeopleSuggestionRoutes({ suggest: createPeopleSuggestions({ prisma }), sessions, nodeEnv: env.NODE_ENV }));
+router.use(createPeopleSuggestionRoutes({ suggest: createPeopleSuggestions({ prisma }), sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
 const photoStorage = createR2Storage();
 const photos = createPhotoService({ prisma, storage: photoStorage });
 router.use(createOrganizationPostRoutes({ posts: publicPosts, photos, media: postMedia, sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));

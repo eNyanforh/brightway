@@ -1,3 +1,23 @@
+# Agent 4 · 28 December 2026 · draft #246
+
+At 1790f41102539f14b913bf46a0d59877a8afbf4e all seven passed. Combined 52383525163 passed six desktop/mobile cases including signup, verification, admission, Event and Campus paths. Other runs were BrightWay 52383525138, PostgreSQL 52383525167, Management 52383525118, Campus browser 52383525149, Jobs 52383525117 and private package 52383525160. Earlier combined 52381836950 on 4006cb4 was canceled during Chromium installation. Its six successes were not counted on this SHA.
+
+Follow-up to that checkpoint, code tree 96b418789d089d031759dcf0b8db9f5417b36ad4 (documentation excluded from the delta). Master §12 requires dismissal filtering. Migration 20261228231000_people_dismissal, recommendations services, authenticated routes and PeopleSuggestions.jsx store per-viewer exclusions by account ID. Existing scoring, network rules and the 30/minute budget remain. S13.06 staging preflight checks active history guards per table and function. Local restricted-role positive preflight passed in a rolled-back transaction. The negative test runs only in disposable CI.
+
+Local verification used Node 24 and isolated PostgreSQL 16. npm run test:database --workspace backend -- --migrate passed 109, with one CI-only runtime role skip. A prior manual-identity cleanup run against reused browser fixtures counted four extra objects. The fresh suite passed without changing that assertion. Subsequent targeted reruns on the updated files passed manual-identity-review, profile-photo-review, organization-request-changes and organization-staff. node --test --test-concurrency=1 test/network.{database,http}.test.js passed nine. npm test --workspace frontend -- account-context-switcher organization-staff-flow campus-staff-entry organizations-flow passed 42. Playwright opportunities.spec.mjs and people-suggestions.spec.mjs passed 26. A local-only signup harness ran the updated profile-journey.js and signup-publication.mjs assertions in both layouts with synthetic providers. Keep CI-only guards in the repository.
+
+S14.07 · node backend/test-support/pilot-workload.mjs against a fresh migrated loopback brightway_pilot_test, only TEST_DATABASE_URL set. Disposable database required per run. Synthetic population of 1,000 accounts, 10,000 organization posts, 20,000 initial messages in ten threads and 500 pre-registrations at three Grade Schools. Ten simultaneous operations, ten measured rounds after warmup. Roster reads share three authorized administrators. Proposed comparison points of 750 ms reads and 1,500 ms sends are unapproved.
+
+| Service | Median ms | p95 ms | Max ms |
+|---|---:|---:|---:|
+| Explore | 143 | 172 | 187 |
+| People search | 140 | 163 | 167 |
+| Message thread | 39 | 46 | 48 |
+| Registration list | 55 | 65 | 67 |
+| Message send | 49 | 57 | 60 |
+
+These timings exclude HTTP, device rendering, storage, real network delay, sustained mixed traffic, TVET and Degree scale. They do not establish pilot capacity. Collect approved workload distributions and network profiles and compare real devices before closing S14.07.
+
 # Agent 4 · scoped enrollment and cross-product acceptance
 
 D14 / S14.01 · migration 20261228230000_scoped_registrars adds engine-specific register eligibility without automatic grants. Existing non-primary School and TVET staff require an explicit grant from the primary administrator. See campus-permissions.js, student-invitations.js, both academic services, workspace components, ROLE_CASES.md and registrar-boundary.js. Academic setup, teaching, progression changes, certification and billing remain separate. On local tree f6a6062b480fddf5195e9da69dce1f1285a1e164 after prisma migrate deploy, node --test --test-concurrency=1 test/{campus-foundation,grade-school,tvet}.database.test.js passed 39/39 on isolated PostgreSQL 16. npm test --workspace frontend -- campus grade-school tvet passed 72/72. Scoped backend unit run passed 22 with four database-only skips.

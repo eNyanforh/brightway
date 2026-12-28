@@ -128,3 +128,31 @@ test("suggestions rank shared skills and interests deterministically and exclude
     assert.deepEqual(await names(a), [d.username]);
   } finally { await f.close(); }
 });
+
+test("career, skills and interests rank by weight and a dismissal is private and retry-safe", { skip }, async () => {
+  const f = await fixture();
+  try {
+    const { a, b, c, db, now } = f;
+    const d = await f.account(), e = await f.account();
+    const careerField = randomUUID(), skills = [randomUUID()], interests = [randomUUID()];
+    await db.profile.createMany({ data: [
+      { personId: a.personId, skills, interests, careerField },
+      { personId: b.personId, skills, interests },
+      { personId: c.personId, careerField: careerField.toUpperCase() },
+      { personId: d.personId, skills }, { personId: e.personId, interests },
+    ] });
+    const suggest = createPeopleSuggestions({ prisma: db, now });
+    const names = async actor => (await suggest(actor)).items.map(row => row.username);
+    assert.deepEqual(await names(a.actor), [b.username, c.username, d.username, e.username]);
+    await Promise.all([suggest.dismiss(a.actor, b.username), suggest.dismiss(a.actor, b.username)]);
+    assert.deepEqual(await names(a.actor), [c.username, d.username, e.username]);
+    assert.ok((await names(b.actor)).includes(a.username));
+    await suggest.dismiss(a.actor, a.username);
+    await suggest.dismiss(a.actor, "unknown_" + randomUUID().slice(0, 8));
+    assert.equal(await db.peopleDismissal.count({ where: { viewerId: a.id } }), 1);
+    await assert.rejects(suggest.dismiss(b.actor, "bad name"), { status: 400 });
+    f.advance(41 * 86400000);
+    await assert.rejects(suggest.dismiss(b.actor, a.username), { status: 401 });
+    assert.equal(await db.peopleDismissal.count({ where: { viewerId: b.id } }), 0);
+  } finally { await f.close(); }
+});

@@ -172,6 +172,16 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     expect(await prisma.memberPost.count({ where: { authorId: owner.id, body, moderationStatus: "PUBLISHED" } })).toBe(1);
     await page.reload();
     await expect(page.getByText(body, { exact: true }).first()).toBeVisible();
+    const current = await prisma.profile.findUniqueOrThrow({ where: { personId: owner.personId } });
+    const rename = await page.request.patch(api + "/profile/me", {
+      headers: { Origin: clientUrl }, data: { expectedVersion: current.version, changes: { firstName: "Changed" } },
+    });
+    expect(rename.status()).toBe(400);
+    const pending = await photos.uploadOwner(owner.personId, current.version, Buffer.from("synthetic replacement"), "image/png");
+    expect(pending.reviewRequired).toBe(true);
+    expect(pending.uploadedPhotoAssetId).not.toBe(current.photoId);
+    const publicPost = (await posts.feed(actor, { view: "for-you" })).items.find(item => item.id === publication.post.id);
+    expect(publicPost.member).toMatchObject({ name: "Synthetic Graduate", photoId: current.photoId, verified: true });
     await organizationJourney({ page, prisma, api, clientUrl });
     await prisma.session.update({ where: { id: actor.sessionId }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await expect(sessions.authenticate(cookie.value)).rejects.toMatchObject({ status: 401 });
