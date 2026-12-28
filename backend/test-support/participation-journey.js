@@ -161,7 +161,22 @@ export async function journey({
   assert.equal(await intent(), null);
   assert.equal(orphaned.size, 0);
   assert.equal((await read(lead)).items[0].version, e.version);
-  console.log("Lost PUT response and concurrent durable delete retries passed");
+  const lateStorage = {
+    async put(key, bytes) {
+      await reconcileChallengeUploads(db, lateStorage, new Date(+now() + 3600001));
+      orphaned.set(key, bytes);
+    },
+    async delete(key) { orphaned.delete(key); },
+  };
+  const late = createOpportunityService({ prisma: db, now, storage: lateStorage });
+  await assert.rejects(late.uploadEntry(lead.actor, id, {
+    id: e.id, revision: String(row.version), expectedVersion: String(e.version), purpose: "logo",
+  }, photo, "image/png"), { status: 409 });
+  assert.equal(orphaned.size, 1);
+  await reconcileChallengeUploads(db, lateStorage, now());
+  assert.equal(orphaned.size, 0);
+  assert.equal((await read(lead)).items[0].version, e.version);
+  console.log("Lost PUT response, late completion and concurrent durable delete retries passed");
   e = await documents.uploadEntry(
     lead.actor,
     id,
@@ -313,6 +328,25 @@ export async function journey({
     (await documents.readEntryFile(reviewer.actor, id, org.id, asset.id)).bytes,
     evidence,
   );
+  if (visit && process.env.COMPETITION_SHELL === "1") {
+    const assignment = await db.platformNotification.findFirstOrThrow({
+      where: { recipientId: reviewer.id, eventKey: "challenge:entry:" + e.id + ":" + e.version },
+    });
+    assert.equal(assignment.href, "/organization-workspace/" + org.id + "/applications?challenge=" + id);
+    await visit({
+      db, now, service, org, user: reviewer, role: "SHELL", signIn: true,
+      application: row, destination: assignment.href, width: 390,
+    }, async (page) => {
+      await page.getByRole("heading", { name: "Coastal innovators", exact: true }).waitFor();
+      const file = page.locator('a[download][href$="/files/' + asset.id + '"]').first();
+      const url = new URL(await file.getAttribute("href"), page.url());
+      assert.deepEqual(await (await page.request.get(url.href)).body(), evidence);
+      assert.equal(await page.getByRole("button", { name: "Assign eligibility reviewer" }).count(), 0);
+      await page.getByLabel("Decision reason or private note").fill("Check your declaration");
+      assert(await page.getByRole("button", { name: "Request corrections" }).isEnabled());
+      console.log("Reviewer restored assigned challenge after expired session and MFA");
+    });
+  }
   e = await run(
     reviewer,
     e,
@@ -512,6 +546,7 @@ export async function journey({
     e = (await read(lead)).items[0];
     assert.equal(e.submitted, true);
   } else e = await run(lead, e, "SUBMIT", { project, consent: true });
+  const firstFinalVersion = e.version;
   const savedFile = (await read(lead)).items[0].history.find(
     (h) => h.action === "SUBMIT",
   ).files[0];
@@ -880,10 +915,37 @@ export async function journey({
     // Exercise expiry before any reminder exists so deduplication cannot mask a late send.
     await processCompetitions(db, new Date("2030-03-01T12:00:00Z"));
     assert.equal((await reminders()).length, 0);
+    await db.account.update({ where: { id: member.id }, data: { status: "SUSPENDED" } });
+    try {
+      await processCompetitions(db, dueSoon);
+      assert.deepEqual((await reminders()).map((n) => n.recipientId), [lead.id]);
+    } finally {
+      await db.account.update({ where: { id: member.id }, data: { status: "ACTIVE" } });
+    }
     await Promise.all([processCompetitions(db, dueSoon), processCompetitions(db, dueSoon)]);
     const delivered = await reminders();
     assert.deepEqual(delivered.map((n) => n.recipientId).sort(), [lead.id, member.id].sort());
     assert.ok(delivered.every((n) => n.href === "/opportunities/" + id));
+    if (visit && process.env.COMPETITION_SHELL === "1") {
+      await visit({
+        db, now, service, org, user: member, role: "SHELL",
+        application: row, destination: "/notifications", width: 390,
+      }, async (page) => {
+        const link = page.locator('.bw-notifications a[href="/opportunities/' + id + '"]')
+          .filter({ hasText: "Round 2 closes within 24 hours" }).first();
+        const item = link.locator("xpath=ancestor::li[1]");
+        await item.getByRole("button", { name: "Mark read", exact: true }).click();
+        await link.locator("xpath=ancestor::li[contains(@class,'is-read')]").waitFor();
+        await page.reload();
+        await link.waitFor();
+        assert.equal(await item.getByRole("button", { name: "Mark read", exact: true }).count(), 0);
+        await link.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForURL("**/opportunities/" + id);
+        await page.getByText(/Qualified for round 2/).waitFor();
+        console.log("Participant reminder persisted as read and opened round two by keyboard");
+      });
+    }
     const draftReport = (await service.participation(owner.actor, id, org.id)).totals;
     assert.equal(draftReport["Round 1 final projects"], 1);
     assert.equal(draftReport["Round 2 qualified"], 1);
@@ -930,7 +992,17 @@ export async function journey({
         await page.getByText("Project submitted", { exact: true }).first().waitFor();
         await page.getByText("Entry history", { exact: true }).click();
         await page.getByText("Submission version " + (e.version + 1), { exact: true }).waitFor();
-        console.log("Round 2 requirements, keyboard consent and historical final passed");
+        const older = page.getByRole("button", { name: "Load older events" });
+        await older.click();
+        await page.getByText(/^CREATE · round /).waitFor();
+        const original = page.getByText("Submission version " + firstFinalVersion, { exact: true });
+        assert.equal(await original.count(), 1);
+        await original.click();
+        const historical = page.getByRole("link", { name: "Version " + firstFinalVersion + " attachment 1" });
+        const address = new URL(await historical.getAttribute("href"), page.url());
+        assert(address.pathname.endsWith("/files/" + savedFile));
+        assert.deepEqual(await (await page.request.get(address.href)).body(), evidence);
+        console.log("Round two, older history pagination and prior final attachment passed");
       });
       e = (await read(member)).items[0];
       assert.equal(e.submitted, true);

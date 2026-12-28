@@ -1352,9 +1352,20 @@ export function participation({
       } catch (error) {
         // If the session or database is unavailable the original timer remains.
         // A committed upload consumed the intent in the same transaction.
-        await ownerWork(actor, (db) => db.challengeUploadCleanup.updateMany({
-          where: { id, attempts: 0 }, data: { retryAt: now() },
-        })).catch(() => {});
+        await ownerWork(actor, async (db) => {
+          const queue = db.challengeUploadCleanup;
+          const pending = await queue.updateMany({
+            where: { id, attempts: 0 }, data: { retryAt: now() },
+          });
+          if (pending.count || await db.challengeAsset.findUnique({ where: { id } })) return;
+          // An unusually slow PUT may finish after the worker already deleted
+          // the key. Invalidate the earlier worker's acknowledgement in flight.
+          await queue.upsert({
+            where: { id },
+            create: { id, attempts: 1, retryAt: now() },
+            update: { attempts: { increment: 1 }, retryAt: now() },
+          });
+        }).catch(() => {});
         throw error;
       }
     },

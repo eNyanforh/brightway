@@ -555,7 +555,8 @@ export async function processCompetitions(db, time = new Date()) {
  AND NOT EXISTS(SELECT FROM "OpportunityApplication" a WHERE a."opportunityId"=o.id AND a."applicantId"=s."accountId")
  AND NOT EXISTS(SELECT FROM "ChallengeSeat" cs WHERE cs."opportunityId"=o.id AND cs."accountId"=s."accountId" AND cs.state='ACTIVE')
  AND (o.details->'competition'->>'access'='Public' OR EXISTS(SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id AND m."accountId"=s."accountId" AND m.role='INVITEE'))
- ) t WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
+ ) t JOIN "Account" recipient ON recipient.id=t.recipient AND recipient.status='ACTIVE'
+ WHERE o.type='CHALLENGE' AND o.status='PUBLISHED' AND o.deadline>${time} AND org.status='ACTIVE' AND org."profileReadyAt" IS NOT NULL AND org."profileSetupStep"=5 AND org."profilePhotoId" IS NOT NULL AND org.username IS NOT NULL
  AND EXISTS(SELECT FROM "OrganizationRequest" rq WHERE rq.id=org."requestId" AND rq.status='APPROVED')
  AND (o.deadline<=${horizon} OR o."competitionCutoff" BETWEEN ${time} AND ${horizon})
  ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
@@ -567,6 +568,7 @@ export async function processCompetitions(db, time = new Date()) {
    '/opportunities/'||o.id
  FROM "ChallengeEntry" e
  JOIN "ChallengeSeat" seat ON seat."entryId"=e.id AND seat.state='ACTIVE'
+ JOIN "Account" recipient ON recipient.id=seat."accountId" AND recipient.status='ACTIVE'
  JOIN "Opportunity" o ON o.id=e."opportunityId"
  JOIN "Organization" org ON org.id=o."organizationId"
  CROSS JOIN LATERAL (SELECT o.details->'competition' AS config) c
