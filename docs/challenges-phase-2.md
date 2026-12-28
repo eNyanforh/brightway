@@ -89,7 +89,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |50|Reports and exports|Browser and PostgreSQL — six CSV aggregates and per-round service totals passed at 139b1cc. SQL reconciliation and empty date range export passed at c2285e4|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
 |52|Concurrency|PostgreSQL — last place and conflicting saves. Added request receipts and one retry on uncertain project writes. Concurrent identical receipts, changed payload and withdrawn actor checks passed at c2285e4. Lost final response browser case pending|
-|53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. New upload cleanup queue passed three unit tests. Added a synthetic byte restore alongside the database clone with historical authorization and corruption assertions. CI pending. Hosted object bytes and coordinated recovery pending.|
+|53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. New upload cleanup queue passed three unit tests. Added a synthetic byte restore alongside the database clone with historical authorization and corruption assertions. Combined schema rehearsal added for #245. CI pending. Hosted object bytes and coordinated recovery pending.|
 |54|Jobs|PostgreSQL — shared journey|
 |55|Scholarships|PostgreSQL — shared journey|
 |56|Phase 1|PostgreSQL — legacy journey|
@@ -122,3 +122,7 @@ Prioritize server-side authorization and lifecycle gaps before releasing any lis
 ### Failed private uploads
 
 Apply both additive migrations before starting the server. Each new upload reserves its UUID for one hour before PUT. The asset transaction consumes the reservation. Failed transfers become eligible immediately when the session still permits it. Each minute the server claims up to 25 due records and retries failures with exponential backoff capped at an hour. The worker preserves existing ChallengeAsset rows including historical versions and checks application file keys. Monitor overdue rows and repeated attempts. A restore must pair the database and the object store at the same point in time. Keep cleanup stopped until they agree. Pre-migration orphans require a separate inventory review.
+
+### Campus compatibility rehearsal
+
+The 1280px PR 213 job checks out only the pinned #245 Prisma directory at b01f1aa for comparison. The temporary schema preserves the Campus relations and adds the Challenge models, Account.seats and Opportunity.entries. The job rejects conflicting migration files, validates the schema, generates a client, compares clean and populated migration histories and hashes seven populated tables across the upgrade. It reruns the shared Opportunities database test against the clean combined database. This check covers a fixed revision. Refresh it before integration if either side changes. No branch merge or deployment.

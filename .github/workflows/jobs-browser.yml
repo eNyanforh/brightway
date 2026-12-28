@@ -89,3 +89,17 @@ jobs:
           test "$source_history" = "$restored_history"
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT marker FROM ci_restore_probe')" = "195"
           POSTGRES
+      - name: Read pinned Campus schema for PR 213
+        if: matrix.width == 1280 && github.event.pull_request.number == 213
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: b01f1aab043bfb7b17322b947bc264a2f3296077
+          path: campus-check
+          sparse-checkout: backend/prisma
+          persist-credentials: false
+      - name: Validate combined schema, replay, upgrade and regress Opportunities
+        if: matrix.width == 1280 && github.event.pull_request.number == 213
+        working-directory: backend
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash test-support/challenge-campus-check.sh
