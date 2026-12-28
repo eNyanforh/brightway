@@ -1,2 +1,28 @@
-# Engineering acceptance
-Existing Campus register: ../../virtual-campus-mvp-status.md. Inherited automated results are recorded in #246. Current gaps: learner assignments, submissions and feedback; Grade School progression; degree assessment and publication; separate institutional tuition, payment recording, receipts, sponsor reporting. Verify each against actual implementation and policy, with scoped permissions, atomicity, version checks, audit, tenant isolation, frontend and database tests. Hosted provider delivery/MFA, object recovery, actual devices, manual screen reader, institutional UAT, final staging remain deferred. No production or merge approval.
+# Engineering acceptance · Agent 4 · draft #246
+
+Partial local evidence only. The [original register](../../virtual-campus-mvp-status.md) and [architecture traceability](../../virtual-campus-architecture-traceability.md) remain authoritative. See PROGRESS.md for revisions, environment and commands. No release decision.
+
+| Requirement | Evidence exercised locally | Remaining acceptance |
+|---|---|---|
+| A · institutional and academic administration | Campus activation, configuration, engine grants, leadership entry and dashboard tests | Institution-specific configuration and physical-device UAT |
+| B · admissions, enrollment, registrar | SQL placement, concurrent registration, approval, invitations and classroom denial before approval | Complete transfer, progression and graduation journeys |
+| C · teaching, calendars and timetables | Degree duties, registration conflicts, rescheduling, revocation and scoped rosters | Institutional access review and registrar exceptions |
+| D–E · teaching and participation | Combined browser lesson, private resource download, announcement, discussion, attendance and progress | Hosted scanning, object restore, low bandwidth and actual devices |
+| F · degree work | Text submissions, immutable attempts, concurrency and server cutoff exercised in campus-foundation.database.test.js | File submissions, configured limits, deadline accommodations and volume testing |
+| G · exams and grading | Written tasks, instructor-only drafts, score bounds, release after deadline | Question banks, choice grading, keys, exam policy and authenticated proctor roles |
+| H · official records | Frozen scale, released total, correction reason, personal record history and append-only database triggers | Semester totals, approved exports, graduation and independent policy sign-off |
+| I · learner interface | Learning, My Campus, classroom, responsive browser runs and axe checks | Screen readers, sustained revocation, focus-related loss of unsaved answers and large histories |
+| J · AI | No new entitlement or provider introduced | Keep disabled pending enrollment, minor privacy and provider review |
+| Grade School | Existing Grade School SQL registration, attendance, published reports and guardian gates | Assignment distribution, submissions, promotion and progression |
+| TVET | Existing intake, competency, retake and certificate tests | Learner assignment submission and complete practical journey |
+| Finance | Existing billing regression covers platform fees | Separate institutional tuition, invoices, payments, balances, receipts and consent-scoped sponsor reports |
+| Communications and audit | Existing generic Campus notifications and audit records reused. Scores and text omitted from messages | Hosted delivery, end-to-end notification destinations and audit exports |
+| Family and sponsor access | Existing Grade School and TVET tests. No new access to degree grades | Consent and revocation UAT, financial permissions and minor protection |
+| Platform integration | Existing personal accounts, organization workspaces, Learning and Campus exercised together. Backend and frontend suites cover Opportunities, networking, search and administration separately | Combined multi-account verification including cross-product discovery and unpublished-content privacy |
+| Recovery and release | Clean migrations, populated upgrade, replay and local physical restore of 134 rows | Run archive restore on the candidate, compare records, rehearse coordinated object recovery and check remote CI before review |
+
+## Data and permission boundaries
+
+Instructor actions require the current assigned teacher and teaching permission. Learner actions derive identity from the session and active enrollment. The organization lock serializes competing writes. Composite keys tie task, classroom, institution and enrollment together. The existing preview gate, trusted origin, no-store response and MFA checks remain in force. Test database cleanup bypasses triggers only for synthetic rows inside the isolated test transaction.
+
+Task publication is immediate. Only the latest attempt can be scored. A draft correction leaves the last release visible. Results use the sum of earned points over the sum of maxima, compare thresholds before rounding and require all current releases. Revisions retain scale and release identifiers. Confirm institutional policy before rollout. Generic notifications do not establish hosted delivery. No payment activation or production access.

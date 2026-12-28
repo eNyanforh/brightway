@@ -145,6 +145,22 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       OR:[{id:{in:exams}}, ...(teacher ? [{teacherId:accountId}] : []), ...(me ? [{degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:me.id}}}] : [])]}},
       include:{offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}}},orderBy:[{start:"asc"},{id:"asc"}],take:100});
     if (me) {
+      // Records outlive classroom visibility. Scope to this active student and
+      // active enrollments, including closed terms. Never project grading notes.
+      data.transcript = await db.degreeEnrollment.findMany({
+        where: { ...key, studentId: me.id, status:"ACTIVE", results:{some:{}} },
+        orderBy: [{ offering:{ term:{ start:"desc" } } }, { id:"asc" }],
+        select: {
+          id:true,
+          offering:{ select:{
+            term:{select:{ name:true, year:{select:{name:true}} }},
+            course:{select:{ code:true, name:true, credits:true }},
+          }},
+          results:{ orderBy:{revision:"desc"}, select:{
+            revision:true, grade:true, gradePoints:true, earned:true, maximum:true, createdAt:true,
+          }},
+        },
+      });
       data.history = await db.degreeRegistration.findMany({where:{...key,studentId:me.id},
         select:{id:true,termId:true,curriculumId:true,term:{select:{name:true,start:true,end:true,gradingBands:true,year:{select:{name:true}}}},
           curriculum:{select:{level:true,revision:true}}},orderBy:{term:{start:"desc"}}});

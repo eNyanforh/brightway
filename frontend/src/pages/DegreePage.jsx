@@ -423,6 +423,18 @@ function Dashboard({ data, id, busy, save, changePage }) {
     {data.activity?.length > 0 && <details><summary>Recent administrative activity</summary>
       {data.activity.map(event => <p key={event.id}>{event.action.slice(7).replaceAll("_"," ")} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>}
     {data.me && <p>{data.me.number} · {data.me.curriculum.program.name} · {data.me.curriculum.level}</p>}
+    {data.me && data.transcript?.length > 0 && <section>
+      <h2>My academic record</h2>
+      {data.transcript.map(({id,offering:{term,course},results:[current,...prior]})=><article key={id}>
+        <h3>{course.code} · {course.name}</h3>
+        <p>{term.year.name} · {term.name} · {course.credits} course credits</p>
+        <p>Official grade {current.grade} · {current.earned}/{current.maximum} · {current.gradePoints} grade points</p>
+        <p>Revision {current.revision} · {new Date(current.createdAt).toLocaleDateString()}</p>
+        {prior.length > 0 && <details><summary>Previous results</summary>
+          {prior.map(row=><p key={row.revision}>Revision {row.revision} · {row.grade} · {row.earned}/{row.maximum} · {new Date(row.createdAt).toLocaleDateString()}</p>)}
+        </details>}
+      </article>)}
+    </section>}
     {data.me && <section><h2>Academic periods</h2>
       {!data.history.length && <p>Contact the registrar to register for your first academic period.</p>}
       {data.history.map(r => <article key={r.id}><strong>{r.term.year.name} · {r.term.name}</strong>

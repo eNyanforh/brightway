@@ -443,6 +443,12 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
         await assert.rejects(atDeadline("publishResult",revision),{status:409});
         await atDeadline("publishResult",{...revision,reason:"Rechecked answer"});
         assert.deepEqual((await read()).results.map(r=>[r.revision,r.grade]),[[2,"A"],[1,"B"]]);
+        const transcript = (await campus.degreeDashboard(one.actor,school.id)).transcript;
+        assert.equal(transcript.length,1);
+        assert.deepEqual(transcript[0].results.map(row=>row.grade),["A","B"]);
+        assert.equal("reason" in transcript[0].results[0],false);
+        assert.deepEqual((await campus.degreeDashboard(two.actor,school.id)).transcript,[]);
+        assert.equal((await campus.degreeDashboard(owner.actor,school.id)).transcript,undefined);
         await assert.rejects(db.degreeAttempt.delete({where:{id:published.attempts[0].id}}),/append-only/);
         await assert.rejects(db.degreeResult.update({where:{id:original.id},data:{grade:"F"}}),/append-only/);
       });

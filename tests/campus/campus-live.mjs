@@ -343,6 +343,10 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.goto(roomUrl);
     await expect(page.getByText(/Good explanation/)).toBeVisible();
     await expect(page.getByText(/Current · Revision 1 · A/)).toBeVisible();
+    await page.getByRole("link",{name:"My timetable"}).click();
+    await expect(page.getByText(/Official grade A · 16\/20/)).toBeVisible();
+    await page.goto(roomUrl);
+    await expect(page.getByText(/Good explanation/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const resolve = createRequire(new URL("../../backend/package.json", import.meta.url)).resolve;
     await page.addScriptTag({ path: resolve("axe-core/axe.min.js") });
