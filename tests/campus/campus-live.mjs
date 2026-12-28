@@ -1,3 +1,6 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { createCampusService } from "../../backend/src/modules/campus/campus.service.js";
 import { createRequire } from "node:module";
 import { test, expect } from "@playwright/test";
@@ -482,6 +485,22 @@ async function runCampus(page, context, training) {
     const [transfer] = await Promise.all([page.waitForEvent("download"), download.click()]);
     expect(transfer.suggestedFilename()).toBe("lesson.webp");
     expect(await transfer.failure()).toBeNull();
+    // Capture actual processed fixture bytes outside both the database and the checkout.
+    const directory = process.env.CAMPUS_FIXTURE_BACKUP;
+    const rows = await db.degreeResource.findMany({ where: { campusId: id, archived: false } });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(objects.size).toBe(rows.length);
+    for (const row of rows) {
+      expect(row.id).toMatch(/^[0-9a-f-]{36}$/);
+      const bytes = objects.get(row.objectKey);
+      expect(bytes.length).toBe(row.size);
+      const manifest = { key: row.objectKey, type: row.contentType, size: row.size, campus: id,
+        learner: learner.id, peer: officer.id, section: room.id, lesson: row.lessonId,
+        digest: createHash("sha256").update(bytes).digest("hex") };
+      const options = { flag: "wx", mode: 0o600 };
+      await writeFile(join(directory, row.id + ".bin"), bytes, options);
+      await writeFile(join(directory, row.id + ".json"), JSON.stringify(manifest), options);
+    }
     await page.getByRole("button",{name:"Mark complete"}).click();
     await expect(page.getByText("Completed",{exact:true})).toBeVisible();
     const summary = await api("/degree",undefined,"GET");
