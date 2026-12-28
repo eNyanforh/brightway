@@ -501,7 +501,7 @@ export async function journey({
   });
   assert.equal(rejected.state, "REJECTED");
   const replacement = await person("replacement", true);
-  const waiting = await run(replacement, null, "CREATE", { team: "Community" });
+  let waiting = await run(replacement, null, "CREATE", { team: "Community" });
   await assert.rejects(
     documents.readEntryFile(replacement.actor, id, null, logo.id),
     { status: 403 },
@@ -608,6 +608,20 @@ export async function journey({
       },
     );
   }
+  const outgoing = await person("outgoing", true);
+  const incoming = await person("incoming", true);
+  waiting = await run(replacement, waiting, "INVITE", { username: outgoing.username });
+  waiting = await run(outgoing, waiting, "ACCEPT", { consent: true });
+  waiting = await run(outgoing, waiting, "DECLARE", declare);
+  waiting = await run(replacement, waiting, "DECLARE", declare);
+  waiting = await run(replacement, waiting, "REGISTER", { consent: true });
+  waiting = await staff(waiting, "RETURN", { message: "Check team composition" });
+  const correction = {
+    username: incoming.username,
+    replacing: outgoing.username,
+    message: "Approved substitution after departure",
+  };
+  await assert.rejects(staff(waiting, "REPLACE_MEMBER", correction), { status: 409 });
   try {
     advance("2030-01-31T12:00:00Z");
     assert.equal((await read(replacement)).locked, true);
@@ -615,6 +629,25 @@ export async function journey({
       run(replacement, waiting, "INVITE", { username: third.username }),
       { status: 409 },
     );
+    await assert.rejects(run(replacement, waiting, "REPLACE_MEMBER", correction), { status: 403 });
+    await assert.rejects(staff(waiting, "REPLACE_MEMBER", {
+      ...correction, replacing: replacement.username,
+    }), { status: 409 });
+    waiting = await staff(waiting, "REPLACE_MEMBER", correction);
+    assert.equal((await read(incoming)).items[0].replacementInvite, true);
+    assert.equal((await read(incoming)).items[0].files, undefined);
+    waiting = await run(incoming, waiting, "DECLINE");
+    assert.equal((await read(outgoing)).items[0].state, "RETURNED");
+    waiting = await staff(waiting, "REPLACE_MEMBER", correction);
+    await assert.rejects(run(incoming, waiting, "ACCEPT"), { status: 409 });
+    waiting = await run(incoming, waiting, "ACCEPT", { consent: true });
+    assert.equal((await read(outgoing)).items.length, 0);
+    assert.equal((await read(replacement)).items[0].members.filter((m) => m.state === "ACTIVE").length, 2);
+    waiting = await run(incoming, waiting, "DECLARE", declare);
+    await assert.rejects(run(replacement, waiting, "REGISTER", { consent: true }), { status: 409 });
+    waiting = await run(replacement, waiting, "DECLARE", declare);
+    waiting = await run(replacement, waiting, "REGISTER", { consent: true });
+    assert.equal(waiting.state, "PENDING");
     e = await run(lead, e, "REVISE");
     e = await run(lead, e, "SAVE", { project });
     e = await confirmProject();

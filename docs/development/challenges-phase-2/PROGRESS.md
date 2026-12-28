@@ -4,3 +4,6 @@ Row 45 — record supplied qualification only, preserve prior finals, reset endo
 Rows 5 and 38 — optional round declarations and additional required text or link fields enforced on confirmation and submission. Older listings omit both.
 Row 43 — history cursor excludes private notes before pagination and retains submission-time post rules. Added database assertions for strict version boundary, denied former member and missing cursor fields.
 Row 49 — later-round deadlines use configured timezone, active approved seats and conflict-safe event keys. Database journey exercises concurrent sweeps at 24 hours and the destination service.
+Rows 15 and 17 — exceptional substitution only on locked returned teams. No self-service bypass or direct assignment. Decline, leader protection, revoked access and mandatory reconfirmation covered in new journey assertions.
+69f55cb — 390, 768 and 1280 integrated journeys passed at https://github.com/eNyanforh/brightway/actions/runs/52276084846. Node 24 job 161664759719 passed 470 backend, 490 frontend and 77 isolated database tests. Unit invocation skipped 52. Seven frontend lint warnings.
+All seven jobs passed on 69f55cb across runs 52276084846, 52276084864, 52276084870 and 52276084880.

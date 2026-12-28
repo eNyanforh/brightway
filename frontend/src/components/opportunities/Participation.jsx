@@ -384,6 +384,7 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
   const [username, name] = useState(""),
     [message, say] = useState(""),
     [reason, explain] = useState(""),
+    [replacing, selectOutgoing] = useState(""),
     [consent, accept] = useState(false);
   const self = e.members.find((m) => m.declaration);
   const [declaration, declare] = useState({
@@ -532,10 +533,11 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
         </p>
       ))}
       {e.invited ? (
-        e.locked ? (
+        e.locked && !e.replacementInvite ? (
           <p>Invitation expired.</p>
         ) : (
           <>
+            {e.replacementInvite && <p>This is a roster correction. Accepting replaces an existing member and requires fresh eligibility declarations.</p>}
             {confirm}
             {act("Accept invitation", "ACCEPT", { consent }, !consent)}
             {act("Decline invitation", "DECLINE")}
@@ -557,6 +559,29 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                 act("Save private note", "NOTE", { message }, !message.trim())}
               {["ADMIN", "MANAGER"].includes(role) && (
                 <>
+                  {e.locked && e.team && e.state === "RETURNED" && (
+                    <details>
+                      <summary>Request a member replacement</summary>
+                      <label>
+                        Member to replace
+                        <select value={replacing} onChange={(ev) => selectOutgoing(ev.target.value)}>
+                          <option value="">Choose an active member</option>
+                          {e.members.filter((m) => m.state === "ACTIVE" && !m.leader)
+                            .map((m) => <option key={m.username}>{m.username}</option>)}
+                        </select>
+                      </label>
+                      <label>
+                        Incoming member username
+                        <input value={username} onChange={(ev) => name(ev.target.value)} />
+                      </label>
+                      <p>Record the reason above. The roster changes only on acceptance.
+                        All active members must then confirm their declarations again.</p>
+                      {act("Invite replacement", "REPLACE_MEMBER",
+                        { username, replacing, message },
+                        !username.trim() || !replacing || !message.trim() ||
+                          e.members.some((m) => m.state === "INVITED"))}
+                    </details>
+                  )}
                   {e.canQualify && (
                     <details>
                       <summary>Record qualification for round {e.round + 1}</summary>

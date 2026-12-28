@@ -92,6 +92,7 @@ const command = z.strictObject({
     "REMOVE",
     "TRANSFER",
     "CORRECT_LEADER",
+    "REPLACE_MEMBER",
     "LEAVE",
     "DECLARE",
     "REGISTER",
@@ -118,6 +119,7 @@ const command = z.strictObject({
   team: text.min(1).max(90).optional(),
   description: text.optional(),
   username: text.min(1).max(100).optional(),
+  replacing: text.min(1).max(100).optional(),
   consent: z.boolean().optional(),
   message: text.max(500).optional(),
   declaration: declaration.optional(),
@@ -206,6 +208,7 @@ function view(e, user, role, locked, termsRevision) {
       : {}),
     leader: participant && e.leader === user,
     invited,
+    replacementInvite: invited && !!seat.declaration.replaceAccountId,
     locked,
     updatedAt: e.updatedAt,
     members: e.members
@@ -569,7 +572,7 @@ export function participation({
       const seatKey = (id) => ({
         entryId_accountId: { entryId: id, accountId: user },
       });
-      let e, recipient, endorsements;
+      let e, recipient, endorsements, replaced;
       if (a === "CREATE") {
         if (staff) throw denied();
         await eligible();
@@ -626,6 +629,7 @@ export function participation({
           "PROMOTE",
           "QUALIFY",
           "CORRECT_LEADER",
+          "REPLACE_MEMBER",
           "NOTE",
           "ASSIGN",
         ];
@@ -646,8 +650,18 @@ export function participation({
             "Check approval, member consent and the round submission window.",
           );
         switch (a) {
+          case "REPLACE_MEMBER":
           case "INVITE": {
-            check(leader && e.team && editable && !locked && d.username);
+            if (a === "REPLACE_MEMBER") {
+              const outgoing = team.find((m) => m.account.username === d.replacing);
+              check(
+                admin && locked && e.team && e.state === "RETURNED" &&
+                  d.username && d.message && outgoing && outgoing.accountId !== e.leader &&
+                  !e.members.some((m) => m.state === "INVITED"),
+                "Choose a non-leader on a returned team and record the correction reason.",
+              );
+              replaced = outgoing.accountId;
+            } else check(leader && e.team && editable && !locked && d.username);
             const account = await db.account.findFirst({
               where: {
                 username: d.username.toLowerCase(),
@@ -680,11 +694,12 @@ export function participation({
               !old || !["ACTIVE", "INVITED"].includes(old.state),
               "Already invited or on this team.",
             );
+            const invitation = replaced ? { replaceAccountId: replaced } : {};
             if (old)
               await setSeat(recipient, {
                 state: "INVITED",
                 consent: null,
-                declaration: {},
+                declaration: invitation,
               });
             else
               await db.challengeSeat.create({
@@ -693,23 +708,43 @@ export function participation({
                   entryId: e.id,
                   opportunityId,
                   state: "INVITED",
+                  declaration: invitation,
                 },
               });
             break;
           }
           case "ACCEPT":
-          case "DECLINE":
-            check(!locked && editable);
-            if (a === "ACCEPT")
-              check(
-                d.consent && team.length < c.maxTeam,
-                "Accept the rules and check team capacity.",
-              );
+          case "DECLINE": {
+            const outgoing = mine.declaration.replaceAccountId;
+            if (outgoing) {
+              check(e.state === "RETURNED" && e.team);
+              if (a === "ACCEPT") {
+                check(
+                  d.consent && validTeam && outgoing !== e.leader &&
+                    team.some((m) => m.accountId === outgoing),
+                  "The member to replace must still be on this team.",
+                );
+                recipient = replaced = outgoing;
+                await setSeat(outgoing, { state: "REMOVED", consent: null });
+                await db.challengeSeat.updateMany({
+                  where: { entryId: e.id, state: "ACTIVE" },
+                  data: { consent: null },
+                });
+              }
+            } else {
+              check(!locked && editable);
+              if (a === "ACCEPT")
+                check(
+                  d.consent && team.length < c.maxTeam,
+                  "Accept the rules and check team capacity.",
+                );
+            }
             await db.challengeSeat.update({
               where: seatKey(e.id),
-              data: { state: a === "ACCEPT" ? "ACTIVE" : "DECLINED" },
+              data: { state: a === "ACCEPT" ? "ACTIVE" : "DECLINED", declaration: {} },
             });
             break;
+          }
           case "REMOVE":
           case "TRANSFER":
           case "CANCEL":
@@ -1108,6 +1143,7 @@ export function participation({
         recipient,
         round: e.round,
       };
+      if (replaced) snapshot.replacedAccountId = replaced;
       if (d.consent)
         Object.assign(snapshot, {
           accepted: true,
