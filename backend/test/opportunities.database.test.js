@@ -74,6 +74,13 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     await db.organizationMembership.create({ data: { organizationId: org.id, accountId: outsider.id, role: "STAFF", permissions: ["organization.opportunities.manage"] } });
     const yes = question("YES_NO"), choice = question("MULTIPLE_CHOICE"), file = question("FILE_UPLOAD"), short = question("SHORT_ANSWER");
     const body = listing("JOB", [yes, choice, file, short]);
+    const rejectExternal = async input => {
+      for (const field of ["externalApplicationUrl", "applyUrl", "redirectUrl"]) {
+        await assert.rejects(service.create(owner.actor, org.id, { ...input, [field]: "https://example.invalid/apply" }), { status: 400 });
+      }
+      assert.equal(await db.opportunity.count({ where: { organizationId: org.id, requestKey: input.requestKey } }), 0);
+    };
+    await rejectExternal(body);
     const draft = await service.create(owner.actor, org.id, body);
     assert.equal((await service.create(owner.actor, org.id, body)).id, draft.id);
     await assert.rejects(service.create(owner.actor, org.id, { ...body, title: "Changed retry" }), { status: 409 });
@@ -105,6 +112,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
         coverAssetId: cover.id, collaboratorIds: [foreign.id],
         postRequirements: [{ id: captionId, type: "CAPTION", minWords: 2, maxWords: 10 }],
       } : {}) };
+      await rejectExternal(request);
       const row = await service.create(owner.actor, org.id, request);
       if (type === "CHALLENGE") {
         assert.equal(row.collaborators.length, 1);

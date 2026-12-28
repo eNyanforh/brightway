@@ -30,8 +30,8 @@ async function fixture(page){
  if(path==="/api/v1/management/tools/audit")return reply({items:[{id:caseId,actorUsername:staff.username,actorId:staff.id,action:"ACCOUNT_SUSPEND",source:"OPERATIONS",targetType:"ACCOUNT",targetId:id,createdAt:"2026-11-04T12:00:00Z"}]});
  if(path==="/api/v1/management/tools/operations")return reply({asOf:"2026-11-04T12:00:00Z",counts:Object.fromEntries(["identityPastTarget","credentialPastTarget","organizationPastTarget","openCases","pendingWebhookJobs","failedWebhookJobs","expiredManagementSessions","expiredManagementProofs","identityRetentionDue","identityDeletionPending"].map(key=>[key,0]))});
  if(path==="/api/v1/management/tools/cases"){if(state.readStatus!==200)return reply("Synthetic case access unavailable",state.readStatus);state.kind=url.searchParams.get("kind");return reply({items:[{...item,kind:state.kind}]});}
- if(path===`/api/v1/management/tools/cases/${caseId}` && state.readStatus!==200)return reply("Synthetic case access unavailable",state.readStatus);if(path===`/api/v1/management/tools/cases/${caseId}`)return reply({...item,creatorAccountId:id,messages:state.messages});
- if(path===`/api/v1/management/tools/cases/${caseId}/actions`){state.writes.push({path,body});state.assigned=staff.id;state.caseVersion++;return reply({id:caseId,version:state.caseVersion});}
+ if(path===`/api/v1/management/tools/cases/${caseId}` && state.readStatus!==200)return reply("Synthetic case access unavailable",state.readStatus);if(path===`/api/v1/management/tools/cases/${caseId}`)return reply({...item,creatorAccountId:id,messages:state.messages,...state.report});
+ if(path===`/api/v1/management/tools/cases/${caseId}/actions`){state.writes.push({path,body});state.assigned=staff.id;state.caseVersion++;if(body.action==="REMOVE_OPPORTUNITY")delete state.report.opportunity;return reply({id:caseId,version:state.caseVersion});}
  if(path===`/api/v1/management/tools/cases/${caseId}/messages`){state.writes.push({path,body});state.messages.push({id:crypto.randomUUID(),body:body.body,internal:body.internal,authorStaffId:staff.id,authorStaff:{fullName:staff.fullName},createdAt:"2026-11-04T13:00:00Z"});state.caseVersion++;return reply({id:caseId,version:state.caseVersion});}
  if(path==="/api/v1/auth/me")return reply({account:user});if(path==="/api/v1/profile/me")return reply({profile:{version:1,photo:null,location:{},skills:[],interests:[]}});if(path==="/api/v1/work/access")return reply({hasWork:false});
  if(path==="/api/v1/support/cases")return reply({items:[item]});if(path===`/api/v1/support/cases/${caseId}`)return reply({...item,messages:state.messages.filter(m=>!m.internal).map(m=>({...m,author:m.authorStaffId?"BrightWay Support":"You"}))});
@@ -90,6 +90,30 @@ test("Management removes and restores an auto-published post with fresh MFA and 
   await expect(page.getByText("Post published or restored.")).toBeVisible();
   expect(state.writes.at(-1).body).toMatchObject({decision:"PUBLISHED",expectedVersion:4});
   expect(state.writes.filter(call=>call.path.includes("/management/security/step-up"))).toHaveLength(2);
+  await layout(page);
+  expect(state.errors).toEqual([]);
+  expect(state.unexpected).toEqual([]);
+});
+
+test("removing a reported opportunity requires assignment, a fresh confirmation and both reviewed versions", async ({ page }) => {
+  const state = await fixture(page);
+  state.report = { targetType: "OPPORTUNITY", targetId: orgId, opportunity: {
+    type: "EVENT", title: "Synthetic campus open day", description: "Public program description",
+    version: 7, organization: { name: "Synthetic institution" },
+  } };
+  await page.goto("/superadmin/reports");
+  await page.getByRole("button", { name: /Synthetic support case/ }).click();
+  await expect(page.getByText("Synthetic campus open day", { exact: true })).toBeVisible();
+  const remove = page.getByRole("button", { name: "Remove published opportunity" });
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByText("Open reported access record")).toHaveCount(0);
+  await page.getByRole("button", { name: "Assign case to me" }).click();
+  await confirm(page);
+  await remove.click();
+  await confirm(page);
+  await expect(page.getByText("This listing is no longer publicly available.")).toBeVisible();
+  expect(state.writes.filter(row => row.body.action === "REMOVE_OPPORTUNITY").map(row => row.body))
+    .toEqual([expect.objectContaining({ expectedVersion: 2, opportunityVersion: 7 })]);
   await layout(page);
   expect(state.errors).toEqual([]);
   expect(state.unexpected).toEqual([]);

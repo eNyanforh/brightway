@@ -150,7 +150,11 @@ async function runCampus(page, context, training) {
         const path = "/my-campus/tvet/enrolments/" + student.id;
         await call(path, undefined, "GET", true);
         await call(path + "/submissions", { assessmentId: work.id, answer: "Not my assignment" }, "POST", true);
-        const report = await call(actor === peer ? "/my-campus/tvet/enrolments/" + other.id : "/my-campus/tvet/supporters/enrolments/" + student.id, undefined, "GET");
+        if (actor === sponsor) {
+          await call("/my-campus/tvet/supporters/enrolments/" + student.id, undefined, "GET", true);
+          continue;
+        }
+        const report = await call("/my-campus/tvet/enrolments/" + other.id, undefined, "GET");
         expect(JSON.stringify(report)).not.toContain(answer);
       }
       await signIn(teacher);
@@ -191,6 +195,8 @@ async function runCampus(page, context, training) {
       await expect(page.getByRole("button", { name: "Revoke financial access" })).toBeVisible();
       await openFinance(sponsor, "guardians");
       await expect(page.getByText("Outstanding · LRD 270.05")).toBeVisible();
+      await expect(page.getByRole("button", { name: /View .*learner record/ })).toHaveCount(0);
+      await call("/my-campus/tvet/supporters/enrolments/" + student.id, undefined, "GET", true);
       await expect(page.getByText("Record manual payment")).toHaveCount(0);
       await context.setOffline(true);
       await expect(page.getByText("Outstanding · LRD 270.05")).toHaveCount(0);

@@ -130,6 +130,9 @@ test("public projection evaluates the exact fourteen-day deadline and never expo
   const initialSubmittedAt = new Date("2026-01-01T00:00:00Z");
   const record = { id: "record", revision: 1, status: "SUBMITTED", institution: "School", storageKey: "private" };
   const review = { recordId: "record", kind: "education", revision: 1, status: "SUBMITTED", initialSubmittedAt };
+  assert.equal(reviewView(review, new Date("2026-01-07T23:59:59.999Z")).overdue, false);
+  assert.equal(reviewView(review, new Date("2026-01-08T00:00:00Z")).overdue, true);
+  assert.equal(reviewView({ ...review, status: "VERIFIED" }, new Date("2026-01-08T00:00:00Z")).overdue, false);
   assert.equal(publicCredential(record, { ...review, recordId: "foreign" }, initialSubmittedAt), null);
   assert(publicCredential(record, review, new Date("2026-01-14T23:59:59Z")));
   assert.equal(publicCredential(record, review, new Date("2026-01-15T00:00:00Z")), null);

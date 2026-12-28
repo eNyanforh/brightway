@@ -288,12 +288,16 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       const sponsor = await account("sponsor");
       const relationship = await school.linkGuardian(owner.actor, org.id, { studentId: r1.studentId, username: sponsor.username, relationship: "Sponsor" });
       await school.guardianDecision(sponsor.actor, relationship.id, { expectedVersion: 1, decision: "CONFIRM" });
+      const sponsorLink = (await school.guardianRequests(sponsor.actor)).items.find(item => item.id === relationship.id);
+      assert.deepEqual(sponsorLink.registrations, []);
+      await assert.rejects(school.learnerReport(sponsor.actor, r1.id, true), { status: 403 });
       const query = { engine, linkId: relationship.id };
       const grant = { ...query, action: "GRANT", requestKey: randomUUID(), expires: "2030-02-01T12:01:00Z" };
       await assert.rejects(personal(sponsor, query), { status: 403 });
       await assert.rejects(campus.financeConsent(second.actor, org.id, grant), { status: 403 });
       const permission = await campus.financeConsent(student.actor, org.id, grant);
       assert.equal((await personal(sponsor, query))[0].id, invoice.id);
+      await assert.rejects(school.learnerReport(sponsor.actor, r1.id, true), { status: 403 });
       await assert.rejects(personal(guardian, query), { status: 403 });
       const laterService = createCampusService({ prisma: db, now: () => new Date(grant.expires) });
       await assert.rejects(laterService.personalFinance(sponsor.actor, org.id, query), { status: 403 });

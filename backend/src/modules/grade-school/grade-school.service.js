@@ -6,6 +6,8 @@ import { assertMfaSession } from "../auth/mfa.service.js";
 import { notify } from "../notifications/platform-notification.js";
 import * as s from "./grade-school.schema.js";
 
+// D08. A financial or unrecognized legacy relationship cannot authorize academic reads.
+const academicRelationships = ["parent", "guardian", "legal guardian"];
 const MANAGE = "organization.campus.academics.manage", TEACH = "organization.campus.teach";
 const identity = { id: true, username: true, person: { select: { firstName: true, middleName: true, lastName: true } } };
 const person = a => ({ id: a.id, username: a.username, fullName: [a.person.firstName, a.person.middleName, a.person.lastName].filter(Boolean).join(" ") });
@@ -276,7 +278,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         }
         await live(db, actor);
         return { items: rows.filter(row => allowed.has(row.campusId)).map(r => ({ id: r.id, campusId: r.campusId, version: r.version, status: r.status, relationship: r.relationship, schoolName: r.student.campus.displayName,
-          student: person(r.student.account), registrations: r.status === "CONFIRMED" ? r.student.registrations.map(v => ({ id: v.id, period: v.period.name, section: v.section.name, status: v.status })) : [] })) };
+          student: person(r.student.account), registrations: r.status === "CONFIRMED" && academicRelationships.includes(r.relationship.toLowerCase()) ? r.student.registrations.map(v => ({ id: v.id, period: v.period.name, section: v.section.name, status: v.status })) : [] })) };
       });
     },
     async guardianDecision(actor, linkId, input, campusId = null) {
@@ -383,7 +385,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
           if (absent.size) {
             const guardians = await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: [...absent.keys()] }, status: "CONFIRMED", student: { status: "ACTIVE", account: { status: "ACTIVE" } }, guardian: { status: "ACTIVE" } }, select: { id: true, studentId: true, guardianId: true } });
             await notifyClass(db, guardians.map(guardian => ({ recipientId: guardian.guardianId, eventKey: `school-absence:${row.id}:${absent.get(guardian.studentId)}:${guardian.id}`, kind: "CAMPUS_ABSENCE",
-              title: "A confirmed student's subject absence was finalized. View the Campus record.", href: "/learning?view=guardians", actorAccountId: actor.accountId })));
+              title: "A confirmed student's subject absence was finalized.", href: "/learning?view=guardians", actorAccountId: actor.accountId })));
           }
         } else if (data.finalize) {
           await notifyClass(db, students.map(registration => ({ recipientId: registration.student.accountId, eventKey: `school-grades:${row.id}:${registration.id}`, kind: "CAMPUS_GRADES", title: "New finalized assessment results are available in My Campus.", href: ownHref, actorAccountId: actor.accountId })));
@@ -442,7 +444,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async learnerReport(actor, registrationId, asGuardian = false) {
       return tx(async db => {
         await live(db, actor);
-        const where = { id: s.identifier(registrationId), status: "ACTIVE", student: { status: "ACTIVE", account: { status: "ACTIVE" }, ...(asGuardian ? { guardians: { some: { guardianId: actor.accountId, status: "CONFIRMED" } } } : { accountId: actor.accountId }) } };
+        const where = { id: s.identifier(registrationId), status: "ACTIVE", student: { status: "ACTIVE", account: { status: "ACTIVE" }, ...(asGuardian ? { guardians: { some: { guardianId: actor.accountId, status: "CONFIRMED", relationship: { in: academicRelationships, mode: "insensitive" } } } } : { accountId: actor.accountId }) } };
         const registration = await db.gradeSchoolRegistration.findFirst({ where, include: registrationInclude });
         if (!registration) throw s.fail(403, "Active registration and authorized student or confirmed guardian access are required.");
         await eligible(db, registration.campusId);

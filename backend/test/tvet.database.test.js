@@ -35,6 +35,7 @@ test("Sprint 11 SQL: TVET enrolment, competencies, completion and certificates",
     return row;
   }
   const tvet=school;
+  let parent;
   let owner,teacher,other,student,second,guardian,outsider,org,abroad,p,i,sec,m1,m2,a1,a2,score,practical,e1,e2,link,att,cert,admission;
   try {
     await db.productAvailability.upsert({where:productWhere,create:{product:"VIRTUAL_CAMPUS",countryCode:"LR",enabled:true},update:{enabled:true}});
@@ -79,7 +80,12 @@ link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,deci
       await campus.financeChange(owner.actor, org.id, { engine: "TVET", action: "ISSUE", requestKey: randomUUID(),
         parentId: fee.id, username: student.username, due: "2030-03-31" });
       assert.equal((await sponsored()).invoices[0].outstanding, "45050");
-      assert.deepEqual((await relationships())[0].registrations.map(item => item.id), [e1.id]);
+      assert.deepEqual((await relationships())[0].registrations, []);
+      await assert.rejects(tvet.learnerReport(guardian.actor, e1.id, true), { status: 403 });
+      parent = await account("parent");
+      const family = await tvet.linkSupporter(owner.actor, org.id, { learnerId: e1.learnerId, username: parent.username, relationship: "PARENT" });
+      await tvet.supporterDecision(parent.actor, family.id, { expectedVersion: family.version, decision: "CONFIRM" });
+      assert.deepEqual((await tvet.supporters(parent.actor)).items[0].registrations.map(item => item.id), [e1.id]);
       await setLearner("SUSPENDED");
       try {
         assert.deepEqual(await relationships(), []);
@@ -87,11 +93,12 @@ link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,deci
         await assert.rejects(sponsored(), { status: 403 });
       } finally { await setLearner("ACTIVE"); }
 
-      att=await tvet.createAttendance(teacher.actor,org.id,{assignmentId:a1.id,heldOn:"2030-02-01",startsAt:480});await assert.rejects(tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:true,records:[{enrolmentId:e1.id,status:"ABSENT"}]}),{status:400});att=await tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:false,records:[{enrolmentId:e1.id,status:"ABSENT"},{enrolmentId:e2.id,status:"PRESENT"}]});assert.equal((await tvet.learnerReport(guardian.actor,e1.id,true)).attendance.length,0);assert.equal(await db.platformNotification.count({where:{eventKey:{startsWith:"tvet-absence:"},recipientId:guardian.id}}),0);
+      att=await tvet.createAttendance(teacher.actor,org.id,{assignmentId:a1.id,heldOn:"2030-02-01",startsAt:480});await assert.rejects(tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:true,records:[{enrolmentId:e1.id,status:"ABSENT"}]}),{status:400});att=await tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:false,records:[{enrolmentId:e1.id,status:"ABSENT"},{enrolmentId:e2.id,status:"PRESENT"}]});assert.equal((await tvet.learnerReport(parent.actor,e1.id,true)).attendance.length,0);assert.equal(await db.platformNotification.count({where:{eventKey:{startsWith:"tvet-absence:"},recipientId:guardian.id}}),0);
     });
     await t.test("audit failure rolls attendance back and competing finalization sends one alert",async()=>{
-      const recipients = [guardian.id]; // already confirmed as SPONSOR
-      for (const relationship of ["PARENT", "GUARDIAN"]) {
+      const recipients = [guardian.id, parent.id]; // confirmed sponsor and parent
+      {
+        const relationship = "GUARDIAN";
         const person = await account(relationship.toLowerCase());
         const invitation = await tvet.linkSupporter(owner.actor, org.id, { learnerId: e1.learnerId, username: person.username, relationship });
         await tvet.supporterDecision(person.actor, invitation.id, { expectedVersion: invitation.version, decision: "CONFIRM" });
@@ -116,7 +123,8 @@ link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,deci
       await Promise.all([1,2].map(()=>tvet.answer(student.actor,e1.id,input)));
       const [work]=(await tvet.learnerReport(student.actor,e1.id)).writtenWork;
       assert.deepEqual(work.attempts.map(a=>a.revision),[2,1]);
-      assert.equal((await tvet.learnerReport(guardian.actor,e1.id,true)).writtenWork,undefined);
+      assert.equal((await tvet.learnerReport(parent.actor,e1.id,true)).writtenWork,undefined);
+      await assert.rejects(tvet.learnerReport(guardian.actor, e1.id, true), { status: 403 });
       assert.equal(JSON.stringify(await tvet.learnerReport(second.actor,e2.id)).includes(input.answer),false);
       assert.equal((await tvet.training(teacher.actor,org.id,a1.id)).assessments.find(a=>a.id===task.id).submissions.length,2);
       await assert.rejects(db.tvetSubmission.delete({where:{id:work.attempts[0].id}}),/immutable/);
