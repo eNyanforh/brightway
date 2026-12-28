@@ -47,7 +47,9 @@ export function validateChallengesTargets(env) {
       buckets.some(x=>!/^[-a-z0-9]{3,63}$/.test(x) || /(^|[-])(prod|production|live)([-]|$)/i.test(x)))
     fail("distinct staging buckets");
   if (env.R2_ACCOUNT_ID !== required(env,"CHALLENGES_STAGING_R2_ACCOUNT_ID") ||
-      app !== required(env,"CHALLENGES_STAGING_APPLICATION_BUCKET"))
+      app !== required(env,"CHALLENGES_STAGING_APPLICATION_BUCKET") ||
+      backup !== required(env,"CHALLENGES_APPROVED_BACKUP_BUCKET") ||
+      restore !== required(env,"CHALLENGES_APPROVED_RECOVERY_BUCKET"))
     fail("approved R2 targets");
   if (new URL(env.CLIENT_URL).origin !== required(env,"CHALLENGES_STAGING_ORIGIN"))
     fail("approved HTTPS origin");
