@@ -217,7 +217,7 @@ export async function journey({
     await db.credentialReview.create({
       data: {
         kind: "education", recordId: school.id, profileId: profile.id, status: "VERIFIED",
-        revision: school.revision, issuerName: "Synthetic issuer", note: "Private review",
+        revision: school.revision, issuerOrganizationId: org.id, issuerName: "Synthetic issuer", note: "Private review",
       },
     });
     e = await run(lead, e, "DECLARE", declare);
@@ -639,6 +639,9 @@ export async function journey({
           entries: count,
           teams,
           "Round 1 final projects": submitted,
+          "Round 2 qualified": 0,
+          "Round 2 final projects": 0,
+          "Round 2 awaiting final": 0,
         }))
           assert(
             result.split(/\r?\n/).includes(JSON.stringify(label) + "," + value),
@@ -761,6 +764,11 @@ export async function journey({
     const delivered = await reminders();
     assert.deepEqual(delivered.map((n) => n.recipientId).sort(), [lead.id, member.id].sort());
     assert.ok(delivered.every((n) => n.href === "/opportunities/" + id));
+    const draftReport = (await service.participation(owner.actor, id, org.id)).totals;
+    assert.equal(draftReport["Round 1 final projects"], 1);
+    assert.equal(draftReport["Round 2 qualified"], 1);
+    assert.equal(draftReport["Round 2 awaiting final"], 1);
+    assert.equal(draftReport["Round 2 final projects"], 0);
     const acceptedDeclaration = competition.rounds[1].declaration;
     const incomplete = { ...project, title: "Final research" };
     e = await run(member, e, "SAVE", { project: incomplete });
@@ -818,6 +826,32 @@ export async function journey({
     advance("2030-03-01T12:00:00Z");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
     await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
+    const finalReport = (await service.participation(owner.actor, id, org.id)).totals;
+    assert.equal(finalReport["Round 1 final projects"], 1);
+    assert.equal(finalReport["Round 2 final projects"], 1);
+    assert.equal(finalReport["Round 2 awaiting final"], 0);
+    const update = {
+      action: "ANNOUNCE", expectedVersion: row.version,
+      announcement: "Thank you for submitting your projects.",
+    };
+    const send = (who) => service.competition(who.actor, org.id, id, update);
+    await assert.rejects(send(member), { status: 403 });
+    await assert.rejects(send(otherOwner), { status: 403 });
+    const notices = await Promise.allSettled([send(owner), send(owner)]);
+    assert.equal(notices.filter((n) => n.status === "fulfilled").length, 1);
+    assert.equal(notices.find((n) => n.status === "rejected").reason.status, 409);
+    const messages = await db.platformNotification.findMany({
+      where: { eventKey: "challenge:announcement:" + id + ":" + (row.version + 1) },
+    });
+    assert.deepEqual(messages.map((n) => n.recipientId).sort(), [lead.id, member.id].sort());
+    assert(messages.every((n) => n.href === "/opportunities/" + id && n.title.startsWith(update.announcement)));
+    const audit = await db.competitionEvent.findFirstOrThrow({
+      where: { opportunityId: id, action: "ANNOUNCE" },
+    });
+    assert.equal(audit.actorId, owner.id);
+    assert.equal(audit.snapshot.delivered, 2);
+    assert.equal(audit.snapshot.announcement, update.announcement);
+    console.log("Round totals, announcement audience, duplicate prevention and audit passed");
     // Compare a real logical restore before the surrounding test cleans up.
     const container = process.env.CHALLENGE_TEST_CONTAINER;
     if (container && process.env.GITHUB_ACTIONS === "true") {

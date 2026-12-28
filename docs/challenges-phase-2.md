@@ -40,7 +40,7 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |1|Administrator MFA|Partial — added administrator sign-in and Phase 2 management journey, pending CI|
 |2|Multi-round publication|PostgreSQL|
 |3|Both participation modes|PostgreSQL|
-|4|Eligibility settings|Partial — exact declaration text, nonblocking eligibility feedback, synthetic issuer and stale credential revision test pending CI|
+|4|Eligibility settings|Partial — exact declaration text and feedback implemented. Credential fixture at ee1cb8e failed issuer pair constraint, corrected with synthetic organization ID. Rerun pending|
 |5|Submission settings|Partial — round instructions, questions, post types and configurable additional required fields. SQL passed at 69f55cb, composer journey pending|
 |6|Explore|Partial — Phase 2 Explore search to submitted project added, pending CI|
 |7|Individual registration|Browser — full capacity waitlist route|
@@ -85,8 +85,8 @@ Browser means integrated React, Express and isolated PostgreSQL with Chromium. S
 |46|Cross-organization|PostgreSQL|
 |47|Cross-team|PostgreSQL — second team denied logo and revision, member denied personal evidence|
 |48|Reviewer removal|PostgreSQL — next document request denied|
-|49|Notifications and MFA|Partial — redirect allowlist and later-round 24-hour sweep implemented. Concurrent sweep and destination service passed at 69f55cb. MFA and hosted delivery verification pending|
-|50|Reports and exports|Partial — browser CSV against three SQL totals and date-filtered service checks|
+|49|Notifications and MFA|Partial — redirect allowlist and later-round 24-hour sweep implemented. Concurrent sweep and destination service passed at 69f55cb. Manager announcement audience, duplicate prevention and audit tests added. MFA and hosted delivery verification pending|
+|50|Reports and exports|Partial — CSV and date-filtered baseline, added qualified, awaiting and final counts by round. Expanded SQL and CSV checks pending CI|
 |51|Withdrawal and history|PostgreSQL — withdrawal, event versions|
 |52|Concurrency|PostgreSQL — last place and conflicting saves|
 |53|Backup and restore|Partial — [6190fe7 populated PostgreSQL restore](https://github.com/eNyanforh/brightway/actions/runs/52277589126/job/161669754371) matched all rows in four Challenge tables and PlatformNotification, including second-round finals. Hosted object bytes and coordinated recovery pending.|

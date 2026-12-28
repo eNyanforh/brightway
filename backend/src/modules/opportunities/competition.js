@@ -28,7 +28,9 @@ const command = z.strictObject({
     "CLOSE_REGISTRATION",
     "OPEN_REGISTRATION",
     "EXTEND",
+    "ANNOUNCE",
   ]),
+  announcement: z.string().trim().min(1).max(150).regex(/^[^\u0000-\u001f\u007f]*$/).optional(),
   role: z.enum(Object.keys(roles)).optional(),
   username: z.string().trim().min(1).max(100).optional(),
   deadline: z.iso.datetime().optional(),
@@ -355,6 +357,7 @@ export function competitions({
           action,
           username,
           role: next,
+          announcement,
           deadline,
         } = parse(command, body);
         if (
@@ -365,7 +368,27 @@ export function competitions({
           throw conflict();
         await requireManager(db, actor, row, action);
         const data = { version: { increment: 1 } };
-        if (["ASSIGN", "REVOKE"].includes(action)) {
+        let delivered;
+        if (action === "ANNOUNCE") {
+          if (!row.details?.competition?.participation || row.status !== "PUBLISHED")
+            throw conflict();
+          if (!announcement) throw fail(400, "Write an announcement first.");
+          const key = "challenge:announcement:" + id + ":" + (expectedVersion + 1);
+          delivered = await db.$executeRaw`INSERT INTO "PlatformNotification"
+            (id,"recipientId","eventKey",kind,title,href)
+            SELECT gen_random_uuid()::text,seat."accountId",${key},'CHALLENGE',
+              ${announcement} || ' · ' || left(o.title, 44),'/opportunities/'||o.id
+            FROM "ChallengeEntry" e
+            JOIN "ChallengeSeat" seat ON seat."entryId"=e.id AND seat.state='ACTIVE'
+            JOIN "Opportunity" o ON o.id=e."opportunityId"
+            JOIN "Account" a ON a.id=seat."accountId" AND a.status='ACTIVE'
+            WHERE o.id=${id} AND e.state='APPROVED'
+            AND (o.details->'competition'->>'access'='Public' OR EXISTS(
+              SELECT FROM "CompetitionMember" m WHERE m."opportunityId"=o.id
+              AND m."accountId"=seat."accountId" AND m.role='INVITEE'))
+            ON CONFLICT ("recipientId","eventKey") DO NOTHING`;
+          if (!delivered) throw fail(409, "No approved participants can receive this update.");
+        } else if (["ASSIGN", "REVOKE"].includes(action)) {
           if (role !== "ADMIN" || !username) throw denied();
           const user = await db.account.findFirst({
             where: { username: { equals: username, mode: "insensitive" } },
@@ -497,10 +520,12 @@ export function competitions({
         await record(db, actor, id, action, now, {
           username,
           assignedRole: next,
+          ...(action === "ANNOUNCE" ? { announcement, delivered } : {}),
           requester: action === "RETURN" ? row.approvalBy : undefined,
         });
         await audit(db, actor, org, "CHALLENGE_" + action, id, {
           version: expectedVersion + 1,
+          ...(action === "ANNOUNCE" ? { delivered } : {}),
         });
         return { version: expectedVersion + 1 };
       });

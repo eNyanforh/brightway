@@ -372,6 +372,8 @@ export function CompetitionPanel({ org, row, refresh }) {
     [username, name] = useState(""),
     [role, assign] = useState("MANAGER"),
     [date, extend] = useState(""),
+    [announcement, writeAnnouncement] = useState(""),
+    [receipt, setReceipt] = useState(""),
     [index, pick] = useState(0);
   const c = row.details?.competition;
   async function run(action, fields = {}, before) {
@@ -395,6 +397,10 @@ export function CompetitionPanel({ org, row, refresh }) {
         before,
       );
       if (action) {
+        if (action === "ANNOUNCE") {
+          writeAnnouncement("");
+          setReceipt("Announcement saved. Open configuration history for the recipient count.");
+        }
         show(null);
         await refresh();
       } else {
@@ -436,6 +442,7 @@ export function CompetitionPanel({ org, row, refresh }) {
           </button>
         </p>
       )}
+      {receipt && <p role="status">{receipt}</p>}
       {data && (
         <fieldset disabled={busy}>
           <legend>{data.phase}</legend>
@@ -449,6 +456,28 @@ export function CompetitionPanel({ org, row, refresh }) {
             </>
           ) : (
             <>
+              {c?.participation && row.status === "PUBLISHED" &&
+                ["ADMIN", "MANAGER"].includes(data.role) && (
+                  <details>
+                    <summary>Announce to approved participants</summary>
+                    <label>
+                      In-app announcement
+                      <input
+                        maxLength={150}
+                        value={announcement}
+                        onChange={(event) => {
+                          setReceipt("");
+                          writeAnnouncement(event.target.value);
+                        }}
+                      />
+                    </label>
+                    <p>All active members of approved entries receive this update. Omit personal information.</p>
+                    <button type="button" disabled={!announcement.trim()}
+                      onClick={() => run("ANNOUNCE", { announcement })}>
+                      Send announcement
+                    </button>
+                  </details>
+                )}
               {data.role !== "COORDINATOR" &&
                 c?.approval &&
                 ["DRAFT", "PAUSED"].includes(row.status) && (
@@ -560,6 +589,9 @@ export function CompetitionPanel({ org, row, refresh }) {
                   >
                     Load older revisions
                   </button>
+                )}
+                {current.action === "ANNOUNCE" && (
+                  <p>Sent to {current.snapshot.delivered} participants · {current.snapshot.announcement}</p>
                 )}
                 {previous && (
                   <p>

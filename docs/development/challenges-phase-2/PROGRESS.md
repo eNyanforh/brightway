@@ -12,3 +12,4 @@ Row 53 — 1280px GitHub Actions only. Before synthetic cleanup, dump the dispos
 Rows 1, 4, 6, 17, 38 and 45 — added exact participant declaration confirmation, eligibility feedback and tests for revision-matched issuer records, administrator MFA, Explore navigation and keyboard confirmation in round two.
 Integration review — scanned all 54 other open PR file lists. Campus overlap is schema.prisma. Scholarship #190 also touches opportunities service, routes, database tests and UI. Recheck against main before integration. No migrations changed during this continuation.
 All seven jobs passed at 6190fe7 in runs 52277589126, 52277589091, 52277589007 and 52277588966.
+ee1cb8e — job 161673725880 rejected the synthetic CredentialReview issuer pair. Added matching organization ID, preserving existing constraints. Rows 49 and 50 add audited participant announcements and per-round aggregate totals with duplicate send and audience assertions.

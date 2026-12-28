@@ -448,7 +448,7 @@ export function participation({
       });
       const counts = role
         ? await db.challengeEntry.groupBy({
-            by: ["state", "submitted"],
+            by: ["state", "submitted", "round"],
             where: base,
             _count: true,
           })
@@ -483,11 +483,17 @@ export function participation({
         totals["Registration completion"] = totals.entries
           ? Math.round((100 * totals.Registered) / totals.entries) + "%"
           : "—";
-        totals["Round 1 final projects"] = await db.challengeEntry.count({
-          where: {
-            AND: [base, { state: "APPROVED", OR: [{ submitted: true }, { round: { gt: 1 } }] }],
-          },
-        });
+        const approved = counts.filter((x) => x.state === "APPROVED");
+        for (let round = 1; round <= Math.max(1, c.rounds?.length || 0); round++) {
+          const reached = approved.filter((x) => x.round >= round);
+          const qualified = reached.reduce((sum, x) => sum + x._count, 0);
+          // An entry can only advance with an immutable final for the preceding round.
+          const submitted = reached.reduce((sum, x) =>
+            sum + (x.round > round || x.submitted ? x._count : 0), 0);
+          if (round > 1) totals["Round " + round + " qualified"] = qualified;
+          totals["Round " + round + " final projects"] = submitted;
+          totals["Round " + round + " awaiting final"] = qualified - submitted;
+        }
         totals["Submission completion"] = totals.APPROVED
           ? Math.round(
               (100 * totals["Round 1 final projects"]) / totals.APPROVED,
