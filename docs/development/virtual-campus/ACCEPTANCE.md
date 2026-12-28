@@ -14,7 +14,7 @@ Partial local evidence only. The [original register](../../virtual-campus-mvp-st
 | I · learner interface | Learning, My Campus, classroom, responsive browser runs and axe checks | Screen readers, sustained revocation, focus-related loss of unsaved answers and large histories |
 | J · AI | No new entitlement or provider introduced | Keep disabled pending enrollment, minor privacy and provider review |
 | Grade School | Registration, attendance, guardian gates, published text assignments, immutable answers, weighted results and feedback | File submissions, promotion and progression |
-| TVET | Existing intake, competency, retake and certificate tests | Learner assignment submission and complete practical journey |
+| TVET | Intake, written submissions, instructor feedback, competency, retake and certificate tests | Real browser submission and complete practical journey |
 | Finance | Existing billing regression covers platform fees | Separate institutional tuition, invoices, payments, balances, receipts and consent-scoped sponsor reports |
 | Communications and audit | Existing generic Campus notifications and audit records reused. Scores and text omitted from messages | Hosted delivery, end-to-end notification destinations and audit exports |
 | Family and sponsor access | Existing Grade School and TVET tests. No new access to degree grades | Consent and revocation UAT, financial permissions and minor protection |

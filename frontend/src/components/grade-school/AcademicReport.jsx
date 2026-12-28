@@ -1,3 +1,4 @@
+import { schoolApi } from "../../api/grade-school";
 import SchoolAssignment from "./SchoolAssignment";
 import { useMemo, useState } from "react";
 import "./campus-dashboard.css";
@@ -57,7 +58,7 @@ export default function AcademicReport({ data, onClose }) {
         {attendance.length ? <div className="bw-campus-dash-table-wrap"><table><thead><tr><th>Date</th><th>Subject</th><th>Status</th></tr></thead><tbody>{attendance.map((a, i) => <tr key={a.id || a.subject + ":" + a.heldOn + ":" + i}><td>{date(a.heldOn)}</td><th scope="row">{a.subject}</th><td><span className="bw-campus-dash-state">{human(a.status)}</span></td></tr>)}</tbody></table></div> : <Empty title="No finalized attendance" description="Draft attendance is not visible to students." />}
       </section>
       <section hidden={tab !== "assessments"} className="bw-campus-dash-panel">
-        {data.assignments?.map(task=><SchoolAssignment key={task.id} task={task} registrationId={r.id}
+        {data.assignments?.map(task=><SchoolAssignment key={task.id} task={task} send={body=>schoolApi.answer(r.id,body)}
           subject={subjects.find(row=>row.offering.id===task.offeringId)?.offering.subject.name} onClose={onClose}/>)}
         <h4>Published assessments</h4><p className="bw-campus-dash-description">Only finalized assessment results are included.</p>
         {assessments.length ? <div className="bw-campus-dash-table-wrap"><table><thead><tr><th>Assessment</th><th>Subject</th><th>Date</th><th>Score</th><th>Weight and feedback</th></tr></thead><tbody>{assessments.map(a => <tr key={a.id}><th scope="row">{a.title}</th><td>{a.subject}</td><td>{date(a.heldOn)}</td><td>{a.score ?? "—"} / {a.maxScore}</td><td>{a.weight}{a.feedback && <p className="bw-school-written">{a.feedback}</p>}</td></tr>)}</tbody></table></div> : <Empty title="No published assessments" description="Your school will release results after assessments are finalized." />}

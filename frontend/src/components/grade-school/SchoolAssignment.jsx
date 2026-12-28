@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { schoolApi } from "../../api/grade-school";
 
-export default function SchoolAssignment({ task, registrationId, subject, onClose }) {
+
+export default function SchoolAssignment({ task, send, subject, onClose }) {
   const [attempts,setAttempts] = useState(task.attempts);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -13,7 +13,7 @@ export default function SchoolAssignment({ task, registrationId, subject, onClos
     setError("");
     try {
       const answer = new FormData(form).get("answer");
-      const saved = await schoolApi.answer(registrationId,{assessmentId:task.id,answer});
+      const saved = await send({assessmentId:task.id,answer});
       setAttempts(rows=>[saved,...rows]);
       form.reset();
     } catch (e) {
@@ -23,7 +23,7 @@ export default function SchoolAssignment({ task, registrationId, subject, onClos
   }
   return <article className="bw-school-card">
     <h5>{subject} · {task.title}</h5>
-    <p>{task.closed ? "Closed" : "Due"} {new Date(task.deadline).toLocaleString()} · {task.maxScore} points</p>
+    <p>{task.closed ? "Closed" : "Due"} {new Date(task.deadline).toLocaleString()}{task.maxScore != null && " · "+task.maxScore+" points"}</p>
     <p className="bw-school-written">{task.instructions}</p>
     {!task.closed && <form className="bw-school-form" onSubmit={submit}>
       <label>Your answer<textarea name="answer" required maxLength={8000} disabled={busy}/></label>

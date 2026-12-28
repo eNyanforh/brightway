@@ -35,6 +35,7 @@ export const tvetApi = {
  result:(id,key,enrolmentId,body)=>request(root(id)+`/assessments/${key}/results/${enrolmentId}`,"PUT",body),
  supporter:(id,body)=>request(root(id)+"/supporters","POST",body),
  revokeSupporter:(id,key,expectedVersion)=>request(root(id)+`/supporters/${key}`,"PUT",{expectedVersion,decision:"REVOKE"}),
+ answer:(id,body)=>request(`/my-campus/tvet/enrolments/${encodeURIComponent(id)}/submissions`,"POST",body),
  myReport:(id,signal)=>request(`/my-campus/tvet/enrolments/${id}`,"GET",undefined,signal),
  supporterReport:(id,signal)=>request(`/my-campus/tvet/supporters/enrolments/${id}`,"GET",undefined,signal),
  supporterDecision:(id,body)=>request(`/my-campus/tvet/supporters/${id}`,"PUT",body),

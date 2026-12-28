@@ -7,7 +7,7 @@ import MyCampus from "../components/grade-school/MyCampus";
 import {tvetApi as api} from "../api/tvet";
 import {schoolApi} from "../api/grade-school";
 import {setup,enrolment,assignment,assessment,report} from "./fixtures/tvet";
-vi.mock("../api/tvet",()=>({tvetApi:Object.fromEntries(["setup","configure","start","assign","reassign","training","admissions","enrolments","enrol","status","report","complete","certificate","revokeCertificate","schedule","removeSchedule","createAttendance","attendance","assessment","result","supporter","revokeSupporter","myReport","supporterReport","supporterDecision"].map(k=>[k,vi.fn()]))}));
+vi.mock("../api/tvet",()=>({tvetApi:Object.fromEntries(["answer","setup","configure","start","assign","reassign","training","admissions","enrolments","enrol","status","report","complete","certificate","revokeCertificate","schedule","removeSchedule","createAttendance","attendance","assessment","result","supporter","revokeSupporter","myReport","supporterReport","supporterDecision"].map(k=>[k,vi.fn()]))}));
 vi.mock("../api/grade-school",()=>({schoolApi:{myCampus:vi.fn(),guardians:vi.fn(),myReport:vi.fn(),guardianDecision:vi.fn()}}));
 afterEach(()=>{cleanup();vi.resetAllMocks();});
 const mount=e=>{render(<MemoryRouter>{e}</MemoryRouter>);return userEvent.setup();};
@@ -66,4 +66,18 @@ it("presents TVET intake training, competencies and issued certificate in distin
   expect(within(campus).getByText(/Attempt 1: Competent/)).toBeTruthy();
   await user.click(within(campus).getByRole("button", { name: "Certificate" }));
   expect(within(campus).getByRole("heading", { name: "Automotive Mechanics Certificate" })).toBeTruthy();
+});
+it("submits personal TVET work without creating a competency outcome",async()=>{
+  schoolApi.myCampus.mockResolvedValue({items:[{engine:"TVET",id:enrolment.id,schoolName:"Institute",status:"ACTIVE",studentStatus:"ACTIVE"}]});
+  api.myReport.mockResolvedValue({...report(),writtenWork:[{id:"task",title:"Workshop notes",deadline:"2030-02-01T13:00:00Z",
+    instructions:"List your checks",attempts:[],closed:false}]});
+  api.answer.mockResolvedValue({id:"work",answer:"Check tools",revision:1,submittedAt:"2030-02-01T12:00:00Z"});
+  const u=mount(<MyCampus/>);
+  await u.click(await screen.findByRole("button",{name:"Open my Campus"}));
+  await u.click(await screen.findByRole("button",{name:"Competencies"}));
+  await u.type(screen.getByLabelText("Your answer"),"Check tools");
+  await u.click(screen.getByRole("button",{name:"Submit answer"}));
+  await screen.findByText("Latest submission · Attempt 1");
+  expect(api.answer).toHaveBeenCalledWith(enrolment.id,{assessmentId:"task",answer:"Check tools"});
+  expect(api.result).not.toHaveBeenCalled();
 });

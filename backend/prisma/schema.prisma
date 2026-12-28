@@ -2672,6 +2672,7 @@ model TvetLearner {
  @@unique([campusId,accountId])
 }
 model TvetEnrolment {
+ submissions TvetSubmission[]
  billingCharge BillingCharge?
  id String @id @default(uuid())
  campusId String
@@ -2749,6 +2750,9 @@ model TvetAttendanceRecord {
  @@index([enrolmentId])
 }
 model TvetAssessment {
+ instructions String?
+ deadline DateTime?
+ submissions TvetSubmission[]
  id String @id @default(uuid())
  campusId String
  assignmentId String
@@ -3721,4 +3725,18 @@ model GradeSchoolAttempt {
   submittedAt DateTime
   @@unique([assessmentId,registrationId,revision])
   @@index([campusId,registrationId])
+}
+
+model TvetSubmission {
+  id String @id @default(uuid())
+  campusId String
+  enrolmentId String
+  assessmentId String
+  assessment TvetAssessment @relation(fields:[campusId,assessmentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  enrolment TvetEnrolment @relation(fields:[campusId,enrolmentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  revision Int
+  answer String
+  submittedAt DateTime
+  @@unique([assessmentId,enrolmentId,revision])
+  @@index([campusId,enrolmentId])
 }
