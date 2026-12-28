@@ -93,7 +93,30 @@ link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,deci
         lines: [{ kind: "TUITION", label: "Mechanics", cents: "45050" }] });
       await campus.financeChange(owner.actor, org.id, { engine: "TVET", action: "ISSUE", requestKey: randomUUID(),
         parentId: fee.id, username: student.username, due: "2030-03-31" });
-      assert.equal((await sponsored()).invoices[0].outstanding, "45050");
+      const [invoice] = (await sponsored()).invoices;
+      assert.equal(invoice.outstanding, "45050");
+      const officer = await account("cashier");
+      const membership = await db.organizationMembership.create({ data: { organizationId: org.id,
+        accountId: officer.id, role: "STAFF", permissions: ["organization.campus.billing.manage"] } });
+      const payment = { engine: "TVET", action: "PAYMENT", requestKey: randomUUID(),
+        parentId: invoice.id, reference: "tvet-001", cents: "1200" };
+      const post = (actor, fields = {}) => campus.financeChange(actor, org.id, { ...payment, ...fields });
+      await assert.rejects(post(guardian.actor), { status: 403 });
+      await assert.rejects(post(officer.actor, { cents: "45051" }), { status: 409 });
+      const [receipt, replay] = await Promise.all([post(officer.actor), post(officer.actor)]);
+      assert.deepEqual(receipt, replay);
+      await assert.rejects(post(officer.actor, { requestKey: randomUUID() }), { status: 409 });
+      const statement = (await sponsored()).invoices[0];
+      assert.equal(statement.outstanding, "43850");
+      assert.deepEqual(statement.entries.map(e => e.id), [receipt.id]);
+      for (const key of ["actorId", "reference", "reason"]) assert.ok(!(key in statement.entries[0]));
+      const expired = createCampusService({ prisma: db, now: () => new Date("2030-03-01T00:00:00Z") });
+      await assert.rejects(expired.personalFinance(guardian.actor, org.id, scope), { status: 403 });
+      await db.organizationMembership.update({ where: { id: membership.id }, data: { permissions: [] } });
+      await assert.rejects(post(officer.actor), { status: 403 });
+      await assert.rejects(campus.financeOverview(officer.actor, org.id, { engine: "TVET" }), { status: 403 });
+      assert.equal(await db.virtualCampusAudit.count({ where: { campusId: org.id, actorId: officer.id,
+        action: "FINANCE_PAYMENT", data: { path: ["entryId"], equals: receipt.id } } }), 1);
       assert.deepEqual((await relationships())[0].registrations, []);
       await assert.rejects(tvet.learnerReport(guardian.actor, e1.id, true), { status: 403 });
       parent = await account("parent");

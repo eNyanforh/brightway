@@ -75,7 +75,7 @@ async function runCampus(page, context, training) {
     app.use("/api/v1", createCampusPreviewRoutes({ prisma: db, now, sessions, materialStorage, clientUrl: origin, nodeEnv: "test",
       config: { VIRTUAL_CAMPUS_PREVIEW_ENABLED: "true", VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS: id } }));
     app.use((e, req, res, next) => res.status(e.status || 500).json({ success: false, message: e.message }));
-    server = app.listen(0, "127.0.0.1");
+    server = app.listen(5000, "127.0.0.1");
     await new Promise(resolve => server.once("listening", resolve));
     let current = owner;
     const signIn = async actor => {
@@ -84,13 +84,14 @@ async function runCampus(page, context, training) {
     };
     await signIn(owner);
     await page.route("**/api/**", async route => {
-      const { pathname, search } = new URL(route.request().url());
+      const { pathname } = new URL(route.request().url());
       if (!pathname.startsWith("/api/")) return route.continue();
       // Only Campus traffic uses the real backend. Stub unrelated shell requests.
       if (pathname.endsWith("/auth/me")) return route.fulfill({ json: { success: true, data: { account: { id: current.id, username: current.username, person: { firstName: "Test", lastName: "User" } } } } });
       if (pathname.includes("/organization-workspace/") && pathname.includes("/campus") || pathname.includes("/my-campus")) {
-        const response = await route.fetch({ url: "http://127.0.0.1:" + server.address().port + pathname + search });
-        return route.fulfill({ response });
+        // Use Vite's same-origin proxy like signup-publication. The browser
+        // owns cancellation and cookies even across rapid workspace switches.
+        return route.continue();
       }
       return route.fulfill({ json: { success: true, data: { items: [] } } });
     });
@@ -626,7 +627,13 @@ async function runCampus(page, context, training) {
     })).violations.map(v => [v.id,v.nodes.map(n => n.target)]));
     expect(findings).toEqual([]);
   } finally {
-    if (server) server.close();
+    if (!page.isClosed()) await page.unrouteAll({ behavior: "wait" });
+    if (server) {
+      await new Promise((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+        server.closeAllConnections();
+      });
+    }
     await db.$disconnect();
   }
 }

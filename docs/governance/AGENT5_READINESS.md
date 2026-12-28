@@ -21,7 +21,27 @@ All seven baseline runs passed. [Regression](https://github.com/eNyanforh/bright
 |Money|billing.database.test.js and grade-school.database.test.js cover retry, payment races, pending funds, reversals, consent, revoked access and audit rollback. InstitutionalEntry and platform ledger amounts remain separate.|
 |Retention|check-audit-role.sql checks 20 trigger-protected relations plus six event histories with grant checks. audit-role.database.test.js exercises missing and excessive privileges. Mutable notice timestamps and narrowly permitted purged identity feedback cleanup remain functional. Inspect inherited and assumable roles, cascade deletion and hosted retention separately.|
 
-No blanket security attestation. Check direct requests as well as navigation. Stop promotion on missing history, stale grants, unredacted private fields or any unresolved high or critical finding. Retain S13.06 pending a complete transition inventory and retention review.
+No blanket security attestation. Check direct requests as well as navigation. Stop promotion on missing history, stale grants, unredacted private fields or any unresolved high or critical finding. Keep hosted retention and role verification open.
+
+### Master §23 transition inventory · S13.06 and S14.01
+
+[Fresh and restored PostgreSQL with populated upgrade](https://github.com/eNyanforh/brightway/actions/runs/52391569590/job/162057176737) at 42bd04e3ccb6564e44f09deba7fb2db94bec9168 passed 110 twice, zero skips. The inventory pairs static inspection of backend/src/modules with the corresponding backend/test database journeys. Scoped verification covers the eight §23 categories, recovery, and independent management. It does not establish hosted privileges, human approval, or exhaustive testing of every input combination.
+
+|Transition|Actor and history written in the transaction|Positive and negative evidence|
+|---|---|---|
+|Verification decision|credential.service records review, revision, actor, old/new state and note in CredentialAuditEvent. manual-identity-review.service records actor, target, attempt and states in ManualIdentityAudit. Feedback belongs to the retention-controlled attempt.|credentials and manual-identity-review test races, revoked review, correction history, protected snapshot and attempt purge. Reject arbitrary note edits.|
+|Organization approval or rejection|organization.service appends OrganizationRequestAudit with request, actor, version and decision. Organization-profile and posts services retain the staff actor in OrganizationStaffAudit.|organizations and organization-profile cover conflicting roles, decision races, failed audit rollback, stale edits and revoked staff. Combined journey tests publisher authority.|
+|Name or photo decision|identity-name-change.service and profile-photo-review.service link IdentityNameChangeAudit and ProfilePhotoReviewAudit to request/review, subject and decision.|identity-name-change and profile-photo-review race proof claims and reviewer decisions. Preserve the last approved portrait and roll back failed changes.|
+|Permission change|management-provisioning stores operator, target, capability and prior version in ManagementStaffAudit. organization-staff.service records previous and next grants. campus.service records membership, permission, scope, version and actor in VirtualCampusAudit.|management, organization-staff, campus-foundation and registrar-boundary exercise staff re-entry, conflicting roles, grant and revocation. Reusing an invitation cannot restore old grants.|
+|Billing and reconciliation|billing-core and billing.service append BillingAudit for charge, allocation, payment decision, notice and adjustment linked to ledger sources. institutional-finance appends InstitutionalEntry and FINANCE_* history for entries, review and close.|billing and grade-school race charge and payment requests, retry, reject cross-campus allocation, block self-review, test late notices and rollback. Retain originals on reversal.|
+|Campus activation and enrollment|campus.service records ACTIVATE, PAUSE and RESUME with campus version. Grade School and TVET record REGISTERED or ENROLLED, placement status and linked membership status. degree.service records authorized changes under DEGREE_* actions.|campus, campus-foundation, grade-school and tvet cover activation races, foreign keys, unassigned teachers, duplicate registration, private drafts and repeated stale activation. Check membership event actor, source and version exactly once.|
+|Official messaging|messaging.service writes ManagementAction OFFICIAL_MESSAGE with internal staff, target, request key, reason and saved message while exposing the public platform sender.|messaging verifies the exact stored actor/message, private attachments, connection loss and blocked access.|
+|Moderation and privileged operations|management-cases.service uses recordOperation in management-operations.service for CASE_* with reason, actor and case target. The same writer records account and organization interventions.|management-operations exercises case ownership, moderation conflicts, restricted queues, session revocation, failed history rollback and one removal event.|
+|Recovery and MFA|password-reset.service appends PasswordRecoveryAudit on reset and session revocation. mfa.service and management-auth.service write MfaAudit and ManagementStaffAudit independently.|password-recovery, mfa and management race token or backup use and deny stale access after reset.|
+
+History timestamps are supplied by the database or service clock. The restricted role test checks 20 trigger-backed relations and six additional event histories. Missing cleanup/notification rights fail, as do unexpected destructive and field-specific grants. Event histories without update triggers depend on column privileges. Application actors receive no database credentials. Keep the operational preflight and backup/retention review mandatory.
+
+Server-side authorization coverage includes independent people and staff sessions, issuer scope, tenant and program isolation, assigned classes, reviewer conflicts, expired and withdrawn grants, and denied writes. The cards below pair controls to witnesses. T05 includes a TVET-specific consent, limited balance and suspension check. U06 includes personal statement isolation, cancellation and independent review in campus-foundation. F1–F4 retain full witness requirements for every engine.
 
 ## Performance and capacity · S14.07
 
@@ -42,6 +62,19 @@ The successor adds explicit planner statistics after seeding and two simultaneou
 
 [Browser evidence at the same revision](https://github.com/eNyanforh/brightway/actions/runs/52390453944/job/162053364250) recorded session reads of 58 ms at desktop 1280 and 56 ms at mobile 390 with emulated 4G. Tablet-width 768 and Android-profile 360 on slow 3G measured 435 and 424 ms respectively. At 360 the probe used 4× CPU slowdown. Chromium checked the published post on resize, then a separate same-context probe checked authenticated fetch, offline failure and successful reconnect. The original session then expired and the API returned 401 with no-store. Single samples on emulated links, no physical hardware or full-page timing claim.
 
+### Repeat with transaction reconciliation
+
+[42bd04e3ccb6564e44f09deba7fb2db94bec9168 pilot](https://github.com/eNyanforh/brightway/actions/runs/52391569542/job/162057176692) ran after ANALYZE on the five bulk-loaded tables. All stages met the provisional limits. No throttles, unexpected failures, observed cross-tenant disclosures or missing or duplicate probe effects. Each stage returned exactly three registrations, charges, ledger entries and matching history from six attempts. The earlier stress result remains relevant because shared runners and planner state vary. Do not attribute the entire difference to ANALYZE.
+
+|Sessions|Explore|People|Thread|Roster + denial|Send|Registration retry|
+|---:|---:|---:|---:|---:|---:|---:|
+|10|49|34|19|22|23|78|
+|25|57|34|16|24|22|63|
+|50|65|38|24|29|32|81|
+|100|37|67|35|49|45|114|
+
+[Combined browser job on that SHA](https://github.com/eNyanforh/brightway/actions/runs/52391569542/job/162057177409) failed a desktop receipt check after a detached route.fetch connection reset on GET /my-campus/degrees. The next revision sends Campus requests through the same Vite proxy as signup and closes the loopback listener between journeys. Require six passes and the entire recovery sequence on the successor.
+
 ## Institutional witness sheet · 19 cases pending
 
 Use the complete [case cards and shared procedures](../development/virtual-campus/ROLE_CASES.md) in order on one approved revision. S, T, U identify the three institutions. The middle column identifies related automated checks, with no implied role sign-off. Use backend/test/{grade-school,tvet,campus-foundation,billing}.database.test.js (G, T, C, B), tests/campus/campus-live.mjs (L), and backend/test-support/registrar-boundary.js (R). A control tested on another engine is only a comparator.
@@ -59,23 +92,23 @@ Use the complete [case cards and shared procedures](../development/virtual-campu
 |T02|T retakes and draft isolation, L|Instructor records absence and successive attempts. Verify earlier work survives and another instructor is denied.|
 |T03|T completion and revocation, L|Trainee submits work, sees released results and checks certificate state before and after revocation.|
 |T04|R, T capacity race, B intake unit|Registrar activates one learner and reconciles the intake charge. Repeat after grant withdrawal.|
-|T05|T supporter revocation, G finance comparator|Sponsor and safeguarding lead repeat P1–P3 on TVET records including attempted grade access.|
-|T06|B platform separation, G finance comparator|Finance team repeats F1–F4 on intake statements and checks discounts, receipts and independent reversal.|
+|T05|T consent, statement and supporter revocation|Sponsor and safeguarding lead repeat P1–P3 on TVET records including attempted grade access.|
+|T06|T issue and sponsor statement, B platform separation|Finance team repeats F1–F4 on intake statements and checks discounts, receipts and independent reversal.|
 |U01|C activation and scoped grants|Institution lead enables approved foundation only, grants and removes delegated access and checks tenant separation.|
 |U02|C course and roster boundaries|Academic lead configures the program, section and lecturer. Attempt registration without the registrar grant.|
 |U03|C D14 mixed grant withdrawal|Registrar links applicant, checks placement, term history and approved registration. Revoke register while retaining management.|
 |U04|C private lessons, corrected assessments|Lecturer posts a resource, verifies timetable, attendance and draft visibility. Try an unassigned section.|
 |U05|C invitations, suspension and assessment history|Student accepts invitation, verifies no staff rights and checks own published history only.|
-|U06|C financial link isolation, G finance comparator|Finance lead demonstrates F1–F4 within approved scope. Record unsupported steps as blocked. Keep gated features closed.|
+|U06|C statement, self-review denial and cancellation|Finance lead demonstrates F1–F4 within approved scope. Record unsupported steps as blocked. Keep gated features closed.|
 
 For every role run X1–X3. Log SHA, case, UTC, account alias, grant, device and assistive technology, expected and actual status, state before/after reload, redacted evidence reference, defect ID and institutional/security countersignatures. Require zero wrong-tenant data or side effects, duplicate entries or inaccessible critical steps. Preserve failed cases and retest on the corrected SHA. No real pupils or payments.
 
 ## Release responsibilities and exit conditions
 
 ### A · Engineering
-- [ ] Check all seven runs at the exact candidate. Inspect both Node jobs, fresh, populated upgrade and restored SQL, combined rollback and private file recovery. Investigate any failed assertion or scope drift.
-- [ ] Review the stress result on repeat runs. If still above target, capture planner and pool wait timings on synthetic data. Keep hosted sizing open.
-- [ ] Maintain an action-to-event inventory for S13.06 including implicit transitions, denial effects and cleanup. Confirm S14.01 coverage against each card before closing. One engine's evidence cannot close a different engine's case.
+- [ ] Check all seven runs at the exact candidate. Inspect both Node jobs, fresh, populated upgrade and restored SQL, combined rollback and private file recovery. Investigate any failed assertion or scope drift. The PR body records the exact successor checks.
+- [x] Review the stress result on repeat runs. If still above target, capture planner and pool wait timings on synthetic data. Keep hosted sizing open.
+- [x] Reconcile S13.06 against master §23 and S14.01 against role controls. Institutional execution remains separate.
 
 ### B · Private staging 
 - [ ] After separate owner clearance, infrastructure lead follows [private staging](../../PRIVATE-STAGING.md). Isolate network, DNS, TLS, per-purpose private buckets, restricted runtime, migration role and clean independent recovery targets. Deny public reachability and anonymous object reads.

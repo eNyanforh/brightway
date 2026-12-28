@@ -8,11 +8,11 @@ Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 98/102 (96.1%). Verification 86/102 (84.3%). Human sign-off remains separate.
+Implementation 98/102 (96.1%). Verification 88/102 (86.3%). Human sign-off remains separate.
 
 ### Agent 5 · 28 December 2026
 
-[Engineering, security, performance and role evidence](AGENT5_READINESS.md). 86 V, 12 I, 0 P, 0 N and 4 B. S14.07 earns scoped performance-test credit at 0d9de1afa4daef47cb6346c11cb7607f5bb39274. Three read targets missed at stress. This records execution of the required test, with no capacity or release approval. All remaining I and B rows retain their gates.
+[Engineering, security, performance and role evidence](AGENT5_READINESS.md). 88 V, 10 I, 0 P, 0 N and 4 B. S14.07 earns scoped performance-test credit at 0d9de1afa4daef47cb6346c11cb7607f5bb39274. Three read targets missed at stress. This records execution of the required test, with no capacity or release approval. S13.06 and S14.01 scoped to master §23, server checks and the 19-role control mapping at 42bd04e3ccb6564e44f09deba7fb2db94bec9168. That revision failed a separate combined desktop journey. See the report for the required successor check. All remaining I and B rows retain their gates.
 
 ### Agent 4 · rollback compatibility · 28 December 2026
 
@@ -58,8 +58,8 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 | S10 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S11 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S12 | 8 | 8 | 0 | 0 | 0 | 0 |
-| S13 | 6 | 3 | 3 | 0 | 0 | 0 |
-| S14 | 8 | 4 | 2 | 0 | 0 | 2 |
+| S13 | 6 | 4 | 2 | 0 | 0 | 0 |
+| S14 | 8 | 5 | 1 | 0 | 0 | 2 |
 | DG | 5 | 2 | 2 | 0 | 0 | 1 |
 | IF | 5 | 2 | 2 | 0 | 0 | 1 |
 
@@ -173,8 +173,8 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S13.03 | S13 | Add Opportunity/content oversight, reports and moderation cases. | V | management-operations.database. Four listing types, draft protection, conflicts, stale version, assignment, removal replay and audit count |
 | S13.04 | S13 | Complete official BrightWay messaging controls. | V | Official actor records in messaging test |
 | S13.05 | S13 | Expose operational queues and actionable metrics without turning the MVP into a full BI platform. | I | Reconcile actions and queue counts with operational staff |
-| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | I | Check membership activation events, trigger coverage and restricted-role event grants in AGENT5_READINESS.md. Full transition-to-event coverage review remains open |
-| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | I | Mixed-role, cross-tenant and revoked access tests added. See 19-case mapping in AGENT5_READINESS.md. Confirm remaining role-specific paths independently |
+| S13.06 | S13 | Ensure every sensitive action has an immutable audit trail. | V | Master §23 action and history mapping in AGENT5_READINESS.md. Fresh and restored audit-role, activation and rollback guards. Hosted privilege and retention proof remains S14.06. |
+| S14.01 | S14 | Complete server-side authorization testing across users, organizations, classes, programs and Admin roles. | V | Server-side scope in AGENT5_READINESS.md. Fresh/restored tenant, issuer, class, program, D14 and Admin denial tests. Witness cards remain open. |
 | S14.02 | S14 | Test 2FA, rate limiting, validation, upload security, privacy and contact visibility. | I | Verify hosted upload, scanner and rate policy |
 | S14.03 | S14 | Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET. | V | [Six combined cases](https://github.com/eNyanforh/brightway/actions/runs/52383525163) at 1790f41 on desktop and mobile Chromium. Real Express, PostgreSQL, applicant UI and separate School, Degree and TVET fixtures. Synthetic MFA sessions, mail, evidence processing and organization profile. No hosted or supervised evidence. |
 | S14.04 | S14 | Prove retry/idempotency behavior cannot duplicate billing charges. | V | Billing retry and uniqueness database test |

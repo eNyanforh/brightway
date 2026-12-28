@@ -540,7 +540,16 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
         const finance = await account("finance");
         await db.organizationMembership.create({ data: { organizationId: school.id, accountId: finance.id,
           role: "STAFF", permissions: ["organization.campus.billing.manage"] } });
-        await campus.financeChange(finance.actor, school.id, review);
+        const approve = () => campus.financeChange(finance.actor, school.id, review);
+        const decision = await approve();
+        assert.deepEqual(await approve(), decision);
+        await assert.rejects(campus.personalFinance(one.actor, school.id, { engine, linkId: randomUUID() }), { status: 403 });
+        await db.organizationMembership.updateMany({ where: { organizationId: school.id, accountId: finance.id },
+          data: { permissions: [] } });
+        await assert.rejects(approve(), { status: 403 });
+        await assert.rejects(campus.financeOverview(finance.actor, school.id, { engine }), { status: 403 });
+        assert.equal(await db.virtualCampusAudit.count({ where: { campusId: school.id, actorId: finance.id,
+          action: "FINANCE_DECISION", data: { path: ["proposalId"], equals: cancellation.id } } }), 1);
         assert.equal((await mine()).invoices[0].outstanding, "0");
         assert.equal((await mine()).invoices[0].status, "CANCELLED");
         await assert.rejects(db.degreeAttempt.delete({where:{id:published.attempts[0].id}}),/append-only/);
