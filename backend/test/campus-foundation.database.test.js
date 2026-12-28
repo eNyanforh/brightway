@@ -526,6 +526,13 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       assert.deepEqual(offPage.sittings.map(row => row.id),[sitting.id]);
       assert.deepEqual((await campus.degreeDashboard(two.actor,school.id)).sittings,[]);
       await issue("cancelSitting",{id:sitting.id,offeringId},dean.actor);
+      for (const [action,title] of [["sitting","An examination has been scheduled."],["cancelSitting","An examination has been cancelled."]]) {
+        const recipients = await db.platformNotification.findMany({
+          where:{eventKey:"degree:"+action+":"+sitting.id+":0"},
+          select:{recipientId:true,title:true,href:true},
+        });
+        assert.deepEqual(recipients,[{recipientId:one.id,title,href:"/learning?view=campus"}]);
+      }
       const holiday = {termId,name:"Break",category:"HOLIDAY",start:"2030-02-01T00:00:00Z",end:"2030-02-02T00:00:00Z"};
       await assert.rejects(issue("window",holiday,one.actor),{status:403});
       const event = await issue("window",holiday);
