@@ -38,6 +38,9 @@ enum PersonGender {
 }
 
 model Account {
+  financeActions InstitutionalEntry[] @relation("financeActor")
+  financeStatements InstitutionalEntry[] @relation("financeLearner")
+  financeConsents InstitutionalEntry[] @relation("financeSponsor")
   seats ChallengeSeat[]
   degreeReports DegreeReport[]
   degreeStudentRows DegreeStudent[]
@@ -2174,6 +2177,7 @@ model ProductAvailability {
 }
 
 model VirtualCampus {
+  institutionalEntries InstitutionalEntry[]
   configurationStatus CampusConfigurationStatus @default(NOT_CONFIGURED)
   engineConfigurations CampusEngineConfiguration[]
   permissionGrants CampusPermissionGrant[]
@@ -3743,4 +3747,46 @@ model TvetSubmission {
   submittedAt DateTime
   @@unique([assessmentId,enrolmentId,revision])
   @@index([campusId,enrolmentId])
+}
+
+// Institutional records never settle BrightWay platform charges.
+enum InstitutionalAction {
+  SCHEDULE
+  ISSUE
+  PAYMENT
+  REVERSE
+  CREDIT
+  CANCEL
+  GRANT
+  REVOKE
+}
+
+model InstitutionalEntry {
+  id String @id @default(uuid())
+  campusId String
+  campus VirtualCampus @relation(fields:[campusId], references:[organizationId], onDelete:Restrict, onUpdate:Restrict)
+  actorId String
+  actor Account @relation("financeActor", fields:[actorId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  learnerId String?
+  learner Account? @relation("financeLearner", fields:[learnerId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  sponsorId String?
+  sponsor Account? @relation("financeSponsor", fields:[sponsorId], references:[id], onDelete:Restrict, onUpdate:Restrict)
+  engine CampusEngine
+  action InstitutionalAction
+  requestKey String
+  fingerprint String
+  parentId String?
+  parent InstitutionalEntry? @relation("financeSource",fields:[campusId,parentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  children InstitutionalEntry[] @relation("financeSource")
+  currency String? @db.VarChar(3)
+  cents BigInt?
+  reference String?
+  details Json
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,actorId,requestKey])
+  @@unique([campusId,reference])
+  @@index([campusId,parentId])
+  @@index([campusId,engine,learnerId,createdAt])
+  @@index([campusId,sponsorId,action])
 }

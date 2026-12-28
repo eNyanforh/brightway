@@ -1,3 +1,4 @@
+import { createCampusService } from "../../backend/src/modules/campus/campus.service.js";
 import { createRequire } from "node:module";
 import { test, expect } from "@playwright/test";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -10,7 +11,7 @@ import { createCampusPreviewRoutes } from "../../backend/src/modules/campus/camp
 import { seedOrganizationProfile } from "../../backend/test-support/organization-profile-seed.js";
 
 test("activate campus, invite a learner and accept without acquiring staff access", async ({ page, context }) => {
-  test.setTimeout(120000);
+  test.setTimeout(210000);
   const connectionString = process.env.TEST_DATABASE_URL;
   const target = new URL(connectionString);
   if (process.env.GITHUB_ACTIONS !== "true" || target.hostname !== "127.0.0.1" || target.pathname !== "/brightway_campus_browser_test") throw Error("Isolated Actions database required");
@@ -113,7 +114,15 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     // campus responses are used for the grade book or the roster.
     const root = `http://127.0.0.1:${server.address().port}/api/v1/organization-workspace/${id}/campus`;
     const api = async (path, data, method = "POST", denied = false) => {
-      const response = await page.request.fetch(root + path, { method, headers: { Origin: origin }, data });
+      const send = () => page.request.fetch(root + path, { method, headers: { Origin: origin }, data });
+      let response = await send();
+      if (response.status() === 429) {
+        const seconds = Number(response.headers()["retry-after"]);
+        expect(seconds).toBeGreaterThan(0);
+        expect(seconds).toBeLessThanOrEqual(60);
+        await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+        response = await send();
+      }
       const result = await response.json();
       if (denied) {
         expect(response.status(), path).toBe(403);
@@ -150,12 +159,51 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     const registration = await school("registrations", input);
     expect((await school("registrations", input)).id).toBe(registration.id);
     await school("registrations/" + registration.id + "/status", { status: "ACTIVE", expectedVersion: 1 }, "PUT");
+    const officer = await account("finance");
+    const financeInvitation = await staff.invite(owner.id, owner.sessionId, id, {
+      username: officer.username, permissions: [], idempotencyKey: randomUUID(),
+      expectedStaffVersion: (await db.organization.findUniqueOrThrow({ where: { id } })).staffVersion,
+    });
+    await staff.respond(officer.id, officer.sessionId, financeInvitation.id, { expectedVersion: 1, decision: "ACCEPT" });
+    const financeMember = await db.organizationMembership.findFirstOrThrow({ where: { accountId: officer.id, organizationId: id } });
+    await createCampusService({ prisma: db, now }).setPermission(owner.actor, id, financeMember.id, {
+      expectedVersion: (await db.virtualCampus.findUniqueOrThrow({ where: { organizationId: id } })).version,
+      expectedGrantVersion: 0, scope: "CAMPUS", permission: "organization.campus.billing.manage", enabled: true,
+    });
+    await signIn(officer);
+    await page.goto(`/campus/${id}/billing`);
+    await page.getByRole("button", { name: "Institutional fees and receipts" }).click();
+    const finance = page.locator(".bw-institutional");
+    await finance.getByText("New fee schedule").click();
+    await finance.getByLabel("Academic year").fill("2029–2030");
+    await finance.getByLabel("Term", { exact: true }).fill("First semester");
+    await finance.getByLabel("Valid from").fill("2026-01-01");
+    await finance.getByLabel("Valid through").fill("2030-03-31");
+    await finance.getByLabel("Description").fill("School tuition");
+    await finance.getByLabel("Amount").fill("1200.05");
+    await finance.getByRole("button", { name: "Save fee schedule" }).click();
+    await finance.locator("summary").filter({ hasText: "Issue invoice" }).click();
+    await finance.getByLabel("Learner username").fill(learner.username);
+    await finance.getByLabel("Due date").fill("2030-02-28");
+    page.once("dialog", dialog => dialog.accept());
+    await finance.getByRole("button", { name: "Issue invoice" }).click();
+    await finance.locator("summary").filter({ hasText: "Record manual payment" }).click();
+    const paymentForm = finance.locator("form").filter({ hasText: "Payment reference" });
+    await paymentForm.getByLabel("Amount").fill("200.04");
+    await paymentForm.getByLabel("Payment reference").fill("SYNTHETIC-" + id);
+    page.once("dialog", dialog => dialog.accept());
+    await paymentForm.getByRole("button", { name: "Record manual payment" }).click();
+    await expect(finance.getByText("Outstanding · LRD 1000.01")).toBeVisible();
     await signIn(teacher);
     expect((await school(roster, undefined, "GET")).students).toHaveLength(1);
     const schoolTask = await school("assessments",{offeringId:offering.id,title:"Number patterns",maxScore:10,weight:10,
       heldOn:"2030-02-01",instructions:"Explain the next term",deadline:"2030-02-01T12:00:00Z"});
     await signIn(learner);
     await page.goto("/learning?view=campus");
+    await page.getByRole("button", { name: "Institutional fees and receipts" }).click();
+    await expect(finance.getByText("Outstanding · LRD 1000.01")).toBeVisible();
+    await expect(finance.getByText(/^Receipt /)).toBeVisible();
+    await expect(finance.getByText("Record manual payment")).toHaveCount(0);
     await page.getByRole("button",{name:"Open my Campus"}).click();
     await page.getByRole("button",{name:"Assessments",exact:true}).click();
     await expect(page.getByText("Explain the next term")).toBeVisible();

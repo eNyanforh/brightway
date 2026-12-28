@@ -1,3 +1,4 @@
+import InstitutionalFinance from "../components/billing/InstitutionalFinance";
 import DegreeAssessments from "./DegreeAssessments";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -423,6 +424,7 @@ function Dashboard({ data, id, busy, save, changePage }) {
     {data.activity?.length > 0 && <details><summary>Recent administrative activity</summary>
       {data.activity.map(event => <p key={event.id}>{event.action.slice(7).replaceAll("_"," ")} · {new Date(event.createdAt).toLocaleString()}</p>)}</details>}
     {data.me && <p>{data.me.number} · {data.me.curriculum.program.name} · {data.me.curriculum.level}</p>}
+    {data.me && <InstitutionalFinance campusId={id} engine="HIGHER_EDUCATION" />}
     {data.me && data.transcript?.length > 0 && <section>
       <h2>My academic record</h2>
       {data.transcript.map(({id,offering:{term,course},results:[current,...prior]})=><article key={id}>

@@ -1,3 +1,4 @@
+import { institutionalFinance } from "./institutional-finance.js";
 import { degreeService, hasDegreeAssignment } from "./degree.service.js";
 import { studentInvitations } from "./student-invitations.js";
 import { campusAreas } from "../../../../shared/campus-workspace.mjs";
@@ -171,6 +172,7 @@ export function createCampusService({ prisma, now = () => new Date(), materialSt
     },
     // Internal service boundary, never exposed as an HTTP response.
     authorize: access,
+    ...institutionalFinance({ transaction, access, now }),
     ...degreeService({ transaction, now, materialStorage }),
     ...studentInvitations({ transaction, access, now }),
     async workspace(actor, organizationId, section = "overview") {

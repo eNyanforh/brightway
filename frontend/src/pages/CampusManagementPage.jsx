@@ -1,3 +1,4 @@
+import InstitutionalFinance from "../components/billing/InstitutionalFinance";
 import StudentInvitations from "../components/organizations/StudentInvitations";
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
@@ -36,7 +37,7 @@ export function CampusManagement({ id, section }) {
       {['grade-school', 'tvet'].includes(section) && <AcademicArea id={id} engine={section === 'tvet' ? 'TVET' : 'GRADE_SCHOOL'} data={data} />}
       {section === 'enrollment' && <><p>Admission acceptance and institutional enrollment are separate steps.</p>{data.organizationPermissions.includes('organization.admissions.review') && <OrganizationAdmissions organization={data.organization} />}<div className="bw-cm-cards">{Object.entries(data.enginePermissions).filter(([, p]) => p.includes(academics)).map(([engine]) => <article key={engine}><h2>{names[engine]} enrollment</h2><Link to={`/campus/${id}/${engine === 'HIGHER_EDUCATION' ? 'degree' : engine === 'TVET' ? 'tvet' : 'grade-school'}?module=${engine === 'TVET' ? 'learners' : 'students'}`}>Manage registrations and relationships</Link><StudentInvitations id={id} engine={engine} /></article>)}</div></>}
       {section === 'staff' && <>{data.organizationPermissions.includes('organization.members.manage') && <OrganizationWorkspacePage section="staff" embedded />}{data.permissions.includes(manage) && <CampusGrants id={id} data={data} />}</>}
-      {section === 'billing' && <CampusBilling campusId={id} />}
+      {section === 'billing' && <><InstitutionalFinance campusId={id} engines={data.campus.enabledEngines} /><CampusBilling campusId={id} /></>}
       {section === 'announcements' && <CampusSetupOverview organization={data.organization} section="announcements" />}
       {section === 'reports' && <>{data.canGrant && <Link to={`/campus/${id}/administration`}>Campus administration</Link>}<div className="bw-cm-cards">{Object.entries(data.enginePermissions).filter(([, p]) => p.includes(academics)).map(([engine]) => <article key={engine}><h2>{names[engine]} reports</h2><Link to={`/campus/${id}/${engine === 'HIGHER_EDUCATION' ? 'degree' : engine === 'TVET' ? 'tvet' : 'grade-school'}?module=${engine === 'TVET' ? 'certificates' : 'reports'}`}>Open official records</Link></article>)}</div>{data.permissions.includes(manage) && <CampusSettings id={id} data={data} onChange={reload} />}</>}
       </main></div>}

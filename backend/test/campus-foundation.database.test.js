@@ -449,6 +449,17 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
         assert.equal("reason" in transcript[0].results[0],false);
         assert.deepEqual((await campus.degreeDashboard(two.actor,school.id)).transcript,[]);
         assert.equal((await campus.degreeDashboard(owner.actor,school.id)).transcript,undefined);
+        const engine = "HIGHER_EDUCATION";
+        const change = fields => campus.financeChange(owner.actor, school.id, { engine, requestKey: randomUUID(), ...fields });
+        const fee = await change({ action: "SCHEDULE", year: "2030", term: "Spring", programId: program.id,
+          effective: "2030-01-01", until: "2030-03-31", currency: "USD", lines: [{ kind: "REGISTRATION", label: "Lab", cents: "1000" }] });
+        const invoice = await change({ action: "ISSUE", parentId: fee.id, username: await username(one), due: "2030-03-31" });
+        const mine = () => campus.personalFinance(one.actor, school.id, { engine });
+        assert.equal((await mine()).invoices[0].id, invoice.id);
+        assert.deepEqual((await campus.personalFinance(two.actor, school.id, { engine })).invoices, []);
+        await change({ action: "CANCEL", parentId: invoice.id, reason: "Reissue with corrected charges" });
+        assert.equal((await mine()).invoices[0].outstanding, "0");
+        assert.equal((await mine()).invoices[0].status, "CANCELLED");
         await assert.rejects(db.degreeAttempt.delete({where:{id:published.attempts[0].id}}),/append-only/);
         await assert.rejects(db.degreeResult.update({where:{id:original.id},data:{grade:"F"}}),/append-only/);
       });

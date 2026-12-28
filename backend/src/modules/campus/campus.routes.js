@@ -42,6 +42,12 @@ export function createCampusRoutes({ campus, sessions, clientUrl, nodeEnv, isEna
   router.post(path + "/onboarding/complete", write, handle((r, a) => campus.completeOnboarding(a, r.params.organizationId, r.body)));
   // Academic, learner, announcement and billing APIs are not part of Stage 1.
   if (lifecycleOnly) return router;
+  const finance = path + "/institutional-finance";
+  router.get(finance, read, limiter, handle((r, a) => campus.financeOverview(a, r.params.organizationId, r.query)));
+  router.post(finance, write, handle((r, a) => campus.financeChange(a, r.params.organizationId, r.body)));
+  router.get(finance + "/access", read, limiter, handle((r, a) => campus.financeAccess(a, r.params.organizationId, r.query)));
+  router.get(finance + "/statement", read, limiter, handle((r, a) => campus.personalFinance(a, r.params.organizationId, r.query)));
+  router.post(finance + "/consent", write, handle((r, a) => campus.financeConsent(a, r.params.organizationId, r.body)));
   const degree = path + "/degree";
   router.get(degree, [...read, limiter], handle((r, a) => campus.degreeDashboard(a, r.params.organizationId, r.query)));
   router.get(degree + "/rooms/:section", [...read, limiter], handle((r, a) => campus.degreeRoom(a, r.params.organizationId, r.params.section)));

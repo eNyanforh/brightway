@@ -69,11 +69,22 @@ test("Sprint 11 SQL: TVET enrolment, competencies, completion and certificates",
         await assert.rejects(tvet.supporterDecision(guardian.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" }), { status: 403 });
       } finally { await setLearner("ACTIVE"); }
 link=await tvet.supporterDecision(guardian.actor,link.id,{expectedVersion:1,decision:"CONFIRM"});
+      const scope = { engine: "TVET", linkId: link.id };
+      const sponsored = () => campus.personalFinance(guardian.actor, org.id, scope);
+      await assert.rejects(sponsored(), { status: 403 });
+      await campus.financeConsent(student.actor, org.id, { ...scope, action: "GRANT", expires: "2030-03-01T00:00:00Z", requestKey: randomUUID() });
+      const fee = await campus.financeChange(owner.actor, org.id, { engine: "TVET", action: "SCHEDULE", requestKey: randomUUID(),
+        year: "2030", term: "Spring", effective: "2030-01-01", until: "2030-03-31", programId: p.id, currency: "USD",
+        lines: [{ kind: "TUITION", label: "Mechanics", cents: "45050" }] });
+      await campus.financeChange(owner.actor, org.id, { engine: "TVET", action: "ISSUE", requestKey: randomUUID(),
+        parentId: fee.id, username: student.username, due: "2030-03-31" });
+      assert.equal((await sponsored()).invoices[0].outstanding, "45050");
       assert.deepEqual((await relationships())[0].registrations.map(item => item.id), [e1.id]);
       await setLearner("SUSPENDED");
       try {
         assert.deepEqual(await relationships(), []);
         await assert.rejects(tvet.learnerReport(guardian.actor, e1.id, true), { status: 403 });
+        await assert.rejects(sponsored(), { status: 403 });
       } finally { await setLearner("ACTIVE"); }
 
       att=await tvet.createAttendance(teacher.actor,org.id,{assignmentId:a1.id,heldOn:"2030-02-01",startsAt:480});await assert.rejects(tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:true,records:[{enrolmentId:e1.id,status:"ABSENT"}]}),{status:400});att=await tvet.attendance(teacher.actor,org.id,att.id,{expectedVersion:1,finalize:false,records:[{enrolmentId:e1.id,status:"ABSENT"},{enrolmentId:e2.id,status:"PRESENT"}]});assert.equal((await tvet.learnerReport(guardian.actor,e1.id,true)).attendance.length,0);assert.equal(await db.platformNotification.count({where:{eventKey:{startsWith:"tvet-absence:"},recipientId:guardian.id}}),0);

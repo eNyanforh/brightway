@@ -48,3 +48,8 @@ export const campusApi = {
   publish: (id, body) => request(path(id) + "/announcements", "POST", body),
   withdraw: (id, announcementId, expectedVersion) => request(path(id) + "/announcements/" + encodeURIComponent(announcementId) + "/withdraw", "POST", { expectedVersion }),
 };
+
+export function institutionalFinance(id, endpoint, query, body, signal) {
+  const url = path(id) + "/institutional-finance" + endpoint;
+  return body ? request(url, "POST", body, signal) : request(url + "?" + new URLSearchParams(query), "GET", undefined, signal);
+}

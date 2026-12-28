@@ -1,3 +1,6 @@
+import express from "express";
+import { createSessionService, tokenHash } from "../src/modules/auth/session.service.js";
+import { createCampusRoutes } from "../src/modules/campus/campus.routes.js";
 import { clearCampusFoundation } from "../test-support/campus-cleanup.js";
 import { clearBilling } from "../test-support/billing-cleanup.js";
 import test from "node:test";
@@ -22,8 +25,9 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
     const a = await db.account.create({ data: { username, email: username + "@example.invalid", emailVerifiedAt: now(), passwordHash: "synthetic", person: { create: { firstName: "Synthetic", lastName: label } } } });
     accounts.push(a.id); people.push(a.personId);
     await db.mfaFactor.create({ data: { accountId: a.id, enabled: true, encryptedSecret: "test-only", windowStart: now(), version: 1 } });
-    const session = await db.session.create({ data: { accountId: a.id, tokenHash: randomUUID(), expiresAt: new Date("2031-01-01"), mfaVersion: 1, mfaVerifiedAt: now() } });
-    return { ...a, actor: { accountId: a.id, sessionId: session.id } };
+    const token = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+    const session = await db.session.create({ data: { accountId: a.id, tokenHash: tokenHash(token), expiresAt: new Date("2031-01-01"), mfaVersion: 1, mfaVerifiedAt: now() } });
+    return { ...a, token, actor: { accountId: a.id, sessionId: session.id } };
   }
   async function organization(owner) {
     const name = "Synthetic School " + randomUUID().slice(0, 8), assignedAgentId = accounts.find(id => id !== owner.id), decidedById = accounts.find(id => id !== owner.id && id !== assignedAgentId);
@@ -222,6 +226,76 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await closed.submit(teacher.actor,org.id,"assessments",id,{...draft,expectedVersion:2,finalize:true});
       assert.equal(JSON.stringify(await closed.learnerReport(student.actor,r1.id)).includes("Well reasoned"),true);
       assert.equal(JSON.stringify(await closed.learnerReport(second.actor,r2.id)).includes("Well reasoned"),false);
+    });
+    await t.test("institutional statements, payment races, receipts, consent and HTTP isolation", async () => {
+      const engine = "GRADE_SCHOOL", scope = { engine };
+      const change = (body, actor = owner.actor, id = org.id) => campus.financeChange(actor, id, { engine, requestKey: randomUUID(), ...body });
+      const platform = () => db.billingLedgerEntry.count();
+      const count = await platform();
+      const fee = await change({ action: "SCHEDULE", year: "2030", term: "A", effective: "2030-01-01", until: "2030-05-01",
+        currency: "LRD", lines: [{ kind: "TUITION", label: "Tuition", cents: "10001" }, { kind: "OTHER", label: "Lab", cents: "2" }] });
+      const issue = { action: "ISSUE", requestKey: randomUUID(), username: student.username, due: "2030-02-28", parentId: fee.id };
+      const invoice = await change(issue);
+      assert.deepEqual(await change(issue), invoice);
+      await assert.rejects(change(issue, owner.actor, abroad.id), { status: 403 });
+      await assert.rejects(change({ ...issue, due: "2030-03-01" }), { status: 409 });
+      const personal = async (who = student, query = scope) => (await campus.personalFinance(who.actor, org.id, query)).invoices;
+      assert.deepEqual(await personal(second), []);
+      assert.equal((await personal())[0].outstanding, "10003");
+      const pay = { action: "PAYMENT", parentId: invoice.id, reference: "test01", cents: "6002", requestKey: randomUUID() };
+      await assert.rejects(change(pay, teacher.actor), { status: 403 });
+      for (const cents of ["0", "-1", "0.1", 0.1]) await assert.rejects(change({ ...pay, cents }), { status: 400 });
+      const race = [pay, { ...pay, reference: "test02", requestKey: randomUUID() }];
+      const results = await Promise.allSettled(race.map(p => change(p)));
+      assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+      const winner = results.findIndex(r => r.status === "fulfilled");
+      const receipt = results[winner].value;
+      assert.deepEqual(await change(race[winner]), receipt);
+      const [partial] = await personal();
+      assert.equal(partial.outstanding, "4001");
+      assert.equal(partial.entries[0].id, receipt.id);
+      assert.equal(partial.entries[0].reference, undefined);
+      await assert.rejects(db.institutionalEntry.update({ where: receipt, data: { cents: 1n } }), /immutable/);
+      await change({ action: "REVERSE", parentId: receipt.id, reason: "Duplicate deposit" });
+      assert.equal((await personal())[0].outstanding, "10003");
+      await change({ action: "CREDIT", parentId: invoice.id, cents: "3", reason: "Correction" });
+      await change({ action: "PAYMENT", parentId: invoice.id, cents: "10000", reference: "final" });
+      assert.equal((await personal())[0].status, "SETTLED");
+      await assert.rejects(change({ action: "CANCEL", parentId: invoice.id, reason: "Invalid" }), { status: 409 });
+      assert.equal(await platform(), count);
+      const sponsor = await account("sponsor");
+      const relationship = await school.linkGuardian(owner.actor, org.id, { studentId: r1.studentId, username: sponsor.username, relationship: "Sponsor" });
+      await school.guardianDecision(sponsor.actor, relationship.id, { expectedVersion: 1, decision: "CONFIRM" });
+      const query = { engine, linkId: relationship.id };
+      const grant = { ...query, action: "GRANT", requestKey: randomUUID(), expires: "2030-02-01T12:01:00Z" };
+      await assert.rejects(personal(sponsor, query), { status: 403 });
+      await assert.rejects(campus.financeConsent(second.actor, org.id, grant), { status: 403 });
+      const permission = await campus.financeConsent(student.actor, org.id, grant);
+      assert.equal((await personal(sponsor, query))[0].id, invoice.id);
+      await assert.rejects(personal(guardian, query), { status: 403 });
+      const laterService = createCampusService({ prisma: db, now: () => new Date(grant.expires) });
+      await assert.rejects(laterService.personalFinance(sponsor.actor, org.id, query), { status: 403 });
+      await campus.financeConsent(student.actor, org.id, { engine, requestKey: randomUUID(), action: "REVOKE", parentId: permission.id });
+      await assert.rejects(personal(sponsor, query), { status: 403 });
+      await campus.financeConsent(student.actor, org.id, { ...grant, requestKey: randomUUID() });
+      await school.guardianDecision(sponsor.actor, relationship.id, { expectedVersion: 2, decision: "REVOKE" });
+      await assert.rejects(personal(sponsor, query), { status: 403 });
+      const app = express();
+      app.use(express.json(), createCampusRoutes({ campus, sessions: createSessionService({ prisma: db, now }),
+        clientUrl: "http://localhost:5173", nodeEnv: "test", isEnabledFor: id => id === org.id }));
+      app.use((error, req, res, next) => res.status(error.status || 500).end());
+      const server = app.listen(0, "127.0.0.1");
+      try {
+        await new Promise(resolve => server.once("listening", resolve));
+        const base = "http://127.0.0.1:" + server.address().port + "/organization-workspace/" + org.id + "/campus/institutional-finance";
+        const get = (user, suffix = "") => fetch(base + suffix + "?engine=" + engine, { headers: { cookie: "brightway_session=" + user.token } });
+        assert.equal((await get(student)).status, 403);
+        const response = await get(owner);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("cache-control"), "no-store");
+        assert.equal((await response.json()).data.invoices[0].id, invoice.id);
+        assert.equal((await get(student, "/statement")).status, 200);
+      } finally { server.close(); }
     });
     await t.test("suspension revokes student access",async()=>{
       const member = await db.gradeSchoolStudent.findUnique({ where: { id: r1.studentId } });
