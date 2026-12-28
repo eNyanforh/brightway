@@ -73,7 +73,7 @@ export async function seed(cfg, put) {
     const credentials=createCredentialService({...config,storage:{check(){},async put(k,b){put("bw-photo",k,b);}},process:async bytes=>({bytes,contentType:"application/pdf"})});
   const person = owner.personId;
   let saved = await profiles.patch(person, profilePatchSchema.parse({ expectedVersion: 0, changes: {
-    contact: { phoneNumber: "+231770000000" }, location: { locality: "City" }, headline: "Developer",
+    contact: { phoneNumber: "+231770000000" }, location: { region: "Montserrado", locality: "Monrovia" }, headline: "Developer",
     careerField: { mode: "EXPLORING" }, skills: ["Communication"], interests: ["Career Development"],
   } }));
   assert.equal(saved.version, 1);
@@ -103,6 +103,7 @@ export async function seed(cfg, put) {
     saved=await profiles.read(person);
   }
   if(owner!==member) continue;
+  assert(saved.completion.complete);
   const profile=saved,prisma=db;
   const policy=reviewPolicy();
   const storage={check(){},async put(k,b){put("bw-identity",k,b);}};

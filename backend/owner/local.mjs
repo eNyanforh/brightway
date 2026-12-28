@@ -130,6 +130,38 @@ if(command==="check"){
     }
     assert((await request(origin+"/api/v1/health")).ok);
     assert.equal((await request(origin+"/api/v1/auth/me")).status,401);
+    for(const alias of ["member","root","student","school"]){
+      const management=alias==="root";
+      const {username,password,secret}=cfg.users[alias];
+      const prefix=management?"/management/auth":"/auth";
+      const jar=new Map();
+      const call=async(path,body)=>{
+        const response=await request(origin+"/api/v1"+path,{
+          headers:{Origin:origin,"Content-Type":"application/json",Cookie:[...jar].map(([key,value])=>key+"="+value).join("; ")},
+          method:body?"POST":"GET",body:body&&JSON.stringify(body)
+        });
+        for(const line of response.headers.getSetCookie()){
+          const pair=line.split(";")[0], pos=pair.indexOf("=");
+          jar.set(pair.slice(0,pos),pair.slice(pos+1));
+        }
+        return response;
+      };
+      assert((await call(prefix+"/login",{identifier:username,password})).ok,alias+" password");
+      assert.equal((await call(prefix+"/me")).status,401);
+      const code=totp(secret, BigInt(Math.floor(Date.now()/30000)));
+      assert((await call(prefix+(management?"/verify":"/mfa/verify-login"),{code})).ok,alias+" MFA");
+      assert((await call(prefix+"/me")).ok,alias+" session");
+      if(alias==="student"){
+        const degrees=await call("/my-campus/degrees");
+        assert(degrees.ok && (await degrees.text()).includes(cfg.schools.college),"Degree discovery");
+      }
+      if(alias==="school"||alias==="member"){
+        const workspace=await call("/organization-workspace/"+cfg.schools.school+"/campus");
+        assert.equal(workspace.status,alias==="school"?200:403);
+      }
+      assert((await call(prefix+"/logout",{})).ok);
+      console.log("Login, MFA and logout passed",alias);
+    }
     console.log("Local proxy and unauthenticated denial passed");
   } finally {close();}
 }
