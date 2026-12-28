@@ -1,3 +1,7 @@
+# Agent 3 · frozen acceptance
+
+Verify lint, live stream limits, six HTTP discovery queries, reconnection and blocked access on the current head. Check PostgreSQL twice and the populated upgrade. Reconcile remaining S07.02 and S14.05 evidence and retain S14.03 and S14.07 until full scope is demonstrated. No hosted operations authorized. See the PR body for exact latest results.
+
 # Agent 3 · D14 and integration acceptance
 
 Inspect all seven head runs on #246. Check mixed Degree access after registrar revocation, expired signup session, historical staff audit immutability, build and hook warnings. Next reconcile outstanding S05, S06 and S14 evidence. Use MVP_REQUIREMENTS.md for remaining individual gaps and RECOVERY.md and ROLE_CASES.md for hosted and institutional procedures. No merge, deployment, payments or scope changes.

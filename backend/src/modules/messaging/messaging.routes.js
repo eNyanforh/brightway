@@ -43,15 +43,33 @@ export function createMessagingRoutes({ messaging, notifications, sessions, auth
     try {
       q = parse(z.strictObject({ conversationId: id.optional(), organizationId: id.optional() }), req.query);
       if ((streams.get(key) || 0) >= 4) throw fail(429, "Too many live messaging tabs are open.");
-      previous = await messaging.snapshot(actor, q);
-    } catch (e) { return next(e.status ? e : fail(503, "Live updates are temporarily unavailable.")); }
+    } catch (e) { return next(e); }
+    // Count pending opens as well as live tabs. A disconnect can arrive while
+    // the first authorization snapshot is still waiting for the database.
+    if (res.destroyed) return;
     streams.set(key, (streams.get(key) || 0) + 1);
+    let closed = false, timer, pending = false, ticks = 0, notificationHash;
+    const release = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(timer);
+      const remaining = streams.get(key) - 1;
+      if (remaining) streams.set(key, remaining);
+      else streams.delete(key);
+    };
+    res.once("close", release);
+    const finish = () => { release(); res.end(); };
+    try {
+      previous = await messaging.snapshot(actor, q);
+    } catch (e) {
+      if (closed) return;
+      release();
+      return next(e.status ? e : fail(503, "Live updates are temporarily unavailable."));
+    }
+    if (closed) return;
     res.set({ "Content-Type": "text/event-stream", "Connection": "keep-alive", "X-Accel-Buffering": "no" }); res.flushHeaders();
     const emit = (name, data = {}) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
     emit("sync");
-    let closed = false, timer, pending = false, ticks = 0, notificationHash;
-    const finish = () => { if (closed) return; closed = true; clearInterval(timer); streams.set(key, Math.max(0, (streams.get(key) || 1) - 1)); res.end(); };
-    req.on("close", finish);
     timer = setInterval(async () => {
       if (pending || closed) return;
       pending = true;
@@ -67,6 +85,7 @@ export function createMessagingRoutes({ messaging, notifications, sessions, auth
         }
         if (!actor.staffId && !q.organizationId && ticks % 5 === 0) {
           const inbox = await notifications.list(actor);
+          if (closed) return;
           const hash = JSON.stringify(inbox.items.map(n => [n.id, n.readAt]));
           if (notificationHash !== undefined && hash !== notificationHash) { emit("notification:new"); emit("notification:read"); }
           notificationHash = hash;

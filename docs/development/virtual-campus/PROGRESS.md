@@ -1,3 +1,9 @@
+# Agent 3 · HTTP discovery and reconnect
+
+At 6e734b87ab8d121b33ef8ed2433fc0b7fc097e5f, Campus PostgreSQL 52377026243 passed 109 twice and the populated upgrade preserved the reviewer capability, staff version, historical action and student. Mixed-role Degree registration revocation passed. The Node 24 frontend suite passed 534 but lint failed in BrightWay 52377026265 and Campus browser 52377026268. The access-loss callback belonged in SchoolStudents, not AcceptedAdmissionPicker. Earlier results remain historical.
+
+Next revision fixes the callback scope. S07.02, S14.03 and S14.05 now exercise a loopback Express server, real synthetic session cookies and PostgreSQL in backend/test/learning.database.test.js, backend/test-support/global-journey.js and discovery-stream.js. Cover discovery, typing, disconnect, reconnect and bilateral block, including stale stream and conversation URLs. In backend/src/modules/messaging/messaging.routes.js reserve tab capacity before asynchronous authorization and release on failure or disconnect. Regression in backend/test/messaging.routes.test.js. Verify these claims in fresh and restored runs before credit. Check all seven workflows including management browser. No changes to the release gates.
+
 # Agent 3 · stabilization and D14
 
 At aa47a7b3c86d5e5ec6cf65257ac583687a7597c9, Node 22.23.3 and 24.22.1 (52375579572) each passed 522 backend, 533 frontend and 108 PostgreSQL tests. The 59 backend skips require a database and the dedicated run had zero skips. Prisma, build and audits passed. Campus PostgreSQL 52375579614 verified the 13 schema-local triggers, restricted role preflight, fresh and restored 108/108 each, populated student upgrade. No migration changed. No hosted recovery or application rollback sign-off.

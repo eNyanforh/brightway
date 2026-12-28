@@ -1,3 +1,4 @@
+import { discoveryStream } from "./discovery-stream.js";
 import { createLearningService } from "../src/modules/learning/learning.service.js";
 import { createDirectorySearch } from "../src/modules/search/directory-search.service.js";
 import { createOrganizationPosts } from "../src/modules/posts/organization-posts.service.js";
@@ -9,7 +10,7 @@ import { createMessagingService } from "../src/modules/messaging/messaging.servi
 import { createNetworkService } from "../src/modules/network/network.service.js";
 
 // Continue the real Ghana admission fixture with the same accounts, organization and sessions.
-export async function globalJourney({ db, now, storage, notifications, org, owner, applicant, reviewer, outsider, foreign, otherOwner, program }) {
+export async function globalJourney({ cycleId, db, now, storage, notifications, org, owner, applicant, reviewer, outsider, foreign, otherOwner, program }) {
   const options = { prisma: db, now, storage };
   const events = createOpportunityService(options);
   const network = createNetworkService(options);
@@ -120,7 +121,11 @@ export async function globalJourney({ db, now, storage, notifications, org, owne
     } }), 2);
     await db.organizationMembership.update({ where: { id: staff.id }, data: { enabled: false } });
     await assert.rejects(view(), { status: 404 });
-    await action(owner, applicant, "BLOCK", 2);
+    await discoveryStream({
+      db, now, learning, search, messaging: chat, notifications, opportunities: events,
+      applicant, owner, org, program, cycleId, eventId: draft.id, title, conversation,
+      block: () => action(owner, applicant, "BLOCK", 2),
+    });
     assert.equal(await findOwner(), false);
     await assert.rejects(chat.detail(applicant.actor, conversation.id), { status: 404 });
     await assert.rejects(chat.detail(owner.actor, conversation.id), { status: 404 });

@@ -8,7 +8,13 @@ Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 96/102 (94.1%). Verification 61/102 (59.8%). Human sign-off remains separate.
+Implementation 96/102 (94.1%). Verification 70/102 (68.6%). Human sign-off remains separate.
+
+### Additional regression evidence
+
+S02.04, S05.01, S05.02, S05.03, S05.04, S08.06, S09.04, S10.01, S11.01 use the tests named in their rows. PostgreSQL evidence at 6e734b87ab8d121b33ef8ed2433fc0b7fc097e5f is [109 fresh and 109 restored passes](https://github.com/eNyanforh/brightway/actions/runs/52377026243). S08.06 also uses [desktop and mobile browser checks](https://github.com/eNyanforh/brightway/actions/runs/52375579747) at aa47a7b3c86d5e5ec6cf65257ac583687a7597c9. These are scoped results. Frontend lint failed on the later revision. Do not infer overall readiness.
+
+S14.07 now includes mixed Degree dashboards with four synthetic readers and per-role visibility assertions, p95 61.99 ms fresh and 67.44 ms restored at concurrency four, 40 observations per run. No representative data volume, device, network or approved target. S14.06 additionally proves preservation of a staff role and rejection of an audit rewrite during the populated upgrade. Hosted coordinated recovery remains open.
 
 ### Round 2 evidence · aa47a7b3c86d5e5ec6cf65257ac583687a7597c9
 
@@ -17,16 +23,16 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 | Scope | Total | V | I | P | N | B |
 |---|---:|---:|---:|---:|---:|---:|
 | S01 | 8 | 4 | 4 | 0 | 0 | 0 |
-| S02 | 6 | 2 | 4 | 0 | 0 | 0 |
+| S02 | 6 | 3 | 3 | 0 | 0 | 0 |
 | S03 | 5 | 3 | 2 | 0 | 0 | 0 |
 | S04 | 5 | 5 | 0 | 0 | 0 | 0 |
-| S05 | 6 | 0 | 6 | 0 | 0 | 0 |
+| S05 | 6 | 4 | 2 | 0 | 0 | 0 |
 | S06 | 6 | 2 | 4 | 0 | 0 | 0 |
 | S07 | 6 | 5 | 1 | 0 | 0 | 0 |
-| S08 | 6 | 5 | 1 | 0 | 0 | 0 |
-| S09 | 6 | 5 | 1 | 0 | 0 | 0 |
-| S10 | 8 | 7 | 1 | 0 | 0 | 0 |
-| S11 | 8 | 7 | 1 | 0 | 0 | 0 |
+| S08 | 6 | 6 | 0 | 0 | 0 | 0 |
+| S09 | 6 | 6 | 0 | 0 | 0 | 0 |
+| S10 | 8 | 8 | 0 | 0 | 0 | 0 |
+| S11 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S12 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S13 | 6 | 3 | 3 | 0 | 0 | 0 |
 | S14 | 8 | 1 | 3 | 2 | 0 | 2 |
@@ -71,7 +77,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S02.01 | S02 | Build OrganizationRequest, Organization, global operating locations and organization types. | I | Check location changes and public activation together |
 | S02.02 | S02 | Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?' | I | Confirm exact non-school wording and fields |
 | S02.03 | S02 | Implement the 72-hour organization verification target. | V | Service computes 72 hours from request creation |
-| S02.04 | S02 | Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance. | I | Witness agent assistance and recommendation through handoff |
+| S02.04 | S02 | Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance. | V | organizations.database. Concurrent assignment and recommendation, checklist and notes, private setup assistance, final handoff |
 | S02.05 | S02 | Do not require organization evidence-document uploads in the MVP. | V | Request fixture creates without evidence upload |
 | S02.06 | S02 | Ensure no organization becomes public or operational before BrightWay verification. | I | Replay pending and revoked organization visibility in every surface |
 | S03.01 | S03 | Build OrganizationMembership, roles and granular permissions. | V | SQL invitation, acceptance and scoped grants |
@@ -84,10 +90,10 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S04.03 | S04 | Build blocking and enforce it across network, messaging and recommendations. | V | network.database and global-journey.js. Concurrent suggestion refresh excludes both parties, both message reads and retry denied after blocking. Transport reconnect remains S14.05 |
 | S04.04 | S04 | Build Profile Views with locked notification behavior: Person -> Person can notify; Organization -> Person notifies; organization profile views do not notify the organization. | V | notifications.database and organizations.database HTTP visits plus global-journey.js scoped organization visits. Silent organization page, no personal viewer leak, blocked and unauthorized requests denied |
 | S04.05 | S04 | Deduplicate repeated profile-view notifications. | V | notifications.database and global-journey.js. Competing visits produce one inbox notice in each tested context |
-| S05.01 | S05 | Build verified-only public posting, commenting and reposting; verified organizations publish through authorized staff. | I | Test unverified author, comment, answer reply and repost across feeds |
-| S05.02 | S05 | Build appreciation and content interaction records. | I | Reconcile interaction counts on retry |
-| S05.03 | S05 | Build Explore with For You and Following feeds. | I | Compare feed audiences with two connected accounts |
-| S05.04 | S05 | Build People, Organization, Opportunity and Program discovery/search foundations. | I | Check all entity types in one search journey |
+| S05.01 | S05 | Build verified-only public posting, commenting and reposting; verified organizations publish through authorized staff. | V | manual-identity-review and organization-staff database tests. Unverified publication, comment, answer reply and repost denied. Staff publish requires current grant and matching session |
+| S05.02 | S05 | Build appreciation and content interaction records. | V | organization-staff.database. Concurrent likes, repeated removal and per-reader saved state. manual-identity-review.database covers repost and comment replay |
+| S05.03 | S05 | Build Explore with For You and Following feeds. | V | Both post suites compare For You against Following before and after follow and visibility changes for people and organizations |
+| S05.04 | S05 | Build People, Organization, Opportunity and Program discovery/search foundations. | V | global-journey.js. One applicant finds the person, organization, published Event and program. Suspension removes public listings and blocking removes the person |
 | S05.05 | S05 | Use deterministic weighted recommendations first; machine learning is not required for MVP. | I | Check weighting and dismissed candidates against product rules |
 | S05.06 | S05 | Enforce all visibility, block and verification rules in backend queries. | I | Check stale deep links after visibility and membership change |
 | S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | I | Global journey covers Ghana Event registration and decision. Confirm full organization browser path |
@@ -107,14 +113,14 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S08.03 | S08 | Implement sent, delivered and read states. | V | Monotonic delivery and read state tests |
 | S08.04 | S08 | Add Active Now, Last Active and typing indicators, subject to privacy. | V | Typing expiry and opt-out SQL checks |
 | S08.05 | S08 | Build official BrightWay-to-user/organization messaging with the actual Admin actor retained in audit. | V | Management actor and public sender checks |
-| S08.06 | S08 | Build the global Notification service with only All and Unread tabs in the primary UI. | I | Check deduplicated destinations and tabs across account changes |
+| S08.06 | S08 | Build the global Notification service with only All and Unread tabs in the primary UI. | V | notifications.spec.mjs checks exact All and Unread tabs on both layouts and clears rows on denial. notifications.database tests HTTP ownership, read and dismissal. Provider delivery separate |
 | S09.01 | S09 | Build ProductAvailability and VirtualCampus eligibility services. | V | Availability and eligibility service tests |
 | S09.02 | S09 | Virtual Campus is available only to eligible organizations operating in Liberia at MVP. | V | Denied unsupported operation and preview closure |
 | S09.03 | S09 | Use verified operating location, not merely headquarters country, for eligibility. | V | Operating-location tests independent of headquarters |
-| S09.04 | S09 | Build Virtual Campus activation, status, shared Campus permissions, announcements and settings. | I | Witness settings and announcements through lifecycle |
+| S09.04 | S09 | Build Virtual Campus activation, status, shared Campus permissions, announcements and settings. | V | campus-foundation.database. Setup and activation race, scoped grants, stale settings, announcement visibility on pause and resume |
 | S09.05 | S09 | Organizations that do not activate Virtual Campus receive no Campus academic or billing permissions. | V | Inactive access and workspace denial |
 | S09.06 | S09 | Support the two Campus engines: Grade School and TVET. | V | Separate school and training database journeys |
-| S10.01 | S10 | Build Subjects/Courses, Classes and Sections, Academic Years and Terms/Semesters. | I | Witness simultaneous year setup and class capacity |
+| S10.01 | S10 | Build Subjects/Courses, Classes and Sections, Academic Years and Terms/Semesters. | V | grade-school.database. Classes, sections, subjects, concurrent year creation, overlapping term rejection and capacity limit |
 | S10.02 | S10 | Build period-aware subject offerings and compulsory/elective status. | V | grade-school.database. Compulsory and elective offerings, stale elective rejected and later selection persisted |
 | S10.03 | S10 | Build teacher assignment with uniqueness for Academic Period + Class/Section + Subject. | V | Assignment conflict and scope constraints |
 | S10.04 | S10 | Build admissions-to-registration and returning-student registration workflows. | V | grade-school.database. Accepted admission, returning registration, transfer and repeat fixtures. Witness reconciliation remains separate |
@@ -122,7 +128,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S10.06 | S10 | Build schedules, subject-based attendance, draft/final attendance, assessments and grades. | V | grade-school.database. Timetable conflict, final attendance, score scope, weighted history and private drafts. Institution grading approval still required |
 | S10.07 | S10 | Send parent/guardian absence alerts only after final attendance submission. | V | SQL draft privacy and finalized alerts |
 | S10.08 | S10 | Keep Learning > My Campus restricted to students/learners; teachers use organization context. | V | Staff and learner navigation plus direct access tests |
-| S11.01 | S11 | Build TVET Programs/Trades, Intakes/Cohorts, Sections, optional Modules and schedules. | I | Witness complete intake and module setup |
+| S11.01 | S11 | Build TVET Programs/Trades, Intakes/Cohorts, Sections, optional Modules and schedules. | V | tvet.database. Intake, program, section, module and module-free fixtures, conflicting schedule denial |
 | S11.02 | S11 | Build instructor assignments scoped to Program/Intake/Section/Module as applicable. | V | SQL instructor scope and denial |
 | S11.03 | S11 | Build learner enrolment and learner records. | V | Training-specific enrolment and roster |
 | S11.04 | S11 | Build TVET attendance and applicable Parent/Guardian/Sponsor notifications. | V | tvet.database. Final attendance concurrency, rollback, confirmed parent, guardian and sponsor versus pending notice recipients. D08 financial consent independent |
