@@ -192,6 +192,13 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await staff.respond(delegate.id, delegate.sessionId, offer.id, { expectedVersion: offer.version, decision: "ACCEPT" });
     const assignment = await degree("duty", { offeringId: room.id, username: delegate.username, duty: "ASSISTANT" });
     await signIn(delegate);
+    const discovery = async () => {
+      const response = await page.request.get(root.split("/organization-workspace/")[0] + "/my-campus/degrees");
+      expect(response.status()).toBe(200);
+      expect(response.headers()["cache-control"]).toContain("no-store");
+      return (await response.json()).data;
+    };
+    expect(await discovery()).toEqual([]);
     const scoped = await api("/workspace/overview", undefined, "GET");
     expect(scoped.areas.map(area => area.key)).toEqual(["overview", "degree"]);
     expect(scoped.enginePermissions.HIGHER_EDUCATION).toEqual([]);
@@ -210,6 +217,22 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     const student = await degree("student", { username:learner.username, curriculumId:curriculum.id });
     expect(student.number).toMatch(/^BWU-[0-9]{4}-000001$/);
     await degree("status",{ studentId:student.id, expected:"REGISTERED", status:"ACTIVE" });
+    await signIn(learner);
+    expect(await discovery()).toEqual([{ campusId: id }]);
+    await page.goto("/learning?view=campus");
+    await expect(page.getByRole("navigation", { name: "Degree studies" }).getByRole("link")).toHaveAttribute("href", `/campus/${id}/degree`);
+    await signIn(owner);
+    const dualStudent = await degree("student", { username: delegate.username, curriculumId: curriculum.id });
+    await degree("status", { studentId: dualStudent.id, expected: "REGISTERED", status: "ACTIVE" });
+    await degree("appoint", { username: delegate.username, role: "DEAN", facultyId: faculty.id });
+    await signIn(delegate);
+    expect(await discovery()).toEqual([{ campusId: id }]);
+    await signIn(owner);
+    await degree("status", { studentId: dualStudent.id, expected: "ACTIVE", status: "SUSPENDED" });
+    await signIn(delegate);
+    expect(await discovery()).toEqual([]);
+    expect((await api("/workspace/overview", undefined, "GET")).areas.map(area => area.key)).toEqual(["overview","degree"]);
+    await signIn(owner);
     await degree("grading",{termId:term.id,gradingBands:"A 80 4\nF 0 0"});
     await degree("registerTerm",{studentId:student.id,termId:term.id,curriculumId:curriculum.id});
     await signIn(learner);

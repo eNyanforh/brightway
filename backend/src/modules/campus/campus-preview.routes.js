@@ -1,3 +1,4 @@
+import { discoverDegrees } from "./degree-discovery.js";
 import { Router } from "express";
 import { createCampusRollout } from "./campus-rollout.js";
 import { createCampusRoutes } from "./campus.routes.js";
@@ -27,15 +28,8 @@ export function createCampusPreviewRoutes({ prisma, sessions, clientUrl, nodeEnv
   router.use('/my-campus', auth, async (req, res, next) => {
     try {
       if (req.path === "/degrees" && req.method === "GET") {
-        const rows = await prisma.degreeStudent.findMany({ where: { accountId: req.auth.account.id, status: "ACTIVE",
-          configuration: { campus: { status: "ACTIVE", organization: { status: "ACTIVE" } } } },
-          select: { campusId: true }, take: 100 });
-        const roles = await prisma.degreeAppointment.findMany({where:{revoked:false,
-          membership:{accountId:req.auth.account.id,enabled:true}},select:{campusId:true,memberVersion:true,membership:{select:{version:true}}},take:100});
-        const duties = await prisma.degreeDuty.findMany({where:{revoked:false,membership:{accountId:req.auth.account.id,enabled:true}},
-          select:{campusId:true,memberVersion:true,membership:{select:{version:true}}},take:100});
-        const ids = new Set([...rows,...[...roles,...duties].filter(r=>r.memberVersion===r.membership.version)].map(r=>r.campusId));
-        return res.json({success:true,data:[...ids].filter(id=>rollout.allows(id)).map(campusId=>({campusId}))});
+        const data = await discoverDegrees(prisma, req.auth.account.id, rollout);
+        return res.json({ success: true, data });
       }
       if (['/', '/guardians'].includes(req.path)) return next();
       const patterns = [
