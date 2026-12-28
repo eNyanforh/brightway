@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MAX_POST_TOPICS, MAX_POST_TOPIC_LENGTH, POST_SUBJECT_CATEGORIES, normalizePostTopic } from "../../../../shared/post-topics.mjs";
 import { photoUrl } from "../../api/profile";
@@ -97,15 +97,17 @@ export default function PersonalPostComposer({
     };
   }, [open, type]);
 
+  const closeOnEscape = useEffectEvent(() => closeEditor());
   useEffect(() => {
     if (!open || !isDialog) return undefined;
+    const returnTarget = achievementTrigger.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const dialog = modalRef.current;
     const handleKeyDown = event => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (!disabledRef.current) closeEditor();
+        if (!disabledRef.current) closeOnEscape();
         return;
       }
       if (event.key !== "Tab" || !dialog) return;
@@ -131,7 +133,7 @@ export default function PersonalPostComposer({
       const mobileFab = window.matchMedia?.("(max-width: 700px)")?.matches
         ? document.querySelector(".bw-mobile-compose-fab") : null;
       if (mobileFab) mobileFab.focus();
-      else achievementTrigger.current?.focus();
+      else returnTarget?.focus();
     };
     // Focus restoration and scroll locking belong to the modal's open lifecycle.
   }, [open, isAchievement, isDialog]);

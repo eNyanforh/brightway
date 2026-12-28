@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect,useEffectEvent, useRef, useState } from "react";
 import { schoolApi as api } from "../../api/grade-school";
 import SchoolForm from "./SchoolForm";
 import AcademicReport from "./AcademicReport";
 function AcceptedAdmissionPicker({ campusId, onSelect, busy }) {
   const [page, setPage] = useState(null), [q, setQ] = useState(""), [draft, setDraft] = useState(""), [cursor, setCursor] = useState(""), [error, setError] = useState(null);
+  const reportAccessLoss = useEffectEvent(error => onAccessLost?.(error));
   useEffect(() => { const c = new AbortController();
     api.admissions(campusId, { q, cursor }, c.signal).then(data => { if (!c.signal.aborted) { setPage({ ...data, q, cursor }); setError(null); } }).catch(e => { if (!c.signal.aborted) { setPage(null); setError(e); } });
     return () => c.abort();
@@ -36,7 +37,7 @@ export default function SchoolStudents({ campusId, data, sections, busy, run, re
   const [page, setPage] = useState(null), [error, setError] = useState(null), [q, setQ] = useState(""), [cursor, setCursor] = useState(""), [history, setHistory] = useState([]), [selected, setSelected] = useState(null), [report, setReport] = useState(null);
   const life = useRef(null);
   useEffect(() => { const c = new AbortController(); life.current = c;
-    api.registrations(campusId, { periodId: data.periodId, q, cursor }, c.signal).then(result => { if (!c.signal.aborted) { setPage({ result, q, cursor }); setError(null); } }).catch(e => { if (!c.signal.aborted) { setError(e); setPage(null); if ([401, 403, 404].includes(e.status)) onAccessLost?.(e); } });
+    api.registrations(campusId, { periodId: data.periodId, q, cursor }, c.signal).then(result => { if (!c.signal.aborted) { setPage({ result, q, cursor }); setError(null); } }).catch(e => { if (!c.signal.aborted) { setError(e); setPage(null); if ([401, 403, 404].includes(e.status)) reportAccessLoss(e); } });
     return () => c.abort();
   }, [campusId, data.periodId, q, cursor, revision]);
   const current = page?.q === q && page.cursor === cursor ? page.result : null;

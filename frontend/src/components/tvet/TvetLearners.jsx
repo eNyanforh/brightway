@@ -1,11 +1,12 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {tvetApi as api} from "../../api/tvet";
 import SchoolForm from "../grade-school/SchoolForm";
 import TvetReport from "./TvetReport";
 import {option} from "./tvet-format";
 export default function TvetLearners({campusId,data,busy,run,revision,mode="learners",onAccessLost}){
  const [page,setPage]=useState(null),[admissions,setAdmissions]=useState(null),[query,setQuery]=useState(""),[search,setSearch]=useState(""),[cursor,setCursor]=useState(""),[report,setReport]=useState(null),[error,setError]=useState(null),[reading,setReading]=useState(false),[source,setSource]=useState("DIRECT"),life=useRef(null),lock=useRef(false);
- useEffect(()=>{const c=new AbortController();life.current=c;Promise.all([api.enrolments(campusId,{intakeId:data.intakeId,q:query,cursor},c.signal),mode==="certificates"?Promise.resolve({items:[],nextCursor:null}):api.admissions(campusId,{intakeId:data.intakeId,q:query},c.signal)]).then(([learners,accepted])=>{if(!c.signal.aborted){setPage({query,cursor,learners});setAdmissions(accepted);setReport(null);setError(null);}}).catch(e=>{if(!c.signal.aborted){setPage(null);setAdmissions(null);setReport(null);setError(e);if([401,403,404].includes(e.status))onAccessLost?.(e);}});return()=>c.abort();},[campusId,data.intakeId,query,cursor,revision,mode]);
+ const reportAccessLoss = useEffectEvent(error => onAccessLost?.(error));
+ useEffect(()=>{const c=new AbortController();life.current=c;Promise.all([api.enrolments(campusId,{intakeId:data.intakeId,q:query,cursor},c.signal),mode==="certificates"?Promise.resolve({items:[],nextCursor:null}):api.admissions(campusId,{intakeId:data.intakeId,q:query},c.signal)]).then(([learners,accepted])=>{if(!c.signal.aborted){setPage({query,cursor,learners});setAdmissions(accepted);setReport(null);setError(null);}}).catch(e=>{if(!c.signal.aborted){setPage(null);setAdmissions(null);setReport(null);setError(e);if([401,403,404].includes(e.status))reportAccessLoss(e);}});return()=>c.abort();},[campusId,data.intakeId,query,cursor,revision,mode]);
  const current=page?.query===query&&page.cursor===cursor?page.learners:null,i=data.intakes.find(i=>i.id===data.intakeId);
  async function view(id){if(lock.current)return;lock.current=true;setReading(true);setError(null);setReport(null);const c=life.current;try{const r=await api.report(campusId,id,c.signal);if(!c.signal.aborted)setReport(r);}catch(e){if(!c.signal.aborted){setError(e);if([401,403,404].includes(e.status)){setPage(null);setAdmissions(null);onAccessLost?.(e);}}}finally{lock.current=false;if(!c.signal.aborted)setReading(false);}}
  const status=(row,kind,value)=>run(()=>api.status(campusId,kind,kind==="learners"?row.learnerId:row.id,{expectedVersion:kind==="learners"?row.learner.version:row.version,status:value}));

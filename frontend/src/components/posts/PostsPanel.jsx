@@ -206,14 +206,15 @@ export function PostCard({ post, timeline, immersive = false, photoIndex = 0, on
     });
   }, [post.id]);
 
+  const viewKey = postKey(post);
   useEffect(() => {
     if (!timeline || !trackViews || typeof post.views !== "number" || !cardRef.current ||
       typeof IntersectionObserver === "undefined") return undefined;
     const target = cardRef.current;
     const controller = new AbortController();
     const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting) || viewed.current === postKey(post)) return;
-      viewed.current = postKey(post);
+      if (!entries.some(entry => entry.isIntersecting) || viewed.current === viewKey) return;
+      viewed.current = viewKey;
       observer.disconnect();
       void api.recordView(source, post.id, controller.signal)
         .then(data => { if (!controller.signal.aborted) setViewCount(data.views); })
@@ -221,7 +222,7 @@ export function PostCard({ post, timeline, immersive = false, photoIndex = 0, on
     }, { threshold: 0.55 });
     observer.observe(target);
     return () => { observer.disconnect(); controller.abort(); };
-  }, [timeline, trackViews, post.id, post.views, source]);
+  }, [timeline, trackViews, post.id, post.views, source, viewKey]);
 
   function postLink() {
     const url = new URL("/explore", window.location.origin);

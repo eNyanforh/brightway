@@ -1,3 +1,4 @@
+import { createSessionService } from "../../backend/src/modules/auth/session.service.js";
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -104,8 +105,11 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     const owner = await prisma.account.findUniqueOrThrow({ where: { email } });
     expect(owner.id).toBe(account.id);
     expect(owner.emailVerifiedAt).toBeTruthy();
-    const session = await prisma.session.create({ data: { accountId: owner.id, tokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600000) } });
-    actor = { accountId: owner.id, sessionId: session.id };
+    const sessions = createSessionService({ prisma, now });
+    const login = await sessions.login({ identifier: email, password: "Synthetic signup passphrase only" });
+    const session = await sessions.authenticate(login.token);
+    expect(session.account.id).toBe(owner.id);
+    actor = { accountId: session.account.id, sessionId: session.sessionId };
     const [checker, checking] = await staff("credential-reviewer");
     profile = await completeProfile(prisma, owner, checker, checking, now);
     const body = "I finished the synthetic learning journey " + key;
@@ -139,6 +143,8 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     expect(await prisma.memberPost.count({ where: { authorId: owner.id, body, moderationStatus: "PUBLISHED" } })).toBe(1);
     await page.reload();
     await expect(page.getByText(body, { exact: true }).first()).toBeVisible();
+    await prisma.session.update({ where: { id: actor.sessionId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    await expect(sessions.authenticate(login.token)).rejects.toMatchObject({ status: 401 });
   } finally {
     if (!page.isClosed()) await page.unrouteAll({ behavior: "wait" });
     await prisma.$disconnect();

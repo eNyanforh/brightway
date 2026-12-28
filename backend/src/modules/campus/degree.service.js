@@ -75,10 +75,10 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const primary = membership?.role === "PRIMARY_ADMIN";
       const posts = await appointments(db,key,membership);
       const grants = await campusMemberPermissions(db,org.campus,membership,engine);
-      const manager = grants.includes(MANAGE), registrar = manager || grants.includes(REGISTER), teacher = grants.includes(TEACH);
+      const manager = grants.includes(MANAGE), registrar = grants.includes(REGISTER), teacher = grants.includes(TEACH);
       const me = await db.degreeStudent.findFirst({ where: { ...key, accountId, status: "ACTIVE" }, include: { curriculum: { include: { program: true } } } });
       const duties = await currentDuties(db, key, membership);
-      if (!registrar && !teacher && !me && !posts.length && !duties.length) throw denied();
+      if (!manager && !registrar && !teacher && !me && !posts.length && !duties.length) throw denied();
       const settings = await db.degreeSettings.findUnique({ where: key });
       async function get(type, rowId, where = {}, view = {}) {
         const row = await db[model(type)].findFirst({ where: { ...where, ...key, id: rowId }, ...view });
@@ -88,7 +88,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const members = { ...key, status: "ACTIVE", student: { status: "ACTIVE", account: { status: "ACTIVE" } } };
       const mine = me ? { degreeEnrollmentRows: { some: { ...members, studentId: me.id } } } : null;
       const teaching = teacher ? { teacherId: accountId } : null;
-      const visible = { ...key, ...active, ...(!registrar && { OR: [mine, teaching].filter(Boolean) }) };
+      const visible = { ...key, ...active, ...(!manager && !registrar && { OR: [mine, teaching].filter(Boolean) }) };
       async function room(offeringId) {
         const offering = await get("offering", offeringId, visible, offeringView);
         const instructor = teacher && offering.teacherId === accountId;
@@ -194,8 +194,6 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         id, createdAt, number: data.number, previous: data.previous, status: data.status,
       }));
       trim(data, "progression");
-      data.source = manager ? await db.program.findMany({ where: { organizationId:key.campusId, status:"PUBLISHED" },
-        select:{id:true,title:true}, orderBy:[{title:"asc"},{id:"asc"}], ...slice("source") }) : [];
       const eligible = accepted(key.campusId);
       data.admission = await db.admissionApplication.findMany({
         where: { ...eligible, cycle: { ...eligible.cycle, program: { degreePrograms: { some: { ...key, archived:false } } } } },
@@ -204,8 +202,14 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       data.requests = await db.degreeEnrollment.findMany({ where: { ...key, status: "PENDING" }, ...slice("requests"),
         orderBy: [{ createdAt: "asc" },{id:"asc"}], select: { requestId: true, student: { select: { number: true, status: true } },
           offering: { select: { section: true, course: { select: { code: true } }, term: { select: { name: true } } } } } });
-      for (const name of ["admission","requests","source"]) trim(data,name);
+      for (const name of ["admission","requests"]) trim(data,name);
+    }
+    if (manager || registrar) {
+      data.source = manager ? await db.program.findMany({ where: { organizationId:key.campusId, status:"PUBLISHED" },
+        select:{id:true,title:true}, orderBy:[{title:"asc"},{id:"asc"}], ...slice("source") }) : [];
+      trim(data, "source");
       for (const name of ["faculty","department","program","curriculum","year","term","course","student"]) {
+        if (name === "student" && !registrar) continue;
         data[name] = await db[model(name)].findMany({ where: key, ...(name === "student" && studentView), orderBy: [{ createdAt: "desc" },{id:"asc"}], ...slice(name) });
         trim(data,name);
       }
@@ -277,7 +281,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     if (["publishTask","submitTask","draftMark","releaseMark","publishResult"].includes(kind)) return changeAssessment(ctx,kind,data,now);
     if (["duty","revokeDuty","propose","sitting","cancelSitting"].includes(kind)) return changeDuty(ctx,kind,data,active,now());
     if (kind === "grading" || kind === "registerTerm") {
-      if (!registrar || (kind === "grading" && !manager)) throw denied();
+      if (kind === "grading" ? !manager : !registrar) throw denied();
       const term = await get("term",data.termId,{closed:false});
       if (kind === "grading") {
         if (await db.degreeRegistration.findFirst({where:{...key,termId:term.id}}))
@@ -494,6 +498,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const course = await get("course",data.courseId,{archived:false,curriculum:{program:{archived:false}}});
       if (kind === "releaseCourse") return patch("course",course.id,{published:true});
       if (kind === "priorCredit") {
+        if (!registrar) throw denied();
         const student = await get("student",data.studentId,{status:"ACTIVE",curriculumId:course.curriculumId});
         if (student.accountId === accountId) throw denied();
         if (await db.degreeEnrollment.findFirst({where:{ ...key, studentId:student.id,status:"ACTIVE",

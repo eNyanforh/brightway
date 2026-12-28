@@ -94,3 +94,13 @@ it('shows graduation before archival in registrar status history',async()=>{
   fireEvent.click(await screen.findByText('Student status history'));
   expect(screen.getByText(/BW-12 · GRADUATED → ARCHIVED/)).toBeTruthy();
 });
+
+it('keeps the catalog available without registration or learner controls for an academic manager', async () => {
+  campusApi.degree.mockResolvedValue({...dashboard, manager:true, registrar:false, source:[], requirements:[],
+    faculty:[], department:[], program:[], curriculum:[], year:[], term:[], course:[], activity:[]});
+  open();
+  expect(await screen.findByText('Create faculty', { selector: 'summary' })).toBeTruthy();
+  for (const label of ['Registration requests', 'Register for academic period', 'Record verified prior credit']) {
+    expect(screen.queryByText(label)).toBeNull();
+  }
+});

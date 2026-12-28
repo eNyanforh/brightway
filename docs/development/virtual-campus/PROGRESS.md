@@ -1,3 +1,13 @@
+# Agent 3 · stabilization and D14
+
+At aa47a7b3c86d5e5ec6cf65257ac583687a7597c9, Node 22.23.3 and 24.22.1 (52375579572) each passed 522 backend, 533 frontend and 108 PostgreSQL tests. The 59 backend skips require a database and the dedicated run had zero skips. Prisma, build and audits passed. Campus PostgreSQL 52375579614 verified the 13 schema-local triggers, restricted role preflight, fresh and restored 108/108 each, populated student upgrade. No migration changed. No hosted recovery or application rollback sign-off.
+
+Combined 52375579752 passed 6/6 including signup and TVET. The owner had one request left before Degree approval in both layouts. The fixture waits for the advertised reset (41 and 43 seconds) before the read, decision and refresh. No production limiter or timeout changes. Campus browser 52375579594 passed 14. Jobs 52375579608 passed at 390, 768 and 1280. Private package 52375579678 passed.
+
+Management browser 52375579747 passed 204. All 10 layout skips ran on the complementary viewport. All seven workflows passed at this checkpoint.
+
+Next delta for S14.01, DG, S01.08, S14.03, S14.06 and S14.07 requires its own runs. Separate Degree registration from academic management in degree.service.js and DegreePage.jsx. Verify grant revocation via campus-foundation.database.test.js and degree-journeys.test.jsx, check mixed role reads, password login and expiry in signup-publication.mjs, and preserve pre-upgrade staff capabilities and ManagementAction history in campus-upgrade.mjs. Correct effect dependencies, stale access callbacks and focus cleanup in AcademicReport, SchoolStudents, TvetLearners, PersonalPostComposer, PostManageMenu and PostsPanel. Explore's 10 explicit layout filters are eight desktop-only tests and two mobile-only tests. Confirm opposite-layout execution each run. Keep 19 institutional cases pending.
+
 # Agent 3 · 28 December 2026
 
 Inherited 1a2accd2a219f5c24d87930e462466c108f5fce3 against 1cfd5d919ea266fb37a0f43d4b46a7d13522dafa. Reviewed eight commits since 0a8ad58. No newer lock, submitted reviews, unresolved threads or local recovery checkout. Runs 52362619855 and 52362619870 fail on the same public trigger in temporary-schema replay. Run 52362619929 passed signup and TVET on both layouts but stalled at Degree approval twice. Four other workflows passed. No acceptance credit transferred.

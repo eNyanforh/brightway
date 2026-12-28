@@ -82,6 +82,7 @@ export default function PostManageMenu({
     if (!mode || !dialog.current) return undefined;
     const element = dialog.current;
     const previousFocus = document.activeElement;
+    const returnTarget = trigger.current;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     (element.querySelector("textarea") || element.querySelector("button"))?.focus();
@@ -104,7 +105,7 @@ export default function PostManageMenu({
       document.removeEventListener("keydown", keydown);
       document.body.style.overflow = previousOverflow;
       if (previousFocus?.isConnected) previousFocus.focus();
-      else trigger.current?.focus();
+      else returnTarget?.focus();
     };
   }, [mode]);
 

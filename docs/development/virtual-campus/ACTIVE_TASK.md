@@ -1,3 +1,7 @@
+# Agent 3 · D14 and integration acceptance
+
+Inspect all seven head runs on #246. Check mixed Degree access after registrar revocation, expired signup session, historical staff audit immutability, build and hook warnings. Next reconcile outstanding S05, S06 and S14 evidence. Use MVP_REQUIREMENTS.md for remaining individual gaps and RECOVERY.md and ROLE_CASES.md for hosted and institutional procedures. No merge, deployment, payments or scope changes.
+
 # Agent 3 · round 2
 
 Restore historical migration isolation and diagnose the Degree registration browser limit. Check both Node jobs and all seven workflows on the published revision. Reconcile S01.08, S14.03 and S14.07 using candidate logs. Keep institutional and hosted gates separate.

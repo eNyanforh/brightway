@@ -451,14 +451,17 @@ function Dashboard({ data, id, busy, save, changePage }) {
     {data.me && <section><h2>Verified prior credit</h2>
       <p>{data.credits.reduce((total,row) => total + row.credits,0)} credit hours</p>
       {data.credits.map(row => <p key={row.course.code}>{row.course.code} · {row.course.name} · {row.credits} credits</p>)}</section>}
-    {data.registrar && data.requirements.length > 0 && <details><summary>Course requirements</summary>
+    {(data.manager || data.registrar) && data.requirements.length > 0 && <details><summary>Course requirements</summary>
       {data.requirements.map(row => <p key={row.id}>{row.course.code} requires {row.required.code} {row.concurrent ? "before or alongside" : "before registration"}</p>)}</details>}
     {data.counts && <div className="bw-degree-stats">{Object.entries(data.counts).map(([k,v]) =>
       <article key={k}><strong>{v}</strong>{k === "registrations" ? "Pending registrations" : k === "pending" ? "Pending invitations" : k === "student" ? "Active students" : label(k) + "s"}</article>)}</div>}
-    {data.registrar && <section><h2>Academic administration</h2>
+    {(data.manager || data.registrar) && <section><h2>Academic administration</h2>
       {data.manager && <Editor name="settings" {...{data,busy,save}} />}
       {!data.settings ? <p>Set the institution type, time zone and student numbering rules first.</p> :
-        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","grading","window","course","requirement","releaseCourse","priorCredit","offering"] : []),...(data.admission.length ? ["place"] : []),"student","status","registerTerm","enroll","withdraw"].map(name =>
+        <div className="bw-degree-grid">{[...(data.manager ? ["faculty","department","program","curriculum","year","term","grading","window","course","requirement","releaseCourse","offering"] : []),
+          ...(data.manager && data.registrar ? ["priorCredit"] : []),
+          ...(data.registrar && data.admission.length ? ["place"] : []),
+          ...(data.registrar ? ["student","status","registerTerm","enroll","withdraw"] : [])].map(name =>
           <Editor key={name} {...{name,data,busy,save}} />)}</div>}
     </section>}
     <label>Search this page<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -511,7 +514,7 @@ function Dashboard({ data, id, busy, save, changePage }) {
     {data.registrar && data.progression?.length > 0 && <details><summary>Student status history</summary>
       {data.progression.map(event => <p key={event.id}>{event.number} · {event.previous && event.previous + " → "}{event.status} · {new Date(event.createdAt).toLocaleString()}</p>)}
     </details>}
-    {data.registrar && <section><h2>Academic records</h2>{["faculty","department","program","curriculum","year","term","course","student"].map(k =>
+    {(data.manager || data.registrar) && <section><h2>Academic records</h2>{["faculty","department","program","curriculum","year","term","course",...(data.registrar ? ["student"] : [])].map(k =>
       <details key={k}><summary>{label(k)} records</summary>{data[k].filter(filter).map(row => <p key={row.id}>{describe(row)} {row.status} {row.archived && "Archived"}</p>)}</details>)}</section>}
   </>;
 }

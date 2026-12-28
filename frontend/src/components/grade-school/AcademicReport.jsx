@@ -19,7 +19,7 @@ function Stat({ label, value, note }) {
 export default function AcademicReport({ data, onClose }) {
   const [tab, setTab] = useState("overview");
   const r = data.registration;
-  const subjects = data.subjects || [];
+  const subjects = useMemo(() => data.subjects || [], [data.subjects]);
   const announcements = data.announcements || [];
   const { schedules, attendance, assessments, average, present, total } = useMemo(() => {
     const timetable = subjects.flatMap(row => (row.offering?.schedules || []).map(s => ({ ...s, subject: row.offering.subject.name, teacher: row.offering.teacher?.fullName }))).sort((a, b) => a.weekday - b.weekday || a.startsAt - b.startsAt);

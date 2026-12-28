@@ -1,3 +1,4 @@
+import { managementStaffFixture } from "./management-database-fixture.js";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -59,6 +60,18 @@ async function upgrade() {
       assert.equal(view.me.curriculum.program.code,"SCI");
       assert.equal(view.me.curriculum.level,"First");
       assert.equal(view.registrar,false);
+      const reviewer = await db.managementStaff.findUniqueOrThrow({ where: { username: "upgrade_reviewer" } });
+      assert.deepEqual(reviewer.capabilities, ["identity-reviewer"]);
+      assert.equal(reviewer.isSuperAdmin, false);
+      assert.equal(reviewer.version, 1);
+      const action = await db.managementAction.findFirstOrThrow({ where: { actorId: reviewer.id } });
+      assert.equal(action.targetId, student.accountId);
+      assert.equal(action.reason, "Historical review");
+      await assert.rejects(db.managementAction.update({
+        where: { id: action.id }, data: { reason: "Unauthorized rewrite" },
+      }), /Audit history is immutable/);
+      assert.deepEqual(await db.managementAction.findUniqueOrThrow({ where: { id: action.id } }), action);
+      console.log("Verified preserved management role and immutable historical action");
       console.log("Verified preserved student and scoped dashboard after populated upgrade");
       return;
     }
@@ -69,6 +82,14 @@ async function upgrade() {
     await db.productAvailability.upsert({ where: productWhere, create: { product: "VIRTUAL_CAMPUS", countryCode: "LR", enabled: true }, update: { enabled: true } });
     const owner = await account("owner"), learner = await account("learner");
     await account("reviewer");
+    const reviewer = await managementStaffFixture(db, {
+      username: "upgrade_reviewer", email: "upgrade_reviewer@example.invalid",
+    });
+    await db.managementAction.create({ data: {
+      actorId: reviewer.id, requestKey: randomUUID(), requestHash: "a".repeat(64),
+      action: "REVIEW", targetType: "ACCOUNT", targetId: learner.id,
+      reason: "Historical review", result: { reviewed: true },
+    } });
     const { id } = await org(owner, "LR");
     const start = await campus.setup(owner.actor,id,{enabledEngines:["HIGHER_EDUCATION"],displayName:"Upgrade campus",expectedVersion:0,contactEmail:null});
     await campus.activate(owner.actor,id,{expectedVersion:start.version});

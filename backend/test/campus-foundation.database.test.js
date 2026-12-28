@@ -1,3 +1,4 @@
+import { measureReads } from "../test-support/acceptance-timing.js";
 import { clearCampusFoundation } from "../test-support/campus-cleanup.js";
 import { createOrganizationStaffService } from "../src/modules/organizations/organization-staff.service.js";
 import test from "node:test";
@@ -435,6 +436,43 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(issue("status",{studentId,expected:"ACTIVE",status:"DEFERRED"},one.actor),{status:403});
       await assert.rejects(issue("duty",{offeringId,username:await username(one),duty:"EXAM_OFFICER"}),{status:409});
       await db.campusPermissionGrant.updateMany({where:{campusId:school.id,membershipId:dual.id,permission:grantRow.permission},data:{enabled:false,version:{increment:1}}});
+      await degreeTest.test("D14 registration revocation leaves academic management without learner records or decisions", async () => {
+        const admin = await account("catalog");
+        const membership = await db.organizationMembership.create({ data: {
+          organizationId: school.id, accountId: admin.id, role: "STAFF",
+        } });
+        const set = async (permission, enabled, expectedGrantVersion = 0) => {
+          const current = await db.virtualCampus.findUniqueOrThrow({ where: { organizationId: school.id } });
+          await campus.setPermission(owner.actor, school.id, membership.id, {
+            scope: "HIGHER_EDUCATION", permission, enabled, expectedGrantVersion, expectedVersion: current.version,
+          });
+        };
+        const read = () => campus.degreeDashboard(admin.actor, school.id);
+        await set(ACADEMICS, true);
+        await set(grantRow.permission, true);
+        assert.equal((await read()).requests[0].requestId, decisionInput.requestId);
+        await set(grantRow.permission, false, 1);
+        const limited = await read();
+        assert.equal(limited.manager, true);
+        assert.equal(limited.registrar, false);
+        assert.ok(limited.course.length);
+        const readers = [owner, admin, one, two];
+        let index = 0;
+        await measureReads("Degree mixed roles", async () => {
+          const reader = readers[index++ % readers.length];
+          return { reader, view: await campus.degreeDashboard(reader.actor, school.id) };
+        }, ({ reader, view }) => {
+          if (reader === owner) return view.requests[0]?.requestId === decisionInput.requestId;
+          if (view.requests || view.student || view.admission || view.progression) return false;
+          if (reader === admin) return view.manager && !view.registrar;
+          return view.me?.id === students[reader === one ? 0 : 1].id;
+        });
+        for (const key of ["requests", "student", "admission", "progression"]) assert.equal(limited[key], undefined);
+        await assert.rejects(issue("decide", decisionInput, admin.actor), { status: 403 });
+        assert.equal((await queue())[0].requestId, decisionInput.requestId);
+        await set(ACADEMICS, false, 1);
+        await assert.rejects(read(), { status: 403 });
+      });
       await issue("decide",decisionInput);
       assert.equal((await queue()).length,0);
       await assert.rejects(issue("enroll", { studentId: students[1].id, offeringId }), { status: 409 });
