@@ -1,8 +1,8 @@
 # Opportunities development status
 
-## Challenges Phase 2 — AGENT 2 active on draft #213
+## Challenges Phase 2 — AGENT 3 active on draft #213
 
-Private staging and physical acceptance are deferred by owner direction. AGENT 2 retains #213. This candidate includes the Jobs panel regression from main 3fdc213 and tests active Challenge notice recipients, rollback and recovery after a missing object. Check the [candidate results](https://github.com/eNyanforh/brightway/pull/213/checks) before sign-off. Scholarship expiry still requires an approved policy.
+Private staging and physical acceptance are deferred by owner direction. AGENT 3 inherits #213 from AGENT 2 at 399827a and owns Opportunities exclusively. This candidate includes the Jobs panel regression from main 3fdc213 and tests active Challenge notice recipients, rollback and recovery after a missing object. Check the [candidate results](https://github.com/eNyanforh/brightway/pull/213/checks) before sign-off. Scholarship expiry still requires an approved policy.
 
 The candidate extends step 42 to the offer approver’s notification through sign-in and a stale link after reassignment. It also checks Jobs publication after MFA and Scholarship draft recovery in a fresh authenticated browser context. Check #213 for results. The earlier checkpoint notes below are historical.
 
