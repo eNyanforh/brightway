@@ -1,3 +1,4 @@
+import { checkPalette } from "./support/opportunity-palette.mjs";
 import { backgroundMessaging } from "./support/background-messaging.mjs";
 import { expect, test } from "@playwright/test";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
@@ -139,6 +140,7 @@ test("Explore right sidebar shows open opportunities from multiple types with Ch
   await expect(sidebar.locator(".bw-rail-opportunity-job")).toHaveCount(1);
   await expect(sidebar.locator(".bw-rail-opportunity-scholarship")).toHaveCount(1);
   await expect(sidebar.locator(".bw-rail-opportunity-event")).toHaveCount(1);
+  await checkPalette(sidebar);
   await expect(sidebar.getByRole("link", { name: "Research Internship", exact: true })).toHaveAttribute("href", "/opportunities/" + job.id);
   await expect(sidebar.getByRole("link", { name: "Student Research Scholarship", exact: true })).toHaveAttribute("href", "/opportunities/" + scholarship.id);
   await expect(sidebar.getByRole("link", { name: "Career Discovery Event", exact: true })).toHaveAttribute("href", "/opportunities/" + event.id);

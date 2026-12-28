@@ -1,3 +1,4 @@
+import "../../tests/acceptance/signup-publication.mjs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";

@@ -1,3 +1,4 @@
+import { createPeopleSuggestions } from "../src/modules/recommendations/people-suggestions.service.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -98,5 +99,32 @@ test("database network pagination is actor/view scoped and repeated requests can
     await f.db.networkEvent.createMany({ data: Array.from({ length: 8 }, () => ({ id: randomUUID(), pairId: row.id, actorId: a.id, action: "REQUEST", requestKey: randomUUID(), requestHash: "0".repeat(64), resultVersion: 1, createdAt: f.now() })) });
     await assert.rejects(f.act(a, b, "REQUEST", 0), { status: 429 }); assert.equal(await f.pair(a, b), null);
     await f.act(c, b, "REQUEST", 0); assert.equal((await service.list(b.actor, { view: "incoming" })).items.length, 1);
+  } finally { await f.close(); }
+});
+
+test("suggestions rank shared skills and interests deterministically and exclude both sides of a block", { skip }, async () => {
+  const f = await fixture();
+  try {
+    const { a, b, c, db, now } = f;
+    const d = await f.account();
+    const skills = [randomUUID()], interests = [randomUUID()];
+    await db.profile.createMany({ data: [
+      { personId: a.personId, skills, interests },
+      { personId: b.personId, skills },
+      { personId: c.personId, interests },
+      { personId: d.personId, interests },
+    ] });
+    const suggest = createPeopleSuggestions({ prisma: db, now });
+    const names = async user => (await suggest(user.actor)).items.map(item => item.username);
+    const tied = [c.username, d.username].sort();
+    assert.deepEqual(await names(a), [b.username, ...tied]);
+    assert.deepEqual(await names(b), [a.username]);
+    await f.act(b, a, "BLOCK", 0);
+    const refreshed = await Promise.all([names(a), names(a), names(b)]);
+    assert.deepEqual(refreshed, [tied, tied, []]);
+    await f.act(a, c, "REQUEST", 0);
+    assert.deepEqual(await names(a), [d.username]);
+    await f.act(c, a, "ACCEPT", 1);
+    assert.deepEqual(await names(a), [d.username]);
   } finally { await f.close(); }
 });

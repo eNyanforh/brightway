@@ -36,18 +36,38 @@ function PublishedPerson({ username, organizationId }) {
   const [activeTab, setActiveTab] = useState(() => window.location.hash === "#public-profile-activity" ? "activities" : "about");
 
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    queueMicrotask(async () => {
-      if (signal.aborted) return;
-      try {
-        const profile = organizationId ? await notificationsApi.viewStaffProfile(organizationId, username, signal) : await notificationsApi.viewProfile(username, signal);
-        if (!signal.aborted) setResult({ profile });
-      } catch (error) {
-        if (!signal.aborted) setResult({ error });
-      }
-    });
-    return () => controller.abort();
+    let controller;
+    function refresh() {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      if (organizationId) setResult(null);
+      queueMicrotask(async () => {
+        if (signal.aborted) return;
+        try {
+          const profile = organizationId ? await notificationsApi.viewStaffProfile(organizationId, username, signal) : await notificationsApi.viewProfile(username, signal);
+          if (!signal.aborted) setResult({ profile });
+        } catch (error) {
+          if (!signal.aborted) setResult({ error });
+        }
+      });
+    }
+    function visibility() {
+      if (document.hidden) {
+        controller?.abort();
+        setResult(null);
+      } else refresh();
+    }
+    if (organizationId) {
+      window.addEventListener("focus", refresh);
+      document.addEventListener("visibilitychange", visibility);
+      visibility();
+    } else refresh();
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", visibility);
+    };
   }, [username, organizationId]);
 
   if (!result) return <section className="bw-public-person bw-public-person-loading">

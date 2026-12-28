@@ -36,6 +36,13 @@ async function fixture(page) {
       case "/api/v1/work/access":
         if (state.waitForWork) await state.waitForWork;
         return reply({ hasWork: true });
+      case "/api/v1/organization-workspace/" + notice.id + "/staff/synthetic_visitor/view":
+        expect(request.method()).toBe("POST");
+        if (state.revoked) {
+          await state.waitForDenial;
+          return reply("Staff access withdrawn", 403);
+        }
+        return reply({ ...visitor, location: {}, viewingOrganization: { id: notice.id, name: "Fixture School" } });
       case "/api/v1/profiles/synthetic_visitor/view":
         expect(request.method()).toBe("POST");
         state.views++;
@@ -91,4 +98,27 @@ test("the inbox defers focus reads while saving and clears private rows on denia
   expect(state.inboxReads).toBe(before);
   expect(state.errors).toEqual([]);
   expect(state.unexpected).toEqual([]);
+});
+
+test("staff profile clears while access is rechecked and never falls back to a personal visit", async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto("/organization-workspace/" + notice.id + "/staff/" + visitor.username);
+  await expect(page.getByText(/Viewing as Fixture School/)).toBeVisible();
+  const heading = page.getByRole("heading", { name: visitor.fullName });
+  await expect(heading).toBeVisible();
+  const denial = Promise.withResolvers();
+  state.waitForDenial = denial.promise;
+  state.revoked = true;
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(heading).toHaveCount(0);
+    await expect(page.getByText("Opening profile…")).toBeVisible();
+  } finally {
+    denial.resolve();
+  }
+  await expect(page.getByRole("alert")).toContainText("Staff access withdrawn");
+  await expect(heading).toHaveCount(0);
+  expect(state.views).toBe(0);
+  expect(state.unexpected).toEqual([]);
+  expect(state.errors).toEqual([]);
 });

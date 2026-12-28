@@ -1,3 +1,4 @@
+import { checkPalette } from "./support/opportunity-palette.mjs";
 import { backgroundMessaging } from "./support/background-messaging.mjs";
 import { expect, test } from "@playwright/test";
 import { organizationWorkspace } from "../../shared/organization-workspace.mjs";
@@ -121,6 +122,7 @@ test("members discover four opportunity types, save and submit an application, a
   await page.goto("/opportunities");
   await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible();
   await expect(page.locator(".bw-op-grid > article")).toHaveCount(4);
+  await checkPalette(page.locator(".bw-op-grid"));
   await expect(page.locator(".bw-rail-opportunity-card")).toHaveCount(3);
   await expect(page.locator(".bw-rail-challenge-card:not(.bw-rail-opportunity-card)")).toHaveCount(1);
   const scholarship = page.locator(".bw-rail-opportunity-scholarship");
