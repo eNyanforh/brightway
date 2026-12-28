@@ -441,8 +441,8 @@ export async function journey({
     const notice = await db.platformNotification.findFirstOrThrow({
       where: { recipientId: approver.id, kind: "JOB_HIRING", title, href: { endsWith: "?hiring=" + a.id } },
     });
-    const assign = (person, expectedVersion) => service.saveJobTeam(owner.actor, org.id, job.id, {
-      expectedVersion,
+    const assign = async person => service.saveJobTeam(owner.actor, org.id, job.id, {
+      expectedVersion: (await service.recruitmentBoard(owner.actor, org.id, job.id)).version,
       assignments: [
         ...staff.filter(user => ![outgoing, second, approver].includes(user)).map(user => user.assignment),
         { membershipId: person.assignment.membershipId, role: "OFFER_APPROVER" },
@@ -452,7 +452,7 @@ export async function journey({
       .items.map(row => row.id);
     assert.deepEqual(await cases(approver), [a.id]);
     const reassign = async () => {
-      await assign(outgoing, 2);
+      await assign(outgoing);
       assert.deepEqual(await cases(approver), []);
       assert.deepEqual(await cases(outgoing), [a.id]);
     };
@@ -474,7 +474,7 @@ export async function journey({
         console.log("Offer approval notice through MFA and reassignment verified");
       });
     } else await reassign();
-    await assign(approver, 3);
+    await assign(approver);
     assert.deepEqual(await cases(approver), [a.id]);
   }
   async function issue(item, selection = "SELECT", expires = fields.expires) {

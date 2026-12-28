@@ -56,3 +56,5 @@ Verification for this increment belongs to the resulting SHA on #213. Next inspe
 Check the resulting SHA and job evidence in #213. Keep manual and provider acceptance deferred. No schema changes, deployment, production access or merge.
 
 cc776fcbbc0085ed761ce865f46f9db131774da5 contained the reconnect and cross-module changes. The first CI checkout was blocked by an overlapping status paragraph on main. Keep the historical paragraph intact and move current evidence above it. Three-way file checks on all three paths changed in main now produce the candidate content. Verify the resulting CI tree and all jobs on #213.
+
+1dd0340808ffec3ada2e0e377d409727096a6950 — the publisher MFA journey recovered the Scholarship draft. All three browser runs then failed at verifyApprovalNotice with HTTP 409. The fixture assumed a fixed team version after a membership change. Read the recruitment board version before each reassignment, retaining all service guards and both audience assertions. Recheck the complete suite on the successor before using its results. Hosted and manual acceptance deferred.

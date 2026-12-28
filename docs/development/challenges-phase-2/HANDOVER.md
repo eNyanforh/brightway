@@ -24,3 +24,5 @@ AGENT 2 remains active. Hosting and manual acceptance deferred. Baseline 5a7572e
 ## Candidate after 014b6e57d8d0fb7e1d3be56315c17244ab6a3162
 
 The next increment covers interrupted autosave and three publisher or approver journeys. Start with the candidate SHA and CI links on draft #213. Compare its tree with the CI checkout. Check the 390px reconnect message and the 1280px approver, object restore and combined-schema results. If green, preserve the candidate. Hosted delivery, private recovery, historical inventory, manual accessibility and explicit owner review remain deferred. No persistent storage of private drafts on the device. AGENT 2 remains exclusive.
+
+The 1dd0340 browser run exposed a stale team version in the new Jobs fixture. Use the successor that reads the current board version. Verify all jobs via #213 and preserve the prior green 014b6e5 until then.
