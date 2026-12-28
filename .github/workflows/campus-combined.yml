@@ -154,3 +154,22 @@ jobs:
       - name: Measure staged workloads against disposable PostgreSQL
         working-directory: backend
         run: env -u DATABASE_URL -u DIRECT_URL node test-support/pilot-workload.mjs
+  owner-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Exercise isolated owner setup, cold restart and browser proxy
+        run: |
+          node backend/owner/local.mjs init
+          node backend/owner/local.mjs stop
+          node backend/owner/local.mjs check
+          node backend/owner/local.mjs reset DELETE-DEMO
