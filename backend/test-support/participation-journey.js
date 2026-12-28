@@ -1161,7 +1161,44 @@ export async function journey({
     assert.equal(earlier.events.find((h) => h.action === "SUBMIT").round, 1);
     await assert.rejects(service.participation(third.actor, id, null, cursor), { status: 403 });
     await assert.rejects(service.participation(lead.actor, id, null, { before: 2 }), { status: 400 });
+    // Verify the lifecycle actions against the active later-round window.
+    // Roll back each independent terminal outcome, so the original two-round
+    // fixture remains populated for the subsequent reporting/restore checks.
+    advance("2030-03-01T11:59:59Z");
+    assert.equal((await read(member)).items[0].exitOpen, true);
+    await assert.rejects(run(lead, e, "WITHDRAW"), { status: 409 });
+    await assert.rejects(run(member, e, "DISQUALIFY", { message: "Not staff" }), { status: 403 });
+    const terminalAction = async (who, action, expected, host) => {
+      const rollback = new Error("rollback isolated terminal-action verification");
+      const transaction = {
+        $transaction: (work, options) => db.$transaction(async tx => {
+          const result = await work(tx);
+          assert.equal(result.state, expected);
+          assert.equal(await tx.challengeSeat.count({ where: { entryId: e.id, state: "ACTIVE" } }), 0);
+          assert.equal(await tx.challengeSeat.count({ where: { entryId: e.id, state: "ENDED" } }), 2);
+          const outcome = await tx.challengeChange.findUniqueOrThrow({
+            where: { entryId_version: { entryId: e.id, version: e.version + 1 } },
+          });
+          assert.equal(outcome.action, action);
+          assert.equal(outcome.actor, who.id);
+          assert.equal(outcome.snapshot.round, 2);
+          throw rollback;
+        }, options),
+      };
+      const temporary = createOpportunityService({ prisma: transaction, now, storage });
+      await assert.rejects(temporary.changeEntry(who.actor, id, host ? org.id : null, {
+        action, id: e.id, expectedVersion: e.version, revision: row.version,
+        ...(host ? { message: "Authorized round-two exclusion" } : {}),
+      }), err => err === rollback);
+      assert.equal((await read(member)).items[0].version, e.version);
+    };
+    await terminalAction(member, "WITHDRAW", "WITHDRAWN", false);
+    await terminalAction(owner, "DISQUALIFY", "DISQUALIFIED", true);
     advance("2030-03-01T12:00:00Z");
+    assert.equal((await read(member)).items[0].exitOpen, false);
+    await assert.rejects(run(member, e, "WITHDRAW"), { status: 409 });
+    await assert.rejects(staff(e, "DISQUALIFY", { message: "Too late" }), { status: 409 });
+    console.log("Later-round withdrawal and disqualification verified with cutoff, scope and rollback");
     await assert.rejects(run(member, e, "REVISE"), { status: 409 });
     await assert.rejects(staff(e, "QUALIFY", authorization), { status: 409 });
     const finalReport = (await service.participation(owner.actor, id, org.id)).totals;

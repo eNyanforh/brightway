@@ -25,6 +25,15 @@ function projectWindow(row, c, time, round = 1) {
     : "OPEN";
 }
 
+// Keep the original registration/round-one exit boundary. For an already
+// qualified entry, use the current open round rather than round one's cutoff.
+function exitWindow(row, c, time, round) {
+  return row.status === "PUBLISHED" && (
+    time < +row.deadline ||
+    (round > 1 && projectWindow(row, c, time, round) === "OPEN")
+  );
+}
+
 const held = ["DRAFT", "PENDING", "RETURNED", "APPROVED"];
 const terminal = ["WITHDRAWN", "REJECTED", "DISQUALIFIED"];
 const text = z.string().trim().max(4000);
@@ -538,6 +547,7 @@ export function participation({
             ...view({ ...e, history: e.history.slice(0, 30) }, user, role, locked, row.competitionRevision),
             moreHistory: e.history.length > 30 && (role ? role !== "COORDINATOR" : e.members.some((m) => m.accountId === user && ["ACTIVE", "ENDED"].includes(m.state))),
             projectWindow: projectWindow(row, c, +now(), e.round),
+            exitOpen: exitWindow(row, c, +now(), e.round),
             canQualify: ["ADMIN", "MANAGER"].includes(role) &&
               e.state === "APPROVED" && e.submitted &&
               projectWindow(row, c, +now(), e.round) === "CLOSED" &&
@@ -563,13 +573,14 @@ export function participation({
       const staff = !!role;
       const admin = ["ADMIN", "MANAGER"].includes(role);
       const time = +now();
+      const exitAction = ["WITHDRAW", "DISQUALIFY"].includes(a);
       check(
         row.version === d.revision,
         "Competition terms changed. Reload and review the new version.",
       );
       check(
         row.status === "PUBLISHED" &&
-          (time < +row.deadline || a === "QUALIFY" ||
+          (time < +row.deadline || a === "QUALIFY" || exitAction ||
             ["SAVE", "ENDORSE", "SUBMIT", "REVISE", "RETRACT"].includes(a) ||
             (["UPLOAD", "DETACH"].includes(a) && d.purpose === "project")),
         "The competition is closed or paused.",
@@ -624,6 +635,8 @@ export function participation({
           include,
         });
         if (!e) throw denied();
+        if (exitAction)
+          check(exitWindow(row, c, time, e.round), "The competition is closed or paused.");
         const mine = e.members.find((m) => m.accountId === user);
         if (d.requestId) {
           if (mine?.state !== "ACTIVE" || e.state !== "APPROVED") throw denied();

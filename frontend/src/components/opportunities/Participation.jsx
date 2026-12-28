@@ -674,7 +674,7 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
                       "Disqualify",
                       "DISQUALIFY",
                       { message },
-                      !message.trim(),
+                      !message.trim() || e.exitOpen === false,
                     )}
                 </>
               )}
@@ -895,7 +895,7 @@ function Entry({ row, e, run, host, busy, role, projectWindow }) {
             {e.state === "APPROVED" && projectWindow === "OPEN" && (
               <Project {...{ row, e, busy, run, picker, act }} />
             )}
-            {leader && act("Withdraw registration", "WITHDRAW")}
+            {leader && act("Withdraw registration", "WITHDRAW", {}, e.exitOpen === false)}
           </>
         )
       )}
