@@ -1,0 +1,105 @@
+name: Campus PostgreSQL acceptance
+on:
+  pull_request:
+    branches: [main, 'feature/campus-**', 'fix/campus-**']
+    paths: ['backend/**', '.github/workflows/campus-postgres.yml']
+permissions:
+  contents: read
+jobs:
+  campus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Placeholder application destinations are never contacted by these jobs.
+      # Keeping them distinct lets the existing test-destination guard run.
+      DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      NODE_ENV: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: brightway
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: brightway_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brightway -d brightway_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate schema and generate client
+        working-directory: backend
+        run: |
+          npx --no-install prisma validate
+          npx --no-install prisma generate
+      - name: Campus policy and service regression
+        run: npm run test --workspace backend
+      - name: Clean isolated PostgreSQL migrations and integration tests
+        env:
+          TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_test
+        run: npm run test:database --workspace backend -- --migrate
+      - name: Confirm migration replay has no pending changes
+        working-directory: backend
+        env:
+          DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_test
+        run: npx --no-install prisma migrate deploy
+      - name: Restore a custom archive in a second disposable database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          pg() { docker exec "$PG_CONTAINER" "$@" ; }
+          source_db=brightway_ci_test
+          restored_db=brightway_recovery_test
+          pg psql -U brightway -v ON_ERROR_STOP=1 -d "$source_db" -c "INSERT INTO \"ProductAvailability\" (product, \"countryCode\", enabled) VALUES ('CAMPUS_RESTORE_CHECK','LR',false)"
+          pg pg_dump -U brightway -Fc -f /tmp/campus-test.dump "$source_db"
+          pg createdb -U brightway "$restored_db"
+          pg pg_restore -U brightway --exit-on-error --single-transaction -d "$restored_db" /tmp/campus-test.dump
+          for db in "$source_db" "$restored_db"; do
+            pg psql -U brightway -At -v ON_ERROR_STOP=1 -d "$db" -c '
+              SELECT migration_name,checksum FROM _prisma_migrations ORDER BY migration_name;
+              SELECT product,"countryCode",enabled FROM "ProductAvailability" ORDER BY 1,2;
+              SELECT count(*) FROM "CampusStudentInvitation";
+              SELECT count(*) FROM "GradeSchoolRegistration";
+              SELECT count(*) FROM "TvetEnrolment";
+              SELECT count(*) FROM "VirtualCampusAudit";
+              SELECT count(*) FROM "JobAssignment";
+              SELECT conrelid::regclass::text,conname,contype,convalidated,condeferrable,condeferred,confrelid::regclass,CASE WHEN contype <> $$c$$ THEN pg_get_constraintdef(oid) END FROM pg_constraint WHERE connamespace = $$public$$::regnamespace ORDER BY 1,2;
+            ' > "$db.txt"
+          done
+          grep -Fx 'CAMPUS_RESTORE_CHECK|LR|f' "$restored_db.txt"
+          diff -u "$source_db.txt" "$restored_db.txt"
+      - name: Exercise constraints and application behavior on the restored database
+        env:
+          TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_recovery_test
+        run: npm run test:database --workspace backend -- --migrate
+      - name: Exercise populated upgrade from the PR 216 schema boundary
+        working-directory: backend
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_campus_upgrade_test
+        run: |
+          set -euo pipefail
+          docker exec "$PG_CONTAINER" createdb -U brightway brightway_campus_upgrade_test
+          export DIRECT_URL="$TEST_DATABASE_URL"
+          mkdir -p .upgrade/prisma/migrations
+          cp prisma.config.ts .upgrade/
+          cp prisma/schema.prisma .upgrade/prisma/
+          cp prisma/migrations/migration_lock.toml .upgrade/prisma/migrations/
+          for path in prisma/migrations/[0-9]*; do
+            if [[ "${path##*/}" < "20261227000700" ]]; then cp -R "$path" .upgrade/prisma/migrations/; fi
+          done
+          npx --no-install prisma migrate deploy --config .upgrade/prisma.config.ts
+          node test-support/campus-upgrade.mjs seed
+          npx --no-install prisma migrate deploy
+          node test-support/campus-upgrade.mjs verify
