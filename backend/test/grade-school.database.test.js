@@ -1,3 +1,4 @@
+import { clearCampusFoundation } from "../test-support/campus-cleanup.js";
 import { clearBilling } from "../test-support/billing-cleanup.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -114,7 +115,23 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       link = await school.linkGuardian(owner.actor, org.id, { studentId: r1.studentId, username: guardian.username, relationship: "Parent" });
       await assert.rejects(school.learnerReport(guardian.actor, r1.id, true), { status: 403 });
       await assert.rejects(school.guardianDecision(outsider.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" }), { status: 404 });
+
+      const relationships = async () => (await school.guardianRequests(guardian.actor)).items;
+      assert.deepEqual((await relationships())[0].registrations, []);
+      const setLearner = status => db.account.update({ where: { id: student.id }, data: { status } });
+      await setLearner("SUSPENDED");
+      try {
+        assert.deepEqual(await relationships(), []);
+        await assert.rejects(school.guardianDecision(guardian.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" }), { status: 403 });
+      } finally { await setLearner("ACTIVE"); }
       await school.guardianDecision(guardian.actor, link.id, { expectedVersion: 1, decision: "CONFIRM" });
+      assert.deepEqual((await relationships())[0].registrations.map(item => item.id), [r1.id]);
+      await setLearner("SUSPENDED");
+      try {
+        assert.deepEqual(await relationships(), []);
+        await assert.rejects(school.learnerReport(guardian.actor, r1.id, true), { status: 403 });
+      } finally { await setLearner("ACTIVE"); }
+
       assert.equal((await school.learnerReport(guardian.actor, r1.id, true)).registration.id, r1.id);
       await assert.rejects(school.createSession(teacher.actor, org.id, "attendance", { offeringId: offering.id, heldOn: "2030-04-01" }), { status: 400 });
       await assert.rejects(school.createSession(teacher.actor, org.id, "attendance", { offeringId: offering.id, heldOn: "2030-02-02" }), { status: 400 });
@@ -145,7 +162,6 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
         assert.equal((await db.gradeSchoolAttendance.findUnique({ where: { id: rollback.id } })).version, 1);
         assert.equal(await db.gradeSchoolAttendanceRecord.count({ where: { attendanceId: rollback.id } }), 0);
       } finally {
-    await clearBilling(db, organizations);
         await db.$executeRawUnsafe('DROP TRIGGER school_test_audit_failure ON "VirtualCampusAudit"');
         await db.$executeRawUnsafe('DROP FUNCTION school_test_audit_failure()');
       }
@@ -186,6 +202,8 @@ test("Sprint 10 SQL: academic isolation, registrations, assigned teachers, guard
       await assert.rejects(school.learnerReport(student.actor, r1.id), { status: 403 });
     });
   } finally {
+    await clearCampusFoundation(db, organizations);
+    await clearBilling(db, organizations);
     for (const model of ["gradeSchoolScore", "gradeSchoolAttendanceRecord", "gradeSchoolAssessment", "gradeSchoolAttendance", "gradeSchoolSchedule", "gradeSchoolElective", "gradeSchoolGuardian", "gradeSchoolRegistration", "gradeSchoolOffering", "gradeSchoolStudent", "gradeSchoolPeriod", "gradeSchoolSection", "gradeSchoolSubject", "gradeSchoolClass", "gradeSchoolYear", "virtualCampusAudit", "campusAnnouncement"]) await db[model].deleteMany({ where: { campusId: { in: organizations } } });
     await db.virtualCampus.deleteMany({ where: { organizationId: { in: organizations } } });
     await db.admissionApplication.deleteMany({ where: { applicantId: { in: accounts } } });

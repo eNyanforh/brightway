@@ -39,6 +39,12 @@ enum PersonGender {
 
 model Account {
   seats ChallengeSeat[]
+  degreeReports DegreeReport[]
+  degreeStudentRows DegreeStudent[]
+  degreeOfferingRows DegreeOffering[]
+  degreePostRows DegreePost[]
+  studentInvitations CampusStudentInvitation[] @relation("StudentRecipient")
+  sentStudentInvitations CampusStudentInvitation[] @relation("StudentSender")
   jobEditorDrafts JobEditorDraft[]
   jobSearches JobSearch[]
   campusCharges BillingCharge[]
@@ -955,6 +961,7 @@ model OrganizationRequestAudit {
   @@index([requestId, createdAt, id])
 }
 model Organization {
+  campusOnboarding CampusOnboarding?
   jobLetters JobLetterTemplate[]
   jobEditorDrafts JobEditorDraft[]
   campus VirtualCampus?
@@ -1294,6 +1301,9 @@ model OrganizationOperatingLocation {
   @@index([organizationId])
 }
 model OrganizationMembership {
+  degreeDuties DegreeDuty[]
+  degreeAppointments DegreeAppointment[]
+  campusGrants CampusPermissionGrant[]
   jobAssignments JobAssignment[]
   id String @id @default(uuid())
   organizationId String
@@ -1308,6 +1318,7 @@ model OrganizationMembership {
   createdAt DateTime @default(now())
   scholarshipReviews ScholarshipReview[]
   @@unique([organizationId, accountId])
+  @@unique([organizationId, id])
   @@index([accountId, enabled])
 }
 
@@ -1920,6 +1931,8 @@ enum AdmissionApplicationStatus {
   WITHDRAWN
 }
 model Program {
+  degreePrograms DegreeProgram[]
+  @@unique([organizationId, id])
   tvetPrograms TvetProgram[]
   id String @id @default(uuid())
   organizationId String
@@ -1951,7 +1964,7 @@ model AdmissionCycle {
   organizationId String
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   programId String
-  program Program @relation(fields: [programId], references: [id], onDelete: Restrict)
+  program Program @relation(fields: [organizationId, programId], references: [organizationId, id], onDelete: Restrict)
   authorId String
   author Account @relation(fields: [authorId], references: [id], onDelete: Restrict)
   requestKey String
@@ -1972,6 +1985,7 @@ model AdmissionCycle {
   @@index([programId, createdAt, id])
 }
 model AdmissionApplication {
+  degreeStudent DegreeStudent?
   tvetEnrolment TvetEnrolment?
   schoolRegistration GradeSchoolRegistration?
   id String @id @default(uuid())
@@ -2141,6 +2155,7 @@ model MessagingUploadAttempt {
 enum CampusEngine {
   GRADE_SCHOOL
   TVET
+  HIGHER_EDUCATION
 }
 
 enum CampusStatus {
@@ -2159,6 +2174,9 @@ model ProductAvailability {
 }
 
 model VirtualCampus {
+  configurationStatus CampusConfigurationStatus @default(NOT_CONFIGURED)
+  engineConfigurations CampusEngineConfiguration[]
+  permissionGrants CampusPermissionGrant[]
   billingAccount BillingAccount?
   tvetPrograms TvetProgram[]
   tvetLearners TvetLearner[]
@@ -2169,6 +2187,10 @@ model VirtualCampus {
   organizationId String @id
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   engine CampusEngine
+  // Legacy engine is retained for dormant consumers; enabledEngines is the
+  // authoritative Campus configuration. Academic routes remain unmounted until
+  // their independent engine authorization is updated.
+  enabledEngines CampusEngine[]
   status CampusStatus @default(SETUP)
   displayName String @db.VarChar(160)
   contactEmail String? @db.VarChar(254)
@@ -2206,8 +2228,73 @@ model VirtualCampusAudit {
   actor Account @relation(fields: [actorId], references: [id], onDelete: Restrict)
   action String @db.VarChar(40)
   data Json
+  campusVersion Int?
   createdAt DateTime @default(now())
+  @@unique([campusId, campusVersion])
   @@index([campusId, createdAt, id])
+}
+
+enum CampusConfigurationStatus {
+  NOT_CONFIGURED
+  CONFIGURING
+  READY
+  REVIEW_REQUIRED
+}
+
+enum CampusPermissionScope {
+  CAMPUS
+  GRADE_SCHOOL
+  TVET
+  HIGHER_EDUCATION
+}
+
+model CampusEngineConfiguration {
+  degreeSettingsRows DegreeSettings[]
+  degreeFacultyRows DegreeFaculty[]
+  degreeDepartmentRows DegreeDepartment[]
+  degreeProgramRows DegreeProgram[]
+  degreeCurriculumRows DegreeCurriculum[]
+  degreeYearRows DegreeYear[]
+  degreeTermRows DegreeTerm[]
+  degreeCourseRows DegreeCourse[]
+  degreeStudentRows DegreeStudent[]
+  degreeOfferingRows DegreeOffering[]
+  degreeEnrollmentRows DegreeEnrollment[]
+  degreeModuleRows DegreeModule[]
+  degreeLessonRows DegreeLesson[]
+  degreeProgressRows DegreeProgress[]
+  degreePostRows DegreePost[]
+  degreeAttendanceRows DegreeAttendance[]
+  invitations CampusStudentInvitation[]
+  campusId String
+  campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
+  engine CampusEngine
+  status CampusConfigurationStatus @default(NOT_CONFIGURED)
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  schoolSubjects GradeSchoolSubject[]
+  schoolClasses GradeSchoolClass[]
+  schoolYears GradeSchoolYear[]
+  schoolStudents GradeSchoolStudent[]
+  tvetPrograms TvetProgram[]
+  tvetLearners TvetLearner[]
+  @@id([campusId, engine])
+}
+
+// Permission extensions reference the existing membership, never a second account.
+model CampusPermissionGrant {
+  campusId String
+  campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
+  membershipId String
+  membership OrganizationMembership @relation(fields: [campusId, membershipId], references: [organizationId, id], onDelete: Restrict)
+  scope CampusPermissionScope
+  permission String @db.VarChar(80)
+  enabled Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([campusId, membershipId, scope, permission])
 }
 
 // Grade School records are period-scoped and retained when a learner returns.
@@ -2237,6 +2324,8 @@ enum SchoolSubjectMode {
   ELECTIVE
 }
 model GradeSchoolSubject {
+  engine CampusEngine @default(GRADE_SCHOOL)
+  engineConfiguration CampusEngineConfiguration @relation(fields: [campusId, engine], references: [campusId, engine], onDelete: Restrict)
   id String @id @default(uuid())
   campusId String
   campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
@@ -2248,6 +2337,8 @@ model GradeSchoolSubject {
   @@unique([campusId, name])
 }
 model GradeSchoolClass {
+  engine CampusEngine @default(GRADE_SCHOOL)
+  engineConfiguration CampusEngineConfiguration @relation(fields: [campusId, engine], references: [campusId, engine], onDelete: Restrict)
   id String @id @default(uuid())
   campusId String
   campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
@@ -2269,6 +2360,8 @@ model GradeSchoolSection {
   @@unique([campusId, classId, name])
 }
 model GradeSchoolYear {
+  engine CampusEngine @default(GRADE_SCHOOL)
+  engineConfiguration CampusEngineConfiguration @relation(fields: [campusId, engine], references: [campusId, engine], onDelete: Restrict)
   id String @id @default(uuid())
   campusId String
   campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
@@ -2318,6 +2411,8 @@ model GradeSchoolOffering {
   @@index([teacherId, campusId, periodId])
 }
 model GradeSchoolStudent {
+  engine CampusEngine @default(GRADE_SCHOOL)
+  engineConfiguration CampusEngineConfiguration @relation(fields: [campusId, engine], references: [campusId, engine], onDelete: Restrict)
   id String @id @default(uuid())
   campusId String
   campus VirtualCampus @relation(fields: [campusId], references: [organizationId], onDelete: Restrict)
@@ -2478,6 +2573,8 @@ enum TvetSupportStatus {
  REVOKED
 }
 model TvetProgram {
+  engine CampusEngine @default(TVET)
+  engineConfiguration CampusEngineConfiguration @relation(fields: [campusId, engine], references: [campusId, engine], onDelete: Restrict)
  id String @id @default(uuid())
  campusId String
  campus VirtualCampus @relation(fields:[campusId],references:[organizationId],onDelete:Restrict)
@@ -2485,7 +2582,7 @@ model TvetProgram {
  feeMinor Int @default(0)
  currency String @default("USD") @db.VarChar(3)
  discoverProgramId String?
- discoverProgram Program? @relation(fields:[discoverProgramId],references:[id],onDelete:Restrict)
+ discoverProgram Program? @relation(fields:[campusId,discoverProgramId],references:[organizationId,id],onDelete:Restrict)
  intakes TvetIntake[]
  modules TvetModule[]
  @@unique([campusId,id])
@@ -2555,6 +2652,8 @@ model TvetAssignment {
  @@index([instructorId,campusId,intakeId])
 }
 model TvetLearner {
+  engine CampusEngine @default(TVET)
+  engineConfiguration CampusEngineConfiguration @relation(fields: [campusId, engine], references: [campusId, engine], onDelete: Restrict)
  id String @id @default(uuid())
  campusId String
  campus VirtualCampus @relation(fields:[campusId],references:[organizationId],onDelete:Restrict)
@@ -2821,6 +2920,20 @@ model BillingAudit {
   @@index([campusId, createdAt, id])
 }
 
+model CampusOnboarding {
+ organizationId String @id
+ organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+ step Int @default(1)
+ displayName String @db.VarChar(160)
+ enabledEngines CampusEngine[] @default([])
+ version Int @default(1)
+ requestKey String
+ inputHash String
+ completedAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+}
+
 enum JobRole {
   HIRING_MANAGER
   RECRUITER
@@ -2957,6 +3070,505 @@ model CompetitionBuffer {
   payload Json?
   updatedAt DateTime @updatedAt
   @@id([organizationId, authorId])
+}
+
+model CampusStudentInvitation {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine
+  configuration CampusEngineConfiguration @relation(fields: [campusId,engine], references: [campusId,engine], onDelete: Restrict)
+  senderId String
+  sender Account @relation("StudentSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipientId String
+  recipient Account @relation("StudentRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  state OrganizationInvitationState @default(PENDING)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  @@index([recipientId,campusId,state])
+  @@index([campusId,engine,createdAt])
+}
+
+model DegreeSettings {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  subtype String
+  timezone String
+  prefix String
+  width Int
+  includeYear Boolean
+  sequence Int
+  maxCredits Int
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId])
+}
+
+model DegreeFaculty {
+  degreeAppointments DegreeAppointment[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  name String
+  code String
+  archived Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,code])
+  degreeDepartmentRows DegreeDepartment[]
+}
+
+model DegreeDepartment {
+  degreeAppointments DegreeAppointment[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  name String
+  code String
+  facultyId String?
+  faculty DegreeFaculty? @relation(fields:[campusId,facultyId], references:[campusId,id], onDelete:Restrict)
+  archived Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,code])
+  degreeProgramRows DegreeProgram[]
+}
+
+model DegreeProgram {
+  sourceId String?
+  source Program? @relation(fields:[campusId,sourceId], references:[organizationId,id], onUpdate:Restrict, onDelete:Restrict)
+  @@index([campusId,sourceId])
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  name String
+  code String
+  departmentId String?
+  department DegreeDepartment? @relation(fields:[campusId,departmentId], references:[campusId,id], onDelete:Restrict)
+  qualification String
+  description String
+  credits Int
+  duration String
+  requirements String
+  graduation String
+  archived Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,code])
+  degreeCurriculumRows DegreeCurriculum[]
+}
+
+model DegreeCurriculum {
+  registrations DegreeRegistration[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  programId String
+  program DegreeProgram @relation(fields:[campusId,programId], references:[campusId,id], onDelete:Restrict)
+  revision Int
+  level String
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,programId,revision,level])
+  degreeCourseRows DegreeCourse[]
+  degreeStudentRows DegreeStudent[]
+}
+
+model DegreeYear {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  name String
+  start DateTime
+  end DateTime
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,name])
+  degreeTermRows DegreeTerm[]
+}
+
+model DegreeTerm {
+  registrations DegreeRegistration[]
+  gradingBands String?
+  windows DegreeWindow[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  name String
+  yearId String
+  year DegreeYear @relation(fields:[campusId,yearId], references:[campusId,id], onDelete:Restrict)
+  kind String
+  start DateTime
+  end DateTime
+  opens DateTime
+  closes DateTime
+  closed Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,yearId,name])
+  degreeOfferingRows DegreeOffering[]
+}
+
+model DegreeCourse {
+  revision Int @default(1)
+  versions DegreeRevision[]
+  requirements DegreeRequirement[] @relation("Requires")
+  requiredBy DegreeRequirement[] @relation("RequiredBy")
+  priorCredits DegreePriorCredit[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  curriculumId String
+  curriculum DegreeCurriculum @relation(fields:[campusId,curriculumId], references:[campusId,id], onDelete:Restrict)
+  code String
+  name String
+  description String
+  objectives String
+  credits Int
+  hours Int
+  elective Boolean
+  published Boolean
+  archived Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,curriculumId,code])
+  degreeOfferingRows DegreeOffering[]
+}
+
+model DegreeStudent {
+  registrations DegreeRegistration[]
+  priorCredits DegreePriorCredit[]
+  admissionId String? @unique
+  admission AdmissionApplication? @relation(fields:[admissionId], references:[id], onUpdate:Restrict, onDelete:Restrict)
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  accountId String
+  account Account @relation(fields:[accountId], references:[id], onDelete:Restrict)
+  number String
+  status String
+  curriculumId String
+  curriculum DegreeCurriculum @relation(fields:[campusId,curriculumId], references:[campusId,id], onDelete:Restrict)
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,accountId])
+  @@unique([campusId,number])
+  degreeEnrollmentRows DegreeEnrollment[]
+  degreeProgressRows DegreeProgress[]
+  degreeAttendanceRows DegreeAttendance[]
+}
+
+model DegreeOffering {
+  exceptions DegreeException[]
+  revision Int @default(1)
+  duties DegreeDuty[]
+  sittings DegreeSitting[]
+  meetings DegreeMeeting[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  courseId String
+  course DegreeCourse @relation(fields:[campusId,courseId], references:[campusId,id], onDelete:Restrict)
+  termId String
+  term DegreeTerm @relation(fields:[campusId,termId], references:[campusId,id], onDelete:Restrict)
+  section String
+  teacherId String
+  teacher Account @relation(fields:[teacherId], references:[id], onDelete:Restrict)
+  capacity Int
+  mode String
+  room String
+  weekday Int
+  startMinute Int
+  endMinute Int
+  archived Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,termId,courseId,section])
+  degreeEnrollmentRows DegreeEnrollment[]
+  degreeModuleRows DegreeModule[]
+  degreePostRows DegreePost[]
+  degreeAttendanceRows DegreeAttendance[]
+  @@index([campusId,teacherId,archived], map: "degree_staff")
+}
+
+model DegreeEnrollment {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId], references:[campusId,id], onDelete:Restrict)
+  studentId String
+  student DegreeStudent @relation(fields:[campusId,studentId], references:[campusId,id], onDelete:Restrict)
+  status String
+  requestId String? @unique
+  @@index([campusId,status,createdAt], map: "degree_pending_queue")
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,offeringId,studentId])
+  @@index([campusId,studentId,status], map: "degree_roster")
+}
+
+model DegreeModule {
+  releaseAt DateTime?
+  sequential Boolean @default(false)
+  archived Boolean @default(false)
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId], references:[campusId,id], onDelete:Restrict)
+  title String
+  position Int
+  published Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,offeringId,position])
+  degreeLessonRows DegreeLesson[]
+}
+
+model DegreeLesson {
+  resourceTitle String? @db.VarChar(150)
+  resourceUrl String? @db.VarChar(500)
+  resources DegreeResource[]
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  moduleId String
+  module DegreeModule @relation(fields:[campusId,moduleId], references:[campusId,id], onDelete:Restrict)
+  title String
+  body String
+  position Int
+  published Boolean
+  minutes Int
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,moduleId,position])
+  degreeProgressRows DegreeProgress[]
+}
+
+model DegreeProgress {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  lessonId String
+  lesson DegreeLesson @relation(fields:[campusId,lessonId], references:[campusId,id], onDelete:Restrict)
+  studentId String
+  student DegreeStudent @relation(fields:[campusId,studentId], references:[campusId,id], onDelete:Restrict)
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,lessonId,studentId])
+}
+
+model DegreePost {
+  parentId String?
+  parent DegreePost? @relation("Topic",fields:[campusId,offeringId,parentId],references:[campusId,offeringId,id],onUpdate:Restrict,onDelete:Restrict)
+  replies DegreePost[] @relation("Topic")
+  reports DegreeReport[]
+  pinned Boolean @default(false)
+  locked Boolean @default(false)
+  @@unique([campusId,offeringId,id])
+  @@index([campusId,offeringId,parentId,createdAt],map:"degree_replies")
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId], references:[campusId,id], onDelete:Restrict)
+  authorId String
+  author Account @relation(fields:[authorId], references:[id], onDelete:Restrict)
+  kind String
+  body String
+  hidden Boolean
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@index([campusId,offeringId,createdAt], map: "degree_posts")
+}
+
+model DegreeAttendance {
+  id String @id @default(uuid())
+  campusId String
+  engine CampusEngine @default(HIGHER_EDUCATION)
+  configuration CampusEngineConfiguration @relation(fields:[campusId,engine], references:[campusId,engine], onDelete:Restrict)
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId], references:[campusId,id], onDelete:Restrict)
+  studentId String
+  student DegreeStudent @relation(fields:[campusId,studentId], references:[campusId,id], onDelete:Restrict)
+  heldOn String
+  mark String
+  revision Int @default(1)
+  finalizedAt DateTime?
+  createdAt DateTime @default(now())
+  @@unique([campusId,id])
+  @@unique([campusId,offeringId,studentId,heldOn])
+}
+
+model DegreeResource {
+  id String @id @default(uuid())
+  campusId String
+  lessonId String
+  lesson DegreeLesson @relation(fields:[campusId,lessonId],references:[campusId,id],onDelete:Restrict)
+  objectKey String @unique
+  contentType String
+  size Int
+  archived Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@index([campusId,lessonId,archived])
+}
+
+model DegreeMeeting {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict)
+  url String
+  startsAt DateTime
+  endsAt DateTime
+  cancelled Boolean @default(false)
+  @@index([campusId,offeringId,startsAt])
+}
+
+model DegreeReport {
+  id String @id @default(uuid())
+  campusId String
+  postId String
+  post DegreePost @relation(fields:[campusId,postId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  reporterId String
+  reporter Account @relation(fields:[reporterId],references:[id],onUpdate:Restrict,onDelete:Restrict)
+  category String
+  reviewed Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@unique([campusId,postId,reporterId])
+}
+
+model DegreeRequirement {
+  id String @id @default(uuid())
+  campusId String
+  courseId String
+  requiredId String
+  concurrent Boolean
+  course DegreeCourse @relation("Requires",fields:[campusId,courseId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  required DegreeCourse @relation("RequiredBy",fields:[campusId,requiredId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([campusId,courseId,requiredId])
+  @@index([campusId,requiredId],map:"degree_required_by")
+}
+
+model DegreePriorCredit {
+  id String @id @default(uuid())
+  campusId String
+  courseId String
+  studentId String
+  credits Int
+  evidence String
+  createdAt DateTime @default(now())
+  course DegreeCourse @relation(fields:[campusId,courseId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  student DegreeStudent @relation(fields:[campusId,studentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@unique([campusId,studentId,courseId])
+}
+
+model DegreeWindow {
+  id String @id @default(uuid())
+  campusId String
+  termId String
+  term DegreeTerm @relation(fields:[campusId,termId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  name String
+  category String
+  start DateTime
+  end DateTime
+  cancelled Boolean @default(false)
+  @@index([campusId,termId,category,start,end],map:"degree_dates")
+}
+
+model DegreeAppointment {
+  id String @id @default(uuid())
+  campusId String
+  membershipId String
+  membership OrganizationMembership @relation(fields:[campusId,membershipId],references:[organizationId,id],onDelete:Restrict,onUpdate:Restrict)
+  memberVersion Int
+  role String
+  facultyId String?
+  faculty DegreeFaculty? @relation(fields:[campusId,facultyId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  departmentId String?
+  department DegreeDepartment? @relation(fields:[campusId,departmentId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  revoked Boolean @default(false)
+  createdAt DateTime @default(now())
+  @@index([campusId,membershipId,revoked],map:"degree_appointments")
+}
+
+model DegreeRegistration {
+  id String @id @default(uuid())
+  campusId String
+  studentId String
+  termId String
+  curriculumId String
+  student DegreeStudent @relation(fields:[campusId,studentId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  term DegreeTerm @relation(fields:[campusId,termId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  curriculum DegreeCurriculum @relation(fields:[campusId,curriculumId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  createdAt DateTime @default(now())
+  @@unique([campusId,studentId,termId])
+  @@index([campusId,termId],map:"degree_registration_term")
+}
+
+model DegreeDuty {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  membershipId String
+  memberVersion Int
+  role String
+  revoked Boolean @default(false)
+  membership OrganizationMembership @relation(fields:[campusId,membershipId],references:[organizationId,id],onDelete:Restrict,onUpdate:Restrict)
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+}
+
+model DegreeSitting {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  name String
+  start DateTime
+  end DateTime
+  room String
+  cancelled Boolean @default(false)
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([campusId,start,end],map:"degree_sittings")
+}
+
+model DegreeRevision {
+  id String @id @default(uuid())
+  campusId String
+  courseId String
+  revision Int
+  snapshot Json
+  createdAt DateTime @default(now())
+  course DegreeCourse @relation(fields:[campusId,courseId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  @@unique([campusId,courseId,revision])
+}
+
+model DegreeException {
+  id String @id @default(uuid())
+  campusId String
+  offeringId String
+  offering DegreeOffering @relation(fields:[campusId,offeringId],references:[campusId,id],onUpdate:Restrict,onDelete:Restrict)
+  originalDate String
+  start DateTime?
+  end DateTime?
+  room String?
+  @@unique([campusId,offeringId,originalDate])
+  @@index([campusId,start,end],map:"degree_changed_times")
 }
 
 model ChallengeEntry {

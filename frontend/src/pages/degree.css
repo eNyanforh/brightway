@@ -1,0 +1,19 @@
+.bw-degree{max-width:70rem;margin:auto;padding:clamp(1rem,4vw,3rem);color:#112d4a;overflow-wrap:anywhere}
+.bw-degree nav,.bw-degree-stats{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.75rem}
+.bw-degree header{margin-top:1.25rem;border-radius:1.15rem;padding:1.6rem;background:#123677;color:white}
+.bw-degree header span{font-size:.8rem;letter-spacing:.13em}
+.bw-degree h1{margin:.5rem 0;font-size:clamp(1.6rem,4vw,2.6rem)}
+.bw-degree article,.bw-degree details{border:1px solid #d6e0f0;background:white;padding:1rem;border-radius:.85rem;margin:.5rem 0;min-width:0}
+.bw-degree-stats article{flex:1 1 8rem}
+.bw-degree-stats strong{display:block;font-size:1.9rem;color:#174dac}
+.bw-degree-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:0 .8rem;align-items:start}
+.bw-degree label{display:block;margin:1rem 0;font-weight:600}
+.bw-degree :is(input:not([type=checkbox]),select,textarea,button){box-sizing:border-box;display:block;width:100%;max-width:100%;min-height:44px;border-radius:.6rem;padding:.6rem;border:1px solid #879bb7;font:inherit;background:white;color:inherit}
+.bw-degree textarea{min-height:8rem}
+.bw-degree button{cursor:pointer;background:#144fbe;color:white;font-weight:650;width:auto;margin:.5rem 0}
+.bw-degree button:disabled{opacity:.65}
+.bw-degree :focus-visible{outline:3px solid #cc7500;outline-offset:3px}
+.bw-degree summary{cursor:pointer;font-weight:650;padding:.25rem}
+.bw-degree p{white-space:pre-wrap;line-height:1.6}
+.bw-degree [role=alert]{color:#8b1717}
+.bw-degree a{color:#144fbe;text-decoration:underline}

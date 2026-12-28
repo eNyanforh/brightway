@@ -1,0 +1,17 @@
+# Campus integration and handover
+
+AGENT 3 owns integration/agent3-campus-245 only. Campus developers retain their source branches. The draft PR records its current SHA and workflow results. AGENTS 4 and 5 remain on standby.
+
+## Integration checkpoint, 28 December 2026
+
+Owner-authorized #213 merged as 1cfd5d919ea266fb37a0f43d4b46a7d13522dafa. Its tree matches 85339107b9846c1b6c9dee8986f69181589ac8ce. Seven PR jobs passed. Preserve partial Challenges criteria 49 and 53. See the [Opportunities audit](../opportunities-status.md).
+
+#245 b01f1aab043bfb7b17322b947bc264a2f3296077 contains #240 through #244 and the earlier classroom work. This integration candidate joins both histories without changing the source branches. Review one consolidated diff against main and avoid separately landing duplicate histories. Keep Campus preview restrictions and all migrations. The shared Prisma conflict was resolved using the same combined schema construction as the #213 populated rehearsal.
+
+P0 privacy correction in My Campus. On returning to the tab, clear old personal reports, abort stale reads and refetch authorized relationships. Two regressions failed before the fix and 21 focused tests passed afterward. A focus change during a relationship decision leaves its existing lock in place. Focus refresh does not provide continuous revocation while the tab remains active.
+
+## Next action and remaining scope
+
+Check the draft PR for the current commit and all workflow results, including populated migration and classroom archive comparisons. Reconcile any failing assertion first. Coordinate #243 learner navigation review with the Campus owners. Verify existing institution onboarding, admissions, guardian and sponsor, grading, finance and classroom journeys against [the Campus tracker](../virtual-campus-mvp-status.md). Confirm learner assignment submission and feedback, school fee invoicing and authorized sponsor statements separately from teaching assignments and platform registration charges. These P1 items require evidence and owner coordination before closure. Degree Phase 4 remains gated by foundation acceptance. P2 manual device, accessibility and low bandwidth checks remain open. VR and AI extensions remain outside this integration.
+
+No authorization to merge Campus, activate payments or enable production. Hosted delivery, MFA, storage, recovery, physical devices, screen readers, institution UAT and staging are deferred. No release certification.

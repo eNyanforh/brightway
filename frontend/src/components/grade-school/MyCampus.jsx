@@ -1,3 +1,4 @@
+import { subscribeFocus } from "../../auth/focus-refresh";
 import { tvetApi } from "../../api/tvet";
 import TvetReport from "../tvet/TvetReport";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +9,18 @@ import "./grade-school.css";
 export default function MyCampus({ guardians = false, campusId = null }) {
   const [page, setPage] = useState(null), [report, setReport] = useState(null), [error, setError] = useState(null), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   const lock = useRef(false), life = useRef(null);
+  const deciding = useRef(false);
+  useEffect(() => subscribeFocus(() => {
+    setReport(null);
+    setPage(null);
+    setError(null);
+    // A relationship decision must finish once. Its completion reloads access.
+    if (deciding.current) return;
+    life.current?.abort();
+    lock.current = false;
+    setBusy(false);
+    setRevision(v => v + 1);
+  }), []);
   useEffect(() => { const c = new AbortController(); life.current = c;
     (guardians ? api.guardians(c.signal) : api.myCampus(c.signal)).then(data => { if (!c.signal.aborted) { setPage({ guardians, data }); setError(null); } }).catch(e => { if (!c.signal.aborted) { setPage(null); setReport(null); setError(e); } });
     return () => c.abort();
@@ -18,13 +31,14 @@ export default function MyCampus({ guardians = false, campusId = null }) {
     if (lock.current) return; lock.current = true; setBusy(true); const c = life.current; setError(null); setReport(null);
     try { const result = await (engine === "TVET" ? (guardians ? tvetApi.supporterReport(id, c.signal) : tvetApi.myReport(id, c.signal)) : (guardians ? api.guardianReport(id, c.signal) : api.myReport(id, c.signal))); if (!c.signal.aborted) setReport(result); }
     catch (e) { if (!c.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) setPage(null); } }
-    finally { lock.current = false; if (!c.signal.aborted) setBusy(false); }
+    finally { if (!c.signal.aborted) { lock.current = false; setBusy(false); } }
   }
   async function decision(row, value) {
     if (lock.current) return; lock.current = true; setBusy(true); const c = life.current; setError(null);
+    deciding.current = true;
     try { await (row.engine === "TVET" ? tvetApi.supporterDecision(row.id, { expectedVersion: row.version, decision: value }) : api.guardianDecision(row.id, { expectedVersion: row.version, decision: value })); if (!c.signal.aborted) { setReport(null); setRevision(v => v + 1); } }
     catch (e) { if (!c.signal.aborted) { setError(e); if ([401, 403, 404].includes(e.status)) { setPage(null); setReport(null); } } }
-    finally { lock.current = false; if (!c.signal.aborted) setBusy(false); }
+    finally { deciding.current = false; lock.current = false; if (!c.signal.aborted) setBusy(false); }
   }
   if (report) return <div className="bw-school-root bw-school-personal bw-school-open-campus">
     {report.engine === "TVET" ? <TvetReport data={report} onClose={() => setReport(null)} /> : <AcademicReport data={report} onClose={() => setReport(null)} />}

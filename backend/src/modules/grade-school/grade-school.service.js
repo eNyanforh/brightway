@@ -1,6 +1,7 @@
+import { campusMemberPermissions } from "../campus/campus-permissions.js";
 import { chargeRegistration, registrationBilling, assertRegistrationBilling } from "../billing/billing-core.js";
 import { createCampusService } from "../campus/campus.service.js";
-import { assessEligibility } from "../campus/campus.schema.js";
+import { assessEligibility, configuredEngines } from "../campus/campus.schema.js";
 import { assertMfaSession } from "../auth/mfa.service.js";
 import { notify } from "../notifications/platform-notification.js";
 import * as s from "./grade-school.schema.js";
@@ -23,8 +24,8 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     catch (e) { if (["P2002", "P2034"].includes(e.code)) throw conflict(); throw e; }
   }
   async function staff(db, actor, campusId, write, managerOnly = false) {
-    const ctx = await campus.authorize(db, actor, s.identifier(campusId), { write, lock: write, requireActive: true });
-    if (ctx.organization.campus.engine !== "GRADE_SCHOOL") throw s.fail(409, "These operations require a Grade School Campus.");
+    const ctx = await campus.authorize(db, actor, s.identifier(campusId), { write, lock: write, requireActive: true, scope: "GRADE_SCHOOL" });
+    if (!configuredEngines(ctx.organization.campus).includes("GRADE_SCHOOL")) throw s.fail(409, "These operations require a Grade School Campus.");
     ctx.manager = ctx.grants.includes(MANAGE);
     if (!ctx.manager && (managerOnly || !ctx.grants.includes(TEACH))) throw s.fail(403, "Academic management or assigned teaching permission is required.");
     return ctx;
@@ -62,7 +63,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
   async function eligible(db, campusId) {
     const row = await db.virtualCampus.findUnique({ where: { organizationId: campusId }, include: { organization: { include: { locations: true, request: { select: { status: true } } } } } });
     const product = await db.productAvailability.findUnique({ where: { product_countryCode: { product: "VIRTUAL_CAMPUS", countryCode: "LR" } } });
-    if (row?.engine !== "GRADE_SCHOOL" || row.status !== "ACTIVE" || !assessEligibility(row.organization, product).eligible) throw s.fail(403, "Your school Campus is currently unavailable. Contact the school administration.");
+    if (!configuredEngines(row).includes("GRADE_SCHOOL") || row.configurationStatus !== "READY" || row.status !== "ACTIVE" || !assessEligibility(row.organization, product).eligible) throw s.fail(403, "Your school Campus is currently unavailable. Contact the school administration.");
     return row;
   }
   async function live(db, actor, write = false) {
@@ -105,7 +106,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async acceptedAdmissions(actor, campusId, input = {}) {
       const q = s.parse(s.query, input);
       return work(actor, campusId, false, true, async db => {
-        const where = { status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId }, schoolRegistration: null,
+        const where = { status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId }, schoolRegistration: null, degreeStudent: null,
           ...(q.q ? { applicant: { OR: [{ username: { contains: q.q, mode: "insensitive" } }, { person: { firstName: { contains: q.q, mode: "insensitive" } } }, { person: { lastName: { contains: q.q, mode: "insensitive" } } }] } } : {}) };
         if (q.cursor && !await db.admissionApplication.findFirst({ where: { ...where, id: q.cursor } })) throw s.fail(404, "Admission page is unavailable.");
         const rows = await db.admissionApplication.findMany({ where, select: { id: true, applicant: { select: identity }, cycle: { select: { title: true } } }, orderBy: { id: "asc" }, take: 51,
@@ -156,7 +157,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         if (data.username) {
           const teacher = await db.account.findUnique({ where: { username: data.username }, select: { id: true, status: true } });
           const membership = teacher && await db.organizationMembership.findFirst({ where: { organizationId: campusId, accountId: teacher.id, enabled: true } });
-          if (teacher?.status !== "ACTIVE" || !membership || (membership.role !== "PRIMARY_ADMIN" && !membership.permissions.includes(TEACH))) throw s.fail(400, "The teacher must be active school staff with assigned teaching permission.");
+          if (teacher?.status !== "ACTIVE" || !membership || !(await campusMemberPermissions(db, await db.virtualCampus.findUnique({ where: { organizationId: campusId } }), membership, "GRADE_SCHOOL")).includes(TEACH)) throw s.fail(400, "The teacher must be active school staff with assigned teaching permission.");
           teacherId = teacher.id;
           for (const lesson of row.schedules) await scheduleConflict(db, row, lesson, teacherId, lesson.id);
         }
@@ -176,7 +177,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         if (student && ["SUSPENDED", "FORMER"].includes(student.status)) throw s.fail(409, "Restore the student membership before registering another period.");
         if (data.source === "RETURNING" && (!student || !await db.gradeSchoolRegistration.findFirst({ where: { studentId: student.id, periodId: { not: data.periodId }, activatedAt: { not: null } } }))) throw s.fail(400, "Returning registration requires a previous activated school registration.");
         if (data.admissionId) {
-          const admission = await db.admissionApplication.findFirst({ where: { id: data.admissionId, applicantId: account.id, status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId } } });
+          const admission = await db.admissionApplication.findFirst({ where: { id: data.admissionId, degreeStudent: null, applicantId: account.id, status: "ACCEPTED", withdrawnAt: null, cycle: { organizationId: campusId } } });
           if (!admission) throw s.fail(400, "Select an accepted admission for this student and school.");
         }
         const electives = await db.gradeSchoolOffering.findMany({ where: { campusId, id: { in: data.electiveIds }, periodId: data.periodId, sectionId: data.sectionId, mode: "ELECTIVE" } });
@@ -252,8 +253,14 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
     async guardianRequests(actor) {
       return tx(async db => {
         await live(db, actor);
-        const rows = await db.gradeSchoolGuardian.findMany({ where: { guardianId: actor.accountId, status: { not: "REVOKED" } }, include: { student: { include: { account: { select: identity }, campus: { select: { displayName: true, organization: { select: { profilePhotoId: true } } } }, registrations: { include: { period: true, section: { include: { schoolClass: true } } }, orderBy: { createdAt: "desc" } } } } }, orderBy: { createdAt: "desc" } });
-        return { items: rows.map(r => ({ id: r.id, campusId: r.campusId, version: r.version, status: r.status, relationship: r.relationship, schoolName: r.student.campus.displayName,
+        const rows = await db.gradeSchoolGuardian.findMany({ where: { guardianId: actor.accountId, status: { not: "REVOKED" }, student: { status: "ACTIVE", account: { status: "ACTIVE" } } }, include: { student: { include: { account: { select: identity }, campus: { select: { displayName: true, organization: { select: { profilePhotoId: true } } } }, registrations: { where: { status: "ACTIVE" }, include: { period: true, section: true }, orderBy: { createdAt: "desc" } } } } }, orderBy: { createdAt: "desc" } });
+        const allowed = new Set();
+        for (const id of new Set(rows.map(row => row.campusId))) {
+          try { await eligible(db, id); allowed.add(id); }
+          catch (error) { if (error.status !== 403) throw error; }
+        }
+        await live(db, actor);
+        return { items: rows.filter(row => allowed.has(row.campusId)).map(r => ({ id: r.id, campusId: r.campusId, version: r.version, status: r.status, relationship: r.relationship, schoolName: r.student.campus.displayName,
           student: person(r.student.account), registrations: r.status === "CONFIRMED" ? r.student.registrations.map(v => ({ id: v.id, period: v.period.name, section: v.section.name, status: v.status })) : [] })) };
       });
     },
@@ -270,7 +277,11 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
         const current = await db.gradeSchoolGuardian.findUnique({ where: { id: row.id } });
         if (current.version !== data.expectedVersion || current.status === "REVOKED") throw conflict();
         if (data.decision === "CONFIRM" && (campusId || current.status !== "PENDING")) throw s.fail(403, "Only the invited guardian can confirm this relationship.");
-        if (data.decision === "CONFIRM") await eligible(db, row.campusId);
+        if (data.decision === "CONFIRM") {
+          await eligible(db, row.campusId);
+          if (!await db.gradeSchoolStudent.findFirst({ where: { id: row.studentId, campusId: row.campusId,
+            status: "ACTIVE", account: { status: "ACTIVE" } }, select: { id: true } })) throw s.fail(403, "Student unavailable.");
+        }
         const updated = await db.gradeSchoolGuardian.update({ where: { id: row.id }, data: { status: data.decision === "CONFIRM" ? "CONFIRMED" : "REVOKED", confirmedAt: data.decision === "CONFIRM" ? now() : null, version: { increment: 1 } } });
         await audit(db, actor, row.campusId, "GUARDIAN_" + data.decision, { guardianLinkId: row.id, studentId: row.studentId, guardianId: row.guardianId });
         return { id: updated.id, version: updated.version, status: updated.status };
@@ -345,7 +356,7 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
             return [registration.studentId, registration.id];
           }));
           if (absent.size) {
-            const guardians = await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: [...absent.keys()] }, status: "CONFIRMED", guardian: { status: "ACTIVE" } }, select: { id: true, studentId: true, guardianId: true } });
+            const guardians = await db.gradeSchoolGuardian.findMany({ where: { campusId, studentId: { in: [...absent.keys()] }, status: "CONFIRMED", student: { status: "ACTIVE", account: { status: "ACTIVE" } }, guardian: { status: "ACTIVE" } }, select: { id: true, studentId: true, guardianId: true } });
             await notifyClass(db, guardians.map(guardian => ({ recipientId: guardian.guardianId, eventKey: `school-absence:${row.id}:${absent.get(guardian.studentId)}:${guardian.id}`, kind: "CAMPUS_ABSENCE",
               title: "A confirmed student's subject absence was finalized. View the Campus record.", href: "/learning?view=guardians", actorAccountId: actor.accountId })));
           }
@@ -364,15 +375,18 @@ export function createGradeSchoolService({ prisma, now = () => new Date() }) {
           try { await eligible(db, campusId); available.set(campusId, true); }
           catch (e) { if (e.status !== 403) throw e; available.set(campusId, false); }
         }
-        return { items: await Promise.all(rows.map(async r => ({ billing: await registrationBilling(db, r, now()), id: r.id, campusId: r.campusId, schoolName: r.student.campus.displayName, photoId: r.student.campus.organization?.profilePhotoId ?? null, status: r.status, available: available.get(r.campusId),
+        const items = [];
+        // Interactive transactions share one PostgreSQL connection.
+        for (const r of rows) items.push({ billing: await registrationBilling(db, r, now()), id: r.id, campusId: r.campusId, schoolName: r.student.campus.displayName, photoId: r.student.campus.organization?.profilePhotoId ?? null, status: r.status, available: available.get(r.campusId),
           studentStatus: r.student.status, period: r.period.name, year: r.period.year.name, section: r.section.schoolClass.name + " / " + r.section.name,
-          message: r.status === "PRE_REGISTERED" ? `Welcome, ${r.student.account.person.firstName}! Your registration has been confirmed by the school. Your Campus access is currently being finalized. Please be patient while the administration completes the process. You will receive full access once your registration is fully activated. — ${r.student.campus.displayName} Administration.` : null }))) };
+          message: r.status === "PRE_REGISTERED" ? `Welcome, ${r.student.account.person.firstName}! Your registration has been confirmed by the school. Your Campus access is currently being finalized. Please be patient while the administration completes the process. You will receive full access once your registration is fully activated. — ${r.student.campus.displayName} Administration.` : null });
+        return { items };
       });
     },
     async learnerReport(actor, registrationId, asGuardian = false) {
       return tx(async db => {
         await live(db, actor);
-        const where = { id: s.identifier(registrationId), status: "ACTIVE", student: { status: "ACTIVE", ...(asGuardian ? { guardians: { some: { guardianId: actor.accountId, status: "CONFIRMED" } } } : { accountId: actor.accountId }) } };
+        const where = { id: s.identifier(registrationId), status: "ACTIVE", student: { status: "ACTIVE", account: { status: "ACTIVE" }, ...(asGuardian ? { guardians: { some: { guardianId: actor.accountId, status: "CONFIRMED" } } } : { accountId: actor.accountId }) } };
         const registration = await db.gradeSchoolRegistration.findFirst({ where, include: registrationInclude });
         if (!registration) throw s.fail(403, "Active registration and authorized student or confirmed guardian access are required.");
         await eligible(db, registration.campusId);

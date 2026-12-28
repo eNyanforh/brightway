@@ -32,6 +32,12 @@ Command: node scripts/campus-institution-smoke.mjs
 
 Do not upload cookies, account credentials, learner identities, financial records, request/response bodies, or raw traces into public CI artifacts. Expire all UAT sessions after use. A passing probe demonstrates *real API read access and denial* only. It does not verify workflows that modify institutional data or UI rendering.
 
+## Degree discovery and scoped staff access
+
+Use the same approved private test environment. Include BW_UAT_DEGREE_ID and three distinct, authorized test sessions in BW_UAT_DEGREE_LEARNER_COOKIE, BW_UAT_DEGREE_DELEGATE_COOKIE and BW_UAT_DEGREE_DUAL_COOKIE. Supplying any one requires all four values. Without them the script reports a degree skip. A skipped degree check cannot count towards degree acceptance.
+
+Use a student with no staff membership, a current section delegate or unit leader with no student relationship, and an active student who independently has a scoped duty or appointment. Neither delegate should have general teaching, academic management, registration or billing grants. Use the original outsider with no relationship to this campus. Verify active personal discovery and scoped institutional access separately. Record only test date, revision, pass/fail totals and an approved reviewer. Rehearse suspension and revocation on synthetic records only.
+
 ## Supervised write-path staging UAT — all pending real evidence
 
 | Scenario | Persisted evidence required | Status |
