@@ -1,3 +1,5 @@
+import { reconcileChallengeUploads } from "../src/modules/opportunities/challenge-cleanup.js";
+import { createOpportunityService } from "../src/modules/opportunities/opportunity.service.js";
 import { randomUUID } from "node:crypto";
 import { processCompetitions } from "../src/modules/opportunities/competition.js";
 import assert from "node:assert/strict";
@@ -117,6 +119,37 @@ export async function journey({
   })
     .png()
     .toBuffer();
+  // An object can be stored even when the client never receives the PUT response.
+  const orphaned = new Map();
+  let unavailable = true;
+  const interruptedStorage = {
+    async put(key, bytes) {
+      orphaned.set(key, bytes);
+      throw Error("lost PUT response");
+    },
+    async delete(key) {
+      assert(orphaned.has(key));
+      if (unavailable) throw Error("delete interrupted");
+      orphaned.delete(key);
+    },
+  };
+  const interrupted = createOpportunityService({ prisma: db, now, storage: interruptedStorage });
+  await assert.rejects(interrupted.uploadEntry(lead.actor, id, {
+    id: e.id, revision: String(row.version), expectedVersion: String(e.version), purpose: "logo",
+  }, photo, "image/png"), /lost PUT response/);
+  assert.equal(orphaned.size, 1);
+  const failedId = [...orphaned.keys()][0].slice("applications/".length);
+  const intent = () => db.challengeUploadCleanup.findUnique({ where: { id: failedId } });
+  assert.equal((await intent()).attempts, 0);
+  await reconcileChallengeUploads(db, interruptedStorage, now());
+  assert.equal((await intent()).attempts, 1);
+  unavailable = false;
+  const retry = () => reconcileChallengeUploads(db, interruptedStorage, new Date(+now() + 60000));
+  await Promise.all([retry(), retry()]);
+  assert.equal(await intent(), null);
+  assert.equal(orphaned.size, 0);
+  assert.equal((await read(lead)).items[0].version, e.version);
+  console.log("Lost PUT response and concurrent durable delete retries passed");
   e = await documents.uploadEntry(
     lead.actor,
     id,
@@ -133,6 +166,7 @@ export async function journey({
     (f) => f.purpose === "logo",
   );
   assert.equal(logo.contentType, "image/webp");
+  assert.equal(await db.challengeUploadCleanup.findUnique({ where: { id: logo.id } }), null);
   assert.equal(
     (
       await sharp(

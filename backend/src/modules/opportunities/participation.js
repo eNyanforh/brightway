@@ -1039,6 +1039,12 @@ export function participation({
               );
               await setSeat(user, { consent: null });
             }
+            if (file) {
+              const intent = await db.challengeUploadCleanup.deleteMany({
+                where: { id: file.id, attempts: 0 },
+              });
+              check(intent.count === 1, "Upload expired. Choose the file again.");
+            }
             await db.challengeAsset.create({
               data: {
                 entryId: e.id,
@@ -1328,9 +1334,14 @@ export function participation({
         bytes.length > 5 * 1024 * 1024
       )
         throw fail(400, "Choose a supported file up to 5 MiB.");
+      storage.check?.();
       const processed = await processFile(bytes, mime),
         id = randomUUID(),
         path = "applications/" + id;
+      // Persist before the PUT so a crash or a lost response leaves a retry.
+      await ownerWork(actor, (db) => db.challengeUploadCleanup.create({
+        data: { id, retryAt: new Date(+now() + 3600000) },
+      }));
       try {
         await storage.put(path, processed.bytes, processed.contentType);
         return await change(actor, key, null, body, {
@@ -1339,14 +1350,12 @@ export function participation({
           digest: createHash("sha256").update(processed.bytes).digest("hex"),
         });
       } catch (error) {
-        if (!(await storageReference(id)))
-          await storage.delete(path).catch(() => {});
+        // If the session or database is unavailable the original timer remains.
+        // A committed upload consumed the intent in the same transaction.
+        await ownerWork(actor, (db) => db.challengeUploadCleanup.updateMany({
+          where: { id, attempts: 0 }, data: { retryAt: now() },
+        })).catch(() => {});
         throw error;
-      }
-      async function storageReference(id) {
-        return ownerWork(actor, (db) =>
-          db.challengeAsset.findUnique({ where: { id } }),
-        );
       }
     },
     async readEntryFile(actor, key, org, fileId) {

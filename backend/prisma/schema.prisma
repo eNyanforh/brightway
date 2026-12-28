@@ -3015,3 +3015,10 @@ model ChallengeAsset {
   createdAt DateTime @default(now())
   @@index([entryId,purpose,owner])
 }
+
+model ChallengeUploadCleanup {
+  id String @id @db.Uuid
+  attempts Int @default(0)
+  retryAt DateTime
+  @@index([retryAt])
+}
