@@ -1,3 +1,4 @@
+import { notify } from "../notifications/platform-notification.js";
 import { Prisma } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
@@ -273,6 +274,11 @@ export function createLearningService({ prisma, storage, now = () => new Date(),
         const app = previous ? await db.admissionApplication.update({ where: { id: previous.id }, data: { ...saved, version: { increment: 1 } } })
           : await db.admissionApplication.create({ data: { cycleId: oppId, applicantId: actor.accountId, ...saved } });
         if (submit) await event(db, actor, { ...app, status: previous?.status || "DRAFT" }, "SUBMITTED");
+        if (submit) await notify(db, {
+          recipientId: actor.accountId, eventKey: "admission-submitted:" + app.id,
+          kind: "ADMISSION_RECEIPT", href: "/learning/applications/" + app.id,
+          title: "Your admission application was received.",
+        });
         return ownedApplication(db, actor, app.id);
       });
     },

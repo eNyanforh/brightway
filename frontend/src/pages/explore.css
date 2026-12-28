@@ -7,7 +7,7 @@
   --explore-border: #dfe7f1;
   --explore-soft: #f5f8fc;
   --explore-surface: #fff;
-  --explore-job-gradient: linear-gradient(135deg, #a1c4fd 0%, #f9c2fb 100%);
+  --explore-job-gradient: linear-gradient(135deg, #a1c4fd 0%, #bfdbfe 100%);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(252px, 268px);
   align-items: start;
@@ -785,13 +785,13 @@
   --explore-opportunity-gradient: var(--explore-job-gradient);
 }
 .bw-explore .bw-timeline-opportunity-scholarship {
-  --explore-opportunity-gradient: linear-gradient(135deg, #f3ff9a 0%, #fad0c4 100%);
+  --explore-opportunity-gradient: linear-gradient(135deg, #f2eafe 0%, #d7baf6 100%);
 }
 .bw-explore .bw-timeline-opportunity-challenge {
-  --explore-opportunity-gradient: var(--bw-challenge-gradient, linear-gradient(135deg, #e2f39d 0%, #67b4f3 100%));
+  --explore-opportunity-gradient: var(--bw-challenge-gradient, linear-gradient(135deg, #ffdcc4 0%, #fda4a4 100%));
 }
 .bw-explore .bw-timeline-opportunity-event {
-  --explore-opportunity-gradient: linear-gradient(135deg, #43e97b 0%, #dcf93881 100%);
+  --explore-opportunity-gradient: linear-gradient(135deg, #ccfbf1 0%, #6ee7b7 100%);
 }
 .bw-explore .bw-timeline-opportunity-category {
   display: flex;
@@ -1332,7 +1332,7 @@
   --explore-border: #e4e7eb;
   --explore-soft: #f5f6f7;
   --explore-surface: #fff;
-  --bw-challenge-gradient: linear-gradient(135deg, #e2f39d 0%, #67b4f3 100%);
+  --bw-challenge-gradient: linear-gradient(135deg, #ffdcc4 0%, #fda4a4 100%);
   /* Keep the 620px reading column and extend the opportunity rail to the
      header account-menu edge inside the shared desktop content shell. */
   grid-template-columns: minmax(0, 620px) minmax(252px, 1fr);

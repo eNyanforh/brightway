@@ -1,3 +1,5 @@
+Global integration candidate pending exact-head verification. The scope index in [MVP requirements](../../governance/MVP_REQUIREMENTS.md) records baseline evidence. See PR #246 for the latest measured delta, including the synthetic Ghana journey, reminder grants and category identities.
+
 # Final MVP acceptance
 
 The original master and sprints are now [preserved](../../governance/MVP_SCOPE_FREEZE.md). Use [full platform matrix](../../governance/MVP_REQUIREMENTS.md) alongside the Campus evidence below. Historical missing-source statements no longer apply.

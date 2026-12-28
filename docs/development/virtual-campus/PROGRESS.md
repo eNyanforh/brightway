@@ -112,3 +112,7 @@ A01–05. Confirmed parent fa64112064043bbd70beaa5aaed4d5ad37048de6, draft #246.
 ### S12.06 · automatic notice and recipient correction
 
 Freeze d6474e8c64e513a2d7cd5b79a479ec8bbde2e73f verified both original Git blobs. Baseline audit of 102 control groups in docs/governance/MVP_REQUIREMENTS.md. billing.service.js now selects effective scoped grants and suppresses withdrawn legacy recipients. server.js runs hourly for the preview allowlist only. billing.database.test.js adds audience, isolation and destination checks. Node syntax checked. Run npm run test:database --workspace backend -- --migrate in isolated Actions and check results on #246. Next test Event registration, Ghana admissions and connected messaging across accounts.
+
+## Global workflow candidate · 28 December 2026
+
+Parent 57e11e07849843d1fb259231d19d07d60b68db99 added preview billing reminders. S05.04, S06.01–06, S07.04–06, S08.01–06, S12.04 and S14.03. Added global-journey.js from learning.database.test.js with five synthetic identities, Ghana program and admission, network, sharing, internal event review and post-block denial. Added transactional submission notifications in learning and opportunity services, kept Job receipts separate, corrected category colors in opportunities.css, challenge-sidebar-card.css and explore.css with stronger explore-layout.spec.mjs checks. Local Node 24 syntax checks passed. Next inspect PostgreSQL and full Chromium logs for this exact revision. No hosted claims.

@@ -2022,6 +2022,11 @@ test("main Explore feed displays the four reference gradient categories with whi
       .toHaveAttribute("href", /\/opportunities\/66666666-/);
     const background = await card.evaluate(element => getComputedStyle(element).backgroundImage);
     expect(background).toContain("linear-gradient");
+    const identity = {
+      JOB: "rgb(161, 196, 253)", SCHOLARSHIP: "rgb(242, 234, 254)",
+      CHALLENGE: "rgb(255, 220, 196)", EVENT: "rgb(204, 251, 241)",
+    };
+    expect(background).toContain(identity[category.type]);
     gradients.push(background);
   }
   expect(new Set(gradients).size).toBe(4);

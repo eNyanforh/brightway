@@ -840,6 +840,13 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           : await db.opportunityApplication.create({ data: { opportunityId: oppId, applicantId: actor.accountId, ...saved } });
         if (submit && row.type === "JOB") await jobs.submission(db, actor, target.organizationId, app);
         if (submit) await event(db, actor, { ...app, status: previous?.status || "DRAFT" }, "SUBMITTED");
+        // Recruitment already issues its own receipt. Keep the inbox entry in the submission transaction.
+        if (submit && row.type !== "JOB") await notify(db, {
+          recipientId: actor.accountId, eventKey: "opportunity-submitted:" + app.id,
+          kind: "APPLICATION_RECEIPT", href: "/applications/" + app.id,
+          title: row.type === "EVENT" ? "Your event registration was received." :
+            row.type === "CHALLENGE" ? "Your challenge registration was received." : "Your scholarship application was received.",
+        });
         return ownedApplication(db, actor, app.id);
       });
     },
