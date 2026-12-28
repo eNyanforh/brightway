@@ -1,3 +1,7 @@
+# Agent 3 · signup through publication over HTTP
+
+Check the exact latest draft #246 SHA for both Node jobs and all seven workflows. Require six live combined cases, including a denied pre-verification post, one post after approval and expired cookie rejection on both layouts. Next complete the remaining organization publishing and admissions browser evidence for S14.03. S14.07 needs representative inputs. No release actions.
+
 # Agent 3 · frozen acceptance
 
 Verify lint, live stream limits, six HTTP discovery queries, reconnection and blocked access on the current head. Check PostgreSQL twice and the populated upgrade. Reconcile remaining S07.02 and S14.05 evidence and retain S14.03 and S14.07 until full scope is demonstrated. No hosted operations authorized. See the PR body for exact latest results.

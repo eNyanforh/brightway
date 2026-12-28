@@ -1,3 +1,9 @@
+# Agent 3 · real signup routes
+
+At 504bb99f71b5925c0e811fc27eb95ed4f27ae2df, BrightWay checks 52377779888 passed Node 22.23.3 and 24.22.1 with 523 backend passes, 59 database-only skips, 534 frontend passes, zero React lint warnings, build, Prisma, audits and 109 database passes per runtime. Fresh and restored suites each passed 109 with no skips in 52377779875. Discovery and live stream reconnect/revocation passed. Combined 52377779850 passed six journeys and recovery probes. Campus browser 52377779847 passed 14. Jobs 52377779859 passed all three widths. Private package 52377779856 passed. Management browser 52377779861 passed 204 with ten layout exclusions. All seven passed. See PR body for exact latest runs.
+
+S01.08 and S14.03 follow-up in tests/acceptance/signup-publication.mjs routes browser requests to the existing Express handlers for photo draft, email confirmation, registration, login, profile reads, Explore and publishing. Check actual session cookies, 403 before approval, 201 publication through the authenticated browser and 401 after expiry. Reviewer and profile writes remain service operations. Mail, media processing, object storage and unrelated shell calls remain synthetic. No claim of hosted acceptance. Four additional evidence rows reconciled in docs/governance/MVP_REQUIREMENTS.md. No change to the frozen denominator.
+
 # Agent 3 · HTTP discovery and reconnect
 
 At 6e734b87ab8d121b33ef8ed2433fc0b7fc097e5f, Campus PostgreSQL 52377026243 passed 109 twice and the populated upgrade preserved the reviewer capability, staff version, historical action and student. Mixed-role Degree registration revocation passed. The Node 24 frontend suite passed 534 but lint failed in BrightWay 52377026265 and Campus browser 52377026268. The access-loss callback belonged in SchoolStudents, not AcceptedAdmissionPicker. Earlier results remain historical.

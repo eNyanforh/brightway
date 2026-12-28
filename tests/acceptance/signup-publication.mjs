@@ -1,3 +1,12 @@
+import express from "express";
+import { once } from "node:events";
+import { createAuthRoutes } from "../../backend/src/modules/auth/auth.routes.js";
+import { createSignupEmailRoutes } from "../../backend/src/modules/auth/signup-email.routes.js";
+import { createSessionRoutes } from "../../backend/src/modules/auth/session.routes.js";
+import { createPhotoRoutes } from "../../backend/src/modules/photos/photo.routes.js";
+import { createProfileRoutes } from "../../backend/src/modules/profile/profile.routes.js";
+import { createProfileService } from "../../backend/src/modules/profile/profile.service.js";
+import { createOrganizationPostRoutes } from "../../backend/src/modules/posts/organization-posts.routes.js";
 import { createSessionService } from "../../backend/src/modules/auth/session.service.js";
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -16,7 +25,7 @@ import { createOrganizationPosts } from "../../backend/src/modules/posts/organiz
 
 // Browser on both ends, service-level profile and reviewer actions in the middle.
 // Use the combined job's disposable database only. No live provider or delivery.
-test("signup to verified publication on one PostgreSQL account", async ({ page, isMobile }) => {
+test("signup to verified publication on one PostgreSQL account", async ({ page, isMobile, baseURL }) => {
   test.setTimeout(90000);
   const connectionString = process.env.TEST_DATABASE_URL;
   const target = new URL(connectionString);
@@ -32,7 +41,7 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
   const config = { prisma, now, storage, policy: reviewPolicy({ MANUAL_IDENTITY_RETENTION_DAYS: "30" }) };
   const processImage = async bytes => ({ bytes, width: 640, height: 640 });
   const photos = createPhotoService({ ...config, process: processImage });
-  let token, mail, account, actor, profile, publication;
+  let mail, account, publication;
   const verification = createSignupEmailService({ prisma, now, secret: randomUUID(),
     sender: { check() {}, async send(message) { mail = message; } } });
   const register = createRegistrationService({ prisma, photos, verification });
@@ -44,42 +53,43 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     const reviewer = await managementStaffFixture(prisma, { username, email: username + "@example.invalid" }, [capability]);
     return [reviewer, await managementSessionFixture(prisma, reviewer)];
   };
+  const sessions = createSessionService({ prisma, now });
+  const profiles = createProfileService({ prisma });
+  const clientUrl = new URL(baseURL).origin;
+  const options = { sessions, clientUrl, nodeEnv: "test" };
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1", createPhotoRoutes({ ...options, photos }));
+  app.use("/api/v1/auth", createSignupEmailRoutes({ ...options, verification }),
+    createAuthRoutes({ ...options, register }), createSessionRoutes(options));
+  app.use("/api/v1/profile", createProfileRoutes({ ...options, profiles }));
+  app.use("/api/v1", createOrganizationPostRoutes({ ...options, posts, photos }));
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    res.status(error.status || 500).json({ success: false, message: "Synthetic request denied" });
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const api = "http://127.0.0.1:" + server.address().port + "/api/v1";
   try {
     page.setDefaultTimeout(12000);
     await page.route(url => url.pathname.startsWith("/api/v1/"), async route => {
       const background = backgroundMessaging(route);
       if (background) return background;
       const request = route.request();
-      const path = new URL(request.url()).pathname.slice("/api/v1".length);
-      const reply = data => route.fulfill({ json: { success: true, data } });
-      switch (path) {
-        case "/auth/me": return actor ? reply({ account }) :
-          route.fulfill({ status: 401, json: { success: false, message: "Sign in" } });
-        case "/auth/signup-drafts": {
-          const draft = await photos.begin();
-          token = draft.token;
-          return reply({ expiresAt: draft.expiresAt });
-        }
-        case "/auth/signup-email/request": return reply(await verification.request(token, request.postDataJSON().email));
-        case "/auth/signup-email/verify": {
-          const { email, code } = request.postDataJSON();
-          await verification.verify(token, email, code);
-          return reply({});
-        }
-        case "/auth/signup-drafts/photo": return reply(await photos.uploadDraft(token, request.postDataBuffer(), "image/png"));
-        case "/auth/register":
-          account = await register(request.postDataJSON(), token);
-          return reply({ account });
-        case "/profile/me": return reply({ profile });
-        case "/work/access": return reply({ hasWork: false });
-        case "/explore/posts": return reply(await posts.feed(actor, { view: "for-you" }));
-        case "/posts/me":
-          publication = await posts.memberPublish(actor, request.postDataJSON());
-          return reply(publication);
-        case "/learning/discover":
-        case "/opportunities": return reply({ items: [], nextCursor: null });
-        default: return route.fulfill({ status: 404, json: { success: false, message: "No synthetic resource" } });
+      const { pathname, search } = new URL(request.url());
+      const path = pathname.slice("/api/v1".length);
+      if (path.startsWith("/auth/") || path === "/profile/me" || path.startsWith("/explore/posts") || path === "/posts/me") {
+        const response = await route.fetch({ url: api + path + search });
+        if (path === "/auth/register" && response.ok()) account = (await response.json()).data.account;
+        if (path === "/posts/me" && request.method() === "POST" && response.ok()) publication = (await response.json()).data;
+        return route.fulfill({ response });
       }
+      if (["/work/access", "/learning/discover", "/opportunities"].includes(path)) {
+        const data = path === "/work/access" ? { hasWork: false } : { items: [], nextCursor: null };
+        return route.fulfill({ json: { success: true, data } });
+      }
+      return route.fulfill({ status: 404, json: { success: false, message: "No synthetic resource" } });
     });
     await page.goto("/register");
     const next = () => page.locator('form button[type="submit"]').click();
@@ -105,15 +115,26 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     const owner = await prisma.account.findUniqueOrThrow({ where: { email } });
     expect(owner.id).toBe(account.id);
     expect(owner.emailVerifiedAt).toBeTruthy();
-    const sessions = createSessionService({ prisma, now });
-    const login = await sessions.login({ identifier: email, password: "Synthetic signup passphrase only" });
-    const session = await sessions.authenticate(login.token);
+    await page.locator("#login-identifier").fill(email);
+    await page.locator("#login-password").fill("Synthetic signup passphrase only");
+    const signedIn = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/auth/login");
+    await page.locator('form button[type="submit"]').click();
+    expect((await signedIn).status()).toBe(200);
+    await expect(page).not.toHaveURL(/\/login$/);
+    const cookie = (await page.context().cookies(clientUrl)).find(item => item.name === "brightway_session");
+    expect(cookie?.httpOnly).toBe(true);
+    const session = await sessions.authenticate(cookie.value);
     expect(session.account.id).toBe(owner.id);
-    actor = { accountId: session.account.id, sessionId: session.sessionId };
+    const actor = { accountId: session.account.id, sessionId: session.sessionId };
     const [checker, checking] = await staff("credential-reviewer");
-    profile = await completeProfile(prisma, owner, checker, checking, now);
+    const profile = await completeProfile(prisma, owner, checker, checking, now);
     const body = "I finished the synthetic learning journey " + key;
     await expect(posts.memberPublish(actor, { type: "ACHIEVEMENT", body, requestKey: randomUUID(), tags: ["Learning"] })).rejects.toMatchObject({ status: 403 });
+    const denied = await page.request.post(api + "/posts/me", {
+      headers: { Origin: clientUrl }, data: { type: "ACHIEVEMENT", body, requestKey: randomUUID(), tags: ["Learning"] },
+    });
+    expect(denied.status()).toBe(403);
+    expect(await prisma.memberPost.count({ where: { authorId: owner.id } })).toBe(0);
     const evidence = kind => uploads.upload(owner.id, kind, Buffer.from("synthetic " + kind), "image/png", MANUAL_IDENTITY_CONSENT);
     const submission = await reviews.submit(owner.id, submitIdentitySchema.parse({
       expectedVersion: 0, expectedProfileVersion: profile.version, governmentId: (await evidence("GOVERNMENT_ID")).id,
@@ -136,7 +157,10 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     const topics = editor.getByRole("textbox", { name: "Topics" });
     await topics.fill("Learning");
     await topics.press("Enter");
+    const published = page.waitForResponse(response =>
+      new URL(response.url()).pathname === "/api/v1/posts/me" && response.request().method() === "POST");
     await editor.getByRole("button", { name: "Publish achievement" }).click();
+    expect((await published).status()).toBe(201);
     await expect(editor).toHaveCount(0);
     expect(publication.post.member.verified).toBe(true);
     expect(publication.post.member.username).toBe(owner.username);
@@ -144,9 +168,16 @@ test("signup to verified publication on one PostgreSQL account", async ({ page, 
     await page.reload();
     await expect(page.getByText(body, { exact: true }).first()).toBeVisible();
     await prisma.session.update({ where: { id: actor.sessionId }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    await expect(sessions.authenticate(login.token)).rejects.toMatchObject({ status: 401 });
+    await expect(sessions.authenticate(cookie.value)).rejects.toMatchObject({ status: 401 });
+    const expired = await page.request.get(api + "/auth/me");
+    expect(expired.status()).toBe(401);
+    expect(expired.headers()["cache-control"]).toContain("no-store");
   } finally {
     if (!page.isClosed()) await page.unrouteAll({ behavior: "wait" });
+    const closed = once(server, "close");
+    server.close();
+    server.closeAllConnections();
+    await closed;
     await prisma.$disconnect();
   }
 });

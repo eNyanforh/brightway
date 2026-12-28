@@ -8,7 +8,11 @@ Count one item per bullet on sprint pages 3–6 plus ten grouped owner additions
 
 V = VERIFIED for the named automated or static scope. I = IMPLEMENTED — VERIFICATION PENDING. P = PARTIALLY IMPLEMENTED. N = NOT IMPLEMENTED. B = BLOCKED. SUPERSEDED BY APPROVED DECISION and POST-MVP are outside the denominator. No partial credit.
 
-Implementation 96/102 (94.1%). Verification 70/102 (68.6%). Human sign-off remains separate.
+Implementation 96/102 (94.1%). Verification 74/102 (72.5%). Human sign-off remains separate.
+
+### Round 2 · additional scoped results at 504bb99f71b5925c0e811fc27eb95ed4f27ae2df
+
+S02.02, S03.04, S07.02 and S14.05 join the source and implementation index below. [Both Node jobs](https://github.com/eNyanforh/brightway/actions/runs/52377779888) exercised organizations-flow.test.jsx, organizations.test.js and messaging.routes.test.js. [Fresh and restored SQL](https://github.com/eNyanforh/brightway/actions/runs/52377779875) each passed 109 tests including campus-foundation.database.test.js and learning.database.test.js with backend/test-support/discovery-stream.js. A real loopback HTTP client observed typing, cancellation, reconnection and withdrawal of the live stream after a block. No physical network or hosted credit. The same revision's [combined run](https://github.com/eNyanforh/brightway/actions/runs/52377779850) matched 118 migrations and 203 tables, verified read-only previous service behavior and recovered two private classroom files. Earlier limitations remain where not explicitly addressed.
 
 ### Additional regression evidence
 
@@ -23,19 +27,19 @@ New automated V rows S01.08, S04.03, S04.04, S04.05, S06.02, S06.03, S10.02, S10
 | Scope | Total | V | I | P | N | B |
 |---|---:|---:|---:|---:|---:|---:|
 | S01 | 8 | 4 | 4 | 0 | 0 | 0 |
-| S02 | 6 | 3 | 3 | 0 | 0 | 0 |
-| S03 | 5 | 3 | 2 | 0 | 0 | 0 |
+| S02 | 6 | 4 | 2 | 0 | 0 | 0 |
+| S03 | 5 | 4 | 1 | 0 | 0 | 0 |
 | S04 | 5 | 5 | 0 | 0 | 0 | 0 |
 | S05 | 6 | 4 | 2 | 0 | 0 | 0 |
 | S06 | 6 | 2 | 4 | 0 | 0 | 0 |
-| S07 | 6 | 5 | 1 | 0 | 0 | 0 |
+| S07 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S08 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S09 | 6 | 6 | 0 | 0 | 0 | 0 |
 | S10 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S11 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S12 | 8 | 8 | 0 | 0 | 0 | 0 |
 | S13 | 6 | 3 | 3 | 0 | 0 | 0 |
-| S14 | 8 | 1 | 3 | 2 | 0 | 2 |
+| S14 | 8 | 2 | 2 | 2 | 0 | 2 |
 | DG | 5 | 2 | 2 | 0 | 0 | 1 |
 | IF | 5 | 2 | 2 | 0 | 0 | 1 |
 
@@ -75,7 +79,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S01.07 | S01 | Create the first BrightWay Admin verification workspace. | I | Validate queue ownership with independent staff |
 | S01.08 | S01 | Acceptance: a user can register, complete the applicable profile, undergo verification, become Verified and unlock verified-only public publishing. | V | Combined desktop and mobile signup-publication.mjs with profile-journey.js. One account, credential and identity review services, 403 before approval, one verified published post after reload. Synthetic mail, media and session, browser routes intercepted |
 | S02.01 | S02 | Build OrganizationRequest, Organization, global operating locations and organization types. | I | Check location changes and public activation together |
-| S02.02 | S02 | Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?' | I | Confirm exact non-school wording and fields |
+| S02.02 | S02 | Ask only for the representative role during organization request, plus the locked non-school question: 'Can this organization offer training/education also?' | V | OrganizationRequestsPage.jsx and organizations-flow.test.jsx match the exact training question and omit it for schools. Backend strict fields and both NGO answers are exercised in organizations.test.js. |
 | S02.03 | S02 | Implement the 72-hour organization verification target. | V | Service computes 72 hours from request creation |
 | S02.04 | S02 | Build BrightWay Agent assignment, checklist, notes, recommendation and organization setup assistance. | V | organizations.database. Concurrent assignment and recommendation, checklist and notes, private setup assistance, final handoff |
 | S02.05 | S02 | Do not require organization evidence-document uploads in the MVP. | V | Request fixture creates without evidence upload |
@@ -83,7 +87,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S03.01 | S03 | Build OrganizationMembership, roles and granular permissions. | V | SQL invitation, acceptance and scoped grants |
 | S03.02 | S03 | Implement Personal/Organization context switching without creating duplicate accounts. | I | Check badge and account switching across product surfaces |
 | S03.03 | S03 | Use the same core staffing architecture for schools and non-school organizations. | V | OrganizationMembership reused by both staffing paths |
-| S03.04 | S03 | Prepare permission extensions for Virtual Campus, but do not grant Campus permissions unless Virtual Campus is active. | I | Compare paused, ineligible and reactivated grants across engines |
+| S03.04 | S03 | Prepare permission extensions for Virtual Campus, but do not grant Campus permissions unless Virtual Campus is active. | V | Campus requires active eligibility before a grant. campus-foundation.database verifies pause, resume, disabled-product denial and revocation, including separate Degree rights. |
 | S03.05 | S03 | Audit sensitive membership and permission changes. | V | Staff consent and revocation audit regression |
 | S04.01 | S04 | Build Follow for individuals and organizations. | V | Follow event and idempotency checks |
 | S04.02 | S04 | Build person-to-person Connection Requests, Received/Sent request views, acceptance and My Connections. | V | SQL consent, replay and relationship transitions plus network fixtures |
@@ -103,7 +107,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S06.05 | S06 | Build applicant status tracking and organization review permissions. | I | Check Event outcome, notification target and revoked reviewer |
 | S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. | I | Exercise Event draft, unrelated reviewer and foreign organization denial |
 | S07.01 | S07 | Build global education/training Programs and Admission Cycles. | V | SQL program lifecycle and admission windows |
-| S07.02 | S07 | Build Learning > Discover for institutions, programs and open admissions. | I | Cross-check all three Discover tabs with real API |
+| S07.02 | S07 | Build Learning > Discover for institutions, programs and open admissions. | V | discovery-stream.js checks institution, program and open cycle IDs through the three authenticated Discover queries, alongside directory and Event discovery. |
 | S07.03 | S07 | Support global country/location filtering. | V | Ghana and Liberia filter fixtures |
 | S07.04 | S07 | Build on-BrightWay admission applications and organization review. | V | SQL competing decisions and file isolation |
 | S07.05 | S07 | Keep Admission separate from official Virtual Campus registration/enrolment. | V | Ghana acceptance SQL checks no registration, enrolment, or billing row |
@@ -154,7 +158,7 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S14.02 | S14 | Test 2FA, rate limiting, validation, upload security, privacy and contact visibility. | I | Verify hosted upload, scanner and rate policy |
 | S14.03 | S14 | Run end-to-end tests for individual verification, organization verification, opportunities, admissions, Grade School and TVET. | P | Link all journeys including registration and verification |
 | S14.04 | S14 | Prove retry/idempotency behavior cannot duplicate billing charges. | V | Billing retry and uniqueness database test |
-| S14.05 | S14 | Test realtime messaging/presence and unreliable-network behavior. | I | Test reconnect and revoked relationship on actual transport |
+| S14.05 | S14 | Test realtime messaging/presence and unreliable-network behavior. | V | The messaging route test covers pending connection limits. discovery-stream.js uses a real event stream, typing changes, cancellation, reconnection and a block. Physical unreliable networks remain untested. |
 | S14.06 | S14 | Validate database migrations, backup/restore, audit integrity and production configuration. | B | Hosted coordinated recovery, monitoring and staging proof required |
 | S14.07 | S14 | Performance-test critical feeds, search, messaging and Campus operations. | P | Synthetic timings for feed, directory, messaging and Campus billing. Representative load and thresholds pending |
 | S14.08 | S14 | Acceptance: launch-ready BrightWay MVP that preserves all locked Master Architecture rules. | B | Owner, security and institutional release signatures |
