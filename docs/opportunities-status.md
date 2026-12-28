@@ -10,7 +10,15 @@ Staff return follow-up on opportunities-staff-return fixes login falling back to
 
 [PR 212](https://github.com/eNyanforh/brightway/pull/212) also preserves an open Jobs report when a new date filter arrives. Only the export control resets so the prior request cannot be reused. The regression opens the report before applying dates and verifies the resulting count and CSV. An earlier organization setup test tried to edit before focus was established. It now verifies dialog focus, and a separate test checks that the private review stays behind required setup. All 33 focused login, redirect and setup tests passed locally.
 
-On resume verify PR 212 and its main push. If green, use isolated provider credentials for private storage and hosted recovery. If unavailable, continue the hosted permission and accessibility matrix where possible. Keep Scholarship offer expiry blocked pending an approved deadline and release policy.
+### Jobs panel access after revocation
+
+Verified [#212](https://github.com/eNyanforh/brightway/pull/212) merged at [89d6b58](https://github.com/eNyanforh/brightway/commit/89d6b58adeecd58539b4b12ea2dc937d3560c6b6). Both Node versions in [main regression](https://github.com/eNyanforh/brightway/actions/runs/52128389554) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52128389616) passed.
+
+The [Jobs journey](../backend/test-support/hiring-journey.js) now follows an interview assignment in the application shell from an expired session through password and TOTP. The owner removes the interviewer from the vacancy while the case is open. The same session must receive 403 on the next calendar request, lose the private details on refresh and see an unavailable assignment when reopening the historical notification. Read state is checked in PostgreSQL. Revocation cannot recall downloaded files or erase information already viewed.
+
+Local synthetic Chromium at 390px passed the original live revocation sequence. At 1280px the expanded sequence also denied a cross-organization calendar request and verified the read and reopen path. Both used fresh PostgreSQL databases with all 88 migrations and test storage. See the jobs-live-panel-access PR for the exact commit and full three-width results. No runtime, schema or workflow changes.
+
+Next verify step 42 for the offer approver's notification through sign-in, including a stale link after reassignment. Isolated R2 credentials and hosted recovery are still outstanding. Scholarship offer expiry remains blocked pending an approved deadline and release policy.
 
 ## Verified baseline
 
@@ -83,11 +91,11 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 39. Confirm successful hires. | Browser | Manager recorded two hires with start dates. |
 | 40. Reconcile remaining vacancy counts. | Service | Board reported two used places. Summary showed zero free and two hires. |
 | 41. Close completed recruitment. | Browser | Administrator closed the vacancy. PostgreSQL showed CLOSED. |
-| 42. Verify notifications. | Partial | Interview invitation read, click and reload tested in the shell. Assigned and revoked case links tested separately. Hosted delivery across every kind remains open. |
+| 42. Verify notifications. | Partial | Interview invitation read, click and reload tested in the shell. Panel assignment recovered through MFA. A historical notice opened after removal stays unavailable. Hosted delivery across every kind remains open. |
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |
 | 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. The second cohort covers timing, no-shows, capacity, scope and empty reports at the service layer. Date-filtered multi-vacancy CSV checked through Chromium. Hosted shell remains open. |
 | 45. Verify applicant-facing history. | Browser | Applicant saw hire confirmation. Private assessment absent. |
-| 46. Verify organization isolation and revoked access. | Partial | Service checks cover organization isolation, membership and panel removal, and calendar denial. Live screening reviewer session loses access during CV download. Removed panelist receives no case through a targeted link. Full hosted role matrix outstanding. |
+| 46. Verify organization isolation and revoked access. | Partial | Service checks cover organization isolation, membership and panel removal, and calendar denial. Live screening reviewer session loses access during CV download. Panel calendar access denied across organizations and immediately after removal in the same authenticated session. Refresh clears the case. Full hosted role matrix outstanding. |
 
 ## Scholarship and release gates
 

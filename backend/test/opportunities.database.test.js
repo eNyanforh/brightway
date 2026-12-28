@@ -881,7 +881,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
       await assert.rejects(service.withdraw(users[1-winner].actor,submitted.id,{expectedVersion:rejected.version}),{status:409});
       assert.equal((await service.application(users[1-winner].actor,submitted.id)).jobStage,"REJECTED");
     }
-    await (await import("../test-support/hiring-journey.js")).journey({db,person,listing,owner,org,service,payload,move,now,advance:iso=>{timestamp=new Date(iso);},visit:visitJob});
+    await (await import("../test-support/hiring-journey.js")).journey({db,person,listing,owner,org,foreign,service,payload,move,now,advance:iso=>{timestamp=new Date(iso);},visit:visitJob});
     await (await import("../test-support/competition-journey.js")).competitionJourney({db,org,foreign,owner,otherOwner,outsider,applicant,reviewer,listing,service,payload,now});
     if (measure) await (await import("../test-support/opportunity-metrics.js")).measureReports({
       db, service, org, owner, accounts, job: opp, scholarship, now, queries: () => queries, notifications,

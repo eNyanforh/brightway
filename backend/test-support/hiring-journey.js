@@ -10,6 +10,7 @@ export async function journey({
   listing,
   owner,
   org,
+  foreign,
   service,
   payload,
   move,
@@ -274,10 +275,6 @@ export async function journey({
   });
   const targeted = () => service.hiringList(outgoing.actor, org.id, null, { application: a.id });
   assert.deepEqual((await targeted()).items.map(item => item.id), [a.id]);
-  if (browser) await visit({ db, now, service, org, user: outgoing, application: a,
-    role: "HIRING", destination: assignment.href }, async page => {
-    await page.getByText("Bring CV", { exact: true }).waitFor();
-  });
   if (visit) {
     await visit({ db, now, service, org, user: a.user, application: a, role: process.env.COMPETITION_SHELL === "1" ? "SHELL" : "INBOX",
       destination: process.env.COMPETITION_SHELL === "1" ? "/notifications" : undefined }, async page => {
@@ -301,10 +298,60 @@ export async function journey({
   await assert.rejects(invoke(b, "SCHEDULE", initial), { status: 409 });
   const invitation = (await service.hiringList(outgoing.actor, org.id)).find(row => row.id === a.id).rounds[0];
   assert.ok(await service.hiringCalendar(outgoing.actor, org.id, a.id, invitation.id));
-  await service.saveJobTeam(owner.actor, org.id, job.id, {
+  const revokePanelAccess = () => service.saveJobTeam(owner.actor, org.id, job.id, {
     expectedVersion: 1,
     assignments: staff.filter(user => user !== outgoing).map(user => user.assignment),
   });
+  if (browser) {
+    // Exercise the original notification with a real expired session, then
+    // revoke the vacancy role while the same signed-in tab holds the case.
+    await visit({ db, now, service, org, user: outgoing, application: a,
+      role: "SHELL", destination: assignment.href, signIn: true,
+      width: Number(process.env.HIRING_WIDTH || 390) }, async page => {
+      const instructions = page.getByText("Bring CV", { exact: true });
+      await instructions.waitFor();
+      const target = new URL(page.url());
+      assert.equal(target.pathname + target.search, assignment.href);
+      const link = page.getByRole("link", { name: "Download calendar invitation" });
+      const url = new URL(await link.getAttribute("href"), target).href;
+      const calendar = await page.request.get(url);
+      assert.equal(calendar.status(), 200);
+      assert.equal(calendar.headers()["cache-control"], "no-store");
+      assert.match(calendar.headers()["content-type"], /^text\/calendar/);
+      assert.ok((await calendar.text()).includes("UID:" + invitation.id + "@brightway"));
+
+      const expectPrivate = async path => {
+        const denied = await page.request.get(path);
+        assert.equal(denied.status(), 403);
+        assert.equal(denied.headers()["cache-control"], "no-store");
+        assert.doesNotMatch(await denied.text(), /VCALENDAR|Bring CV/);
+      };
+      const otherOrganization = url.replace("/" + org.id + "/", "/" + foreign.id + "/");
+      assert.notEqual(otherOrganization, url);
+      await expectPrivate(otherOrganization);
+      await revokePanelAccess();
+      await expectPrivate(url);
+      await page.getByRole("button", { name: "Refresh hiring workspace" }).click();
+      await page.getByText("This assignment is no longer available.").waitFor();
+      assert.equal(await instructions.count(), 0);
+      assert.equal(await link.count(), 0);
+
+      // Reading a historical notification must never re-grant the old assignment.
+      await page.goto(new URL("/notifications", target).href);
+      const notice = page.getByRole("link", { name: "Interview assignment. Review your schedule.", exact: true });
+      assert.equal(await notice.getAttribute("href"), assignment.href);
+      const item = page.locator("li").filter({ has: notice });
+      await item.getByRole("button", { name: "Mark read" }).click();
+      await page.locator("li.is-read").filter({ has: notice }).waitFor();
+      assert.ok((await db.platformNotification.findUniqueOrThrow({ where: { id: assignment.id } })).readAt);
+      await notice.click();
+      await page.waitForURL(target.href);
+      await page.getByText("This assignment is no longer available.").waitFor();
+      assert.equal(await instructions.count(), 0);
+      assert.equal(await link.count(), 0);
+      console.log("Panel MFA recovery, tenant isolation, live revocation and historical notice verified");
+    });
+  } else await revokePanelAccess();
   assert.deepEqual((await targeted()).items, []);
   if (browser) await visit({ db, now, service, org, user: outgoing, application: a,
     role: "HIRING", destination: assignment.href }, async page => {
