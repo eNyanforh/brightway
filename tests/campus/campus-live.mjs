@@ -199,7 +199,8 @@ test("activate campus, invite a learner and accept without acquiring staff acces
     await page.getByRole("button",{name:"Approve request"}).click();
     await expect(page.getByText("No requests awaiting review.")).toBeVisible();
     await signIn(lecturer);
-    await page.goto(`/campus/${id}/degree`);
+    await page.goto(`/campus/${id}`);
+    await page.getByRole("link",{name:"Open Higher education"}).click();
     await page.getByText("Open classroom", {exact:true}).click();
     await expect(page.getByText("Teaching tools")).toBeVisible();
     const mod = await degree("module",{ offeringId:room.id, title:"Sequences", position:1, published:true });

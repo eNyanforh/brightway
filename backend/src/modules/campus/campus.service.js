@@ -1,4 +1,4 @@
-import { degreeService } from "./degree.service.js";
+import { degreeService, hasDegreeAssignment } from "./degree.service.js";
 import { studentInvitations } from "./student-invitations.js";
 import { campusAreas } from "../../../../shared/campus-workspace.mjs";
 import { campusMemberPermissions, scopePermissions } from "./campus-permissions.js";
@@ -179,7 +179,9 @@ export function createCampusService({ prisma, now = () => new Date(), materialSt
         const enginePermissions = {};
         for (const engine of configuredEngines(ctx.organization.campus)) enginePermissions[engine] = await campusMemberPermissions(db, ctx.organization.campus, ctx.membership, engine);
         const organizationPermissions = ctx.isPrimary ? ["organization.members.manage", "organization.admissions.review"] : ctx.membership.permissions || [];
-        const areas = campusAreas({ permissions: ctx.grants, enginePermissions, organizationPermissions });
+        const degreeAssignment = enginePermissions.HIGHER_EDUCATION?.length === 0 &&
+          await hasDegreeAssignment(db, organizationId, ctx.membership);
+        const areas = campusAreas({ permissions: ctx.grants, enginePermissions, organizationPermissions, degreeAssignment });
         if (!areas.some(area => area.key === section)) throw fail(403, "This Campus area is not authorized for your account.");
         const counts = {};
         if (section === "overview") for (const [engine, model] of [["GRADE_SCHOOL", "gradeSchoolStudent"], ["TVET", "tvetLearner"]]) {

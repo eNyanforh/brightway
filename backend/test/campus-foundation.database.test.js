@@ -310,6 +310,9 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const program = await issue("program", { sourceId:source.id, name: "Software", code: "BSE", departmentId: department.id, qualification: "Bachelor", description: "Degree", duration: "4 years", credits: 120, requirements: "Diploma", graduation: "Pass" });
       const appointment = {role:"DEAN",username:await username(dean),facultyId:faculty.id};
       const leader = await issue("appoint",appointment);
+      const delegatedAreas = async () => (await campus.workspace(dean.actor, school.id)).areas.map(area => area.key);
+      assert.deepEqual(await delegatedAreas(), ["overview","degree"]);
+      await assert.rejects(campus.workspace(dean.actor,school.id,"billing"),{status:403});
       const deanView = await campus.degreeDashboard(dean.actor,school.id);
       assert.deepEqual(deanView.portfolio.map(p => p.id),[program.id]);
       assert.equal(deanView.student,undefined);
@@ -319,6 +322,7 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await assert.rejects(campus.degreeDashboard(dean.actor,school.id),{status:403});
       await db.organizationMembership.update({where:{id:staffRow.id},data:{enabled:true,version:{increment:1}}});
       await assert.rejects(campus.degreeDashboard(dean.actor,school.id),{status:403});
+      await assert.rejects(delegatedAreas(),{status:403});
       await issue("revokeAppointment",{id:leader.id});
       const { id: curriculumId } = await issue("curriculum", { programId: program.id, revision: 1, level: "Foundation" });
       const year = await issue("year", { name: "2030", start: "2030-01-01T00:00:00Z", end: "2030-12-31T00:00:00Z" });
@@ -496,12 +500,14 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const delegation = {offeringId,username:await username(dean),duty:"ASSISTANT"};
       await assert.rejects(issue("duty",delegation,one.actor),{status:403});
       const assistant = await issue("duty",delegation);
+      assert.deepEqual(await delegatedAreas(), ["overview","degree"]);
       await issue("propose",{offeringId,title:"Unpublished",position:7},dean.actor);
       await assert.rejects(room(dean.actor));
       assert.equal((await room(one.actor)).modules.length,1);
       const exam = {offeringId,name:"Exam",room:"Lab",startsAt:"2030-04-01T10:00:00Z",endsAt:"2030-04-01T11:00:00Z"};
       await assert.rejects(issue("sitting",exam,dean.actor),{status:403});
       await issue("revokeDuty",{id:assistant.id});
+      await assert.rejects(delegatedAreas(),{status:403});
       await assert.rejects(campus.degreeDashboard(dean.actor,school.id),{status:403});
       await issue("duty",{...delegation,duty:"EXAM_OFFICER"});
       await assert.rejects(issue("sitting",exam,dean.actor),{status:409});

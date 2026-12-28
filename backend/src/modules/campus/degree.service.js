@@ -32,6 +32,19 @@ const accepted = campusId => ({
 });
 const active = { archived: false, term: { closed: false }, course: { archived: false, published: true, curriculum: { program: { archived: false } } } };
 
+async function currentDuties(db, key, membership) {
+  return membership ? await db.degreeDuty.findMany({where:{...key,revoked:false,membershipId:membership.id,
+        memberVersion:membership.version,offering:active},select:{role:true,offeringId:true,
+        offering:{select:{id:true,section:true,course:{select:{code:true}},term:{select:{name:true}}}}}}) : [];
+}
+
+// Navigation only. Never translate a portfolio or section duty into a grant.
+export async function hasDegreeAssignment(db, campusId, membership) {
+  const key = { campusId };
+  return (await appointments(db, key, membership)).length > 0 ||
+    (await currentDuties(db, key, membership)).length > 0;
+}
+
 export function degreeService({ transaction, now, materialStorage = privateMaterials() }) {
   const released = () => ({ published:true, archived:false, OR:[{releaseAt:null},{releaseAt:{lte:now()}}] });
   async function run(actor, id, write, fn) {
@@ -63,9 +76,7 @@ export function degreeService({ transaction, now, materialStorage = privateMater
       const grants = await campusMemberPermissions(db,org.campus,membership,engine);
       const manager = grants.includes(MANAGE), registrar = manager || grants.includes(REGISTER), teacher = grants.includes(TEACH);
       const me = await db.degreeStudent.findFirst({ where: { ...key, accountId, status: "ACTIVE" }, include: { curriculum: { include: { program: true } } } });
-      const duties = membership ? await db.degreeDuty.findMany({where:{...key,revoked:false,membershipId:membership.id,
-        memberVersion:membership.version,offering:active},select:{role:true,offeringId:true,
-        offering:{select:{id:true,section:true,course:{select:{code:true}},term:{select:{name:true}}}}}}) : [];
+      const duties = await currentDuties(db, key, membership);
       if (!registrar && !teacher && !me && !posts.length && !duties.length) throw denied();
       const settings = await db.degreeSettings.findUnique({ where: key });
       async function get(type, rowId, where = {}, view = {}) {
