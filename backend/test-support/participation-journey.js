@@ -476,6 +476,12 @@ export async function journey({
   single = await run(individual, single, "SUBMIT", { project, consent: true });
   assert.equal(single.state, "APPROVED");
   await run(individual, single, "WITHDRAW");
+  advance("2030-01-20T00:00:01Z");
+  const later = await person("later", true);
+  const queued = await run(later, null, "CREATE");
+  assert.equal(queued.state, "WAITLIST");
+  await assert.rejects(staff(queued, "PROMOTE"), { status: 409 });
+  await run(later, queued, "WITHDRAW");
   advance("2030-01-31T12:00:00Z");
   await assert.rejects(staff(claims[1 - winner], "PROMOTE"), { status: 409 });
   advance("2030-01-20T00:00:00Z");
@@ -504,7 +510,7 @@ export async function journey({
     await db.$queryRaw`SELECT COUNT(*)::int n FROM "ChallengeEntry" WHERE "opportunityId"=${id} AND state IN ('DRAFT','APPROVED','PENDING','RETURNED')`;
   assert.equal(report.totals.held, n);
   assert.equal(report.totals.REJECTED, 1);
-  assert.equal(report.totals.WITHDRAWN, 1);
+  assert.equal(report.totals.WITHDRAWN, 2);
   assert.equal(
     (
       await service.participation(owner.actor, id, org.id, {

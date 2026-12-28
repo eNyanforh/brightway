@@ -826,6 +826,14 @@ export function participation({
               admin && e.state === "WAITLIST" && (await capacity()),
               "No available place.",
             );
+            check(
+              (await db.challengeEntry.findFirst({
+                where: { opportunityId, state: "WAITLIST" },
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                select: { id: true },
+              }))?.id === e.id,
+              "Promote the earliest waiting registration first.",
+            );
             patch.state = "DRAFT";
             break;
           case "NOTE":
