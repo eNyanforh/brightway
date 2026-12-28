@@ -114,6 +114,7 @@ const command = z.strictObject({
     "DETACH",
   ]),
   expectedVersion: version,
+  requestId: z.uuid().optional(),
   revision: version,
   id: identifier.optional(),
   team: text.min(1).max(90).optional(),
@@ -568,6 +569,11 @@ export function participation({
             (["UPLOAD", "DETACH"].includes(a) && d.purpose === "project")),
         "The competition is closed or paused.",
       );
+      const replayable = ["SAVE", "ENDORSE", "SUBMIT", "REVISE", "RETRACT"].includes(a);
+      if (d.requestId && (!replayable || staff || !d.id)) throw denied();
+      const digest = d.requestId
+        ? createHash("sha256").update(JSON.stringify(d)).digest("hex")
+        : null;
       const capacity = async () =>
         !c.limit ||
         (await db.challengeEntry.count({
@@ -613,8 +619,26 @@ export function participation({
           include,
         });
         if (!e) throw denied();
-        check(!terminal.includes(e.state) && d.expectedVersion === e.version);
         const mine = e.members.find((m) => m.accountId === user);
+        if (d.requestId) {
+          if (mine?.state !== "ACTIVE" || e.state !== "APPROVED") throw denied();
+          await eligible();
+          // The opportunity lock covers both receipt lookup and event insertion.
+          const receipt = await db.challengeChange.findFirst({
+            where: {
+              entryId: e.id,
+              actor: user,
+              snapshot: { path: ["requestId"], equals: d.requestId },
+            },
+            select: { version: true, snapshot: true },
+          });
+          if (receipt) {
+            check(receipt.snapshot.commandDigest === digest,
+              "This retry does not match the original project action.");
+            return { id: e.id, version: receipt.version, state: receipt.snapshot.state };
+          }
+        }
+        check(!terminal.includes(e.state) && d.expectedVersion === e.version);
         const leader = e.leader === user && !staff;
         const team = active(e);
         const editable = ["DRAFT", "RETURNED", "WAITLIST"].includes(e.state);
@@ -645,7 +669,7 @@ export function participation({
           if (["ACCEPT", "DECLINE"].includes(a)) {
             if (mine?.state !== "INVITED") throw denied();
           } else if (mine?.state !== "ACTIVE") throw denied();
-          if (!["WITHDRAW", "LEAVE", "DECLINE"].includes(a)) await eligible();
+          if (!d.requestId && !["WITHDRAW", "LEAVE", "DECLINE"].includes(a)) await eligible();
         }
         const projectOpen = () =>
           check(
@@ -1154,6 +1178,10 @@ export function participation({
         recipient,
         round: e.round,
       };
+      if (d.requestId) {
+        snapshot.requestId = d.requestId;
+        snapshot.commandDigest = digest;
+      }
       if (replaced) snapshot.replacedAccountId = replaced;
       if (d.consent)
         Object.assign(snapshot, {

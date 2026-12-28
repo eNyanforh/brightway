@@ -117,6 +117,20 @@ export function Participation({ row, host }) {
     </section>
   );
 }
+async function sendEntryCommand(id, host, command) {
+  const canRetry = !host && ["SAVE", "ENDORSE", "SUBMIT", "REVISE", "RETRACT"].includes(command.action);
+  if (!canRetry || !globalThis.crypto?.randomUUID)
+    return api.changeEntry(id, host, command);
+  const body = { ...command, requestId: globalThis.crypto.randomUUID() };
+  try {
+    return await api.changeEntry(id, host, body);
+  } catch (error) {
+    if (error.name === "AbortError" || (error.status && error.status < 500))
+      throw error;
+    // Only replay the exact same command, once. Never retry a version conflict.
+    return api.changeEntry(id, host, body);
+  }
+}
 function Workspace({ row, host }) {
   const [data, set] = useState(),
     [busy, lock] = useState(false),
@@ -170,7 +184,7 @@ function Workspace({ row, host }) {
         ...values,
       };
       if (file) await api.entryUpload(row.id, cmd, file, uploadProgress);
-      else await api.changeEntry(row.id, host, { ...cmd, action });
+      else await sendEntryCommand(row.id, host, { ...cmd, action });
       const res = await api.entries(row.id, host, filters);
       set(res);
       say(action === "SAVE" ? "Draft saved." : "Changes saved.");

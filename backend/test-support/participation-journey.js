@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { processCompetitions } from "../src/modules/opportunities/competition.js";
 import assert from "node:assert/strict";
 export async function journey({
@@ -510,9 +511,28 @@ export async function journey({
   single = await staff(single, "APPROVE", { message: "Reviewed the evidence" });
   single = await run(individual, single, "SAVE", { project });
   assert.equal((await read(individual)).items[0].project.demo, project.demo);
-  single = await run(individual, single, "SUBMIT", { project, consent: true });
+  const finalDraft = single;
+  const sendFinal = { project, consent: true, requestId: randomUUID() };
+  const receipts = await Promise.all([
+    run(individual, finalDraft, "SUBMIT", sendFinal),
+    run(individual, finalDraft, "SUBMIT", sendFinal),
+  ]);
+  assert.deepEqual(receipts[0], receipts[1]);
+  single = receipts[0];
+  assert.equal(single.version, finalDraft.version + 1);
+  assert.equal(await db.challengeChange.count({
+    where: { entryId: single.id, action: "SUBMIT" },
+  }), 1);
+  assert.equal(await db.platformNotification.count({
+    where: { recipientId: individual.id, eventKey: "challenge:entry:" + single.id + ":" + single.version },
+  }), 1);
+  await assert.rejects(run(individual, finalDraft, "SUBMIT", {
+    ...sendFinal, project: { ...project, title: "Changed retry" },
+  }), { status: 409 });
+  await assert.rejects(run(third, finalDraft, "SUBMIT", sendFinal), { status: 403 });
   assert.equal(single.state, "APPROVED");
   await run(individual, single, "WITHDRAW");
+  await assert.rejects(run(individual, finalDraft, "SUBMIT", sendFinal), { status: 403 });
   advance("2030-01-20T00:00:01Z");
   const later = await person("later", true);
   const queued = await run(later, null, "CREATE");
@@ -651,7 +671,17 @@ export async function journey({
           result,
           /Coastal innovators|opp_|@|Original research/i,
         );
-        console.log("Challenge CSV reconciled against independent SQL");
+        await page.getByLabel("Created from").fill("2031-01-01");
+        await page.getByRole("button", { name: "Filter registrations" }).click();
+        await page.getByText("No matching entries.").waitFor();
+        await page.getByText("Registration report", { exact: true }).click();
+        const emptyDownload = page.waitForEvent("download");
+        await page.getByRole("button", { name: "Export aggregate CSV" }).click();
+        const empty = await (await import("node:fs/promises")).readFile(
+          await (await emptyDownload).path(), "utf8",
+        );
+        assert(empty.split(/\r?\n/).includes('"entries",0'));
+        console.log("Challenge CSV reconciled against independent SQL and empty date filter");
       },
     );
   }
@@ -665,6 +695,22 @@ export async function journey({
       await card.getByText("Registration report", { exact: true }).waitFor();
       await card.getByText("Coastal innovators", { exact: true }).first().waitFor();
       console.log("Administrator MFA reached dedicated challenge registrations");
+      await page.getByRole("button", { name: "+ Create opportunity" }).click();
+      const editor = page.getByRole("dialog");
+      await editor.getByRole("radio", { name: /Challenge/ }).click();
+      await editor.getByRole("button", { name: "Continue" }).click();
+      await editor.getByLabel(/Separate registration, team setup/).check();
+      await editor.getByText("Timeline and rounds").click();
+      await editor.getByText("Add round", { exact: true }).click();
+      const round = editor.getByRole("group", { name: "Additional requirements for round 1", exact: true });
+      await round.getByLabel("Require Methodology").check();
+      await round.getByLabel(/Declaration each contributor/).fill("Independent research");
+      await editor.getByText("Add round", { exact: true }).click();
+      const second = editor.getByRole("group", { name: "Additional requirements for round 2", exact: true });
+      assert.equal(await second.getByLabel("Require Methodology").isChecked(), false);
+      assert.equal(await second.getByLabel(/Declaration each contributor/).inputValue(), "");
+      assert.equal(await round.getByLabel("Require Methodology").isChecked(), true);
+      console.log("Separate round settings verified in the organizer composer");
     });
     await visit({
       db, org, service, user: member, application: row, role: "SHELL", now, width: 1280,
@@ -714,7 +760,22 @@ export async function journey({
     assert.equal((await read(outgoing)).items[0].state, "RETURNED");
     waiting = await staff(waiting, "REPLACE_MEMBER", correction);
     await assert.rejects(run(incoming, waiting, "ACCEPT"), { status: 409 });
-    waiting = await run(incoming, waiting, "ACCEPT", { consent: true });
+    if (visit) {
+      await visit({
+        db, org, service, user: incoming, application: row, role: "JOB_DETAIL", now,
+        width: Number(process.env.HIRING_WIDTH) || 390,
+      }, async (page) => {
+        page.on("dialog", (dialog) => dialog.accept());
+        await page.getByText(/This is a roster correction/).waitFor();
+        const acceptInvite = page.getByRole("button", { name: "Accept invitation" });
+        assert(await acceptInvite.isDisabled());
+        await page.getByLabel(/I accept the current competition rules/).check();
+        await acceptInvite.click();
+        await page.getByText("My eligibility declaration", { exact: true }).waitFor();
+        console.log("Replacement invitation required explicit consent");
+      });
+      waiting = (await read(incoming)).items[0];
+    } else waiting = await run(incoming, waiting, "ACCEPT", { consent: true });
     assert.equal((await read(outgoing)).items.length, 0);
     assert.equal((await read(replacement)).items[0].members.filter((m) => m.state === "ACTIVE").length, 2);
     waiting = await run(incoming, waiting, "DECLARE", declare);

@@ -13,3 +13,5 @@ Rows 1, 4, 6, 17, 38 and 45 — added exact participant declaration confirmation
 Integration review — scanned all 54 other open PR file lists. Campus overlap is schema.prisma. Scholarship #190 also touches opportunities service, routes, database tests and UI. Recheck against main before integration. No migrations changed during this continuation.
 All seven jobs passed at 6190fe7 in runs 52277589126, 52277589091, 52277589007 and 52277588966.
 ee1cb8e — job 161673725880 rejected the synthetic CredentialReview issuer pair. Added matching organization ID, preserving existing constraints. Rows 49 and 50 add audited participant announcements and per-round aggregate totals with duplicate send and audience assertions.
+139b1cc — all integrated jobs passed in run 52279377082. Six additional rows now have scoped evidence. Next increment adds project retry receipts, same-key concurrency, tamper and post-withdrawal tests, and composer, invitation and empty date export browser checks.
+All seven jobs passed at 139b1cc in runs 52279377082, 52279377109, 52279377101 and 52279377079.
