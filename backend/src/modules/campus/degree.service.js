@@ -138,11 +138,11 @@ export function degreeService({ transaction, now, materialStorage = privateMater
     if (ctx.primary) data.delegations = await db.degreeDuty.findMany({where:{...key,revoked:false},select:{
       id:true,role:true,offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}},
       membership:{select:{account:{select:{username:true}}}}}});
-    const assigned = data.offerings.filter(r=>teacher && r.teacherId===accountId).map(r=>r.id);
+    // Examination visibility follows current assignments across every offering page.
     const exams = ctx.duties.filter(r=>r.role==="EXAM_OFFICER").map(r=>r.offeringId);
     data.sittings = await db.degreeSitting.findMany({where:{...key,cancelled:false,end:{gt:now()},offering:{...active,
-      OR:[{id:{in:[...assigned,...exams]}},...(me ? [{degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:me.id}}}] : [])]}},
-      include:{offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}}},orderBy:{start:"asc"},take:100});
+      OR:[{id:{in:exams}}, ...(teacher ? [{teacherId:accountId}] : []), ...(me ? [{degreeEnrollmentRows:{some:{status:"ACTIVE",studentId:me.id}}}] : [])]}},
+      include:{offering:{select:{section:true,course:{select:{code:true}},term:{select:{name:true}}}}},orderBy:[{start:"asc"},{id:"asc"}],take:100});
     if (me) {
       data.history = await db.degreeRegistration.findMany({where:{...key,studentId:me.id},
         select:{id:true,termId:true,curriculumId:true,term:{select:{name:true,start:true,end:true,gradingBands:true,year:{select:{name:true}}}},
@@ -322,8 +322,16 @@ export function degreeService({ transaction, now, materialStorage = privateMater
         if (previous?.status !== "ACTIVE") throw stale();
         return patch("enrollment", previous.id, { status: "WITHDRAWN" });
       }
-      if (offering.teacherId === student.accountId || await db.degreeDuty.findFirst({where:{
-        ...key,offeringId:offering.id,revoked:false,membership:{accountId:student.accountId,enabled:true}}})) throw denied();
+      if (offering.teacherId === student.accountId) throw denied();
+      // A prior membership version no longer gives section authority.
+      const staff = await db.organizationMembership.findFirst({
+        where: { organizationId: key.campusId, accountId: student.accountId, enabled: true },
+        select: { id: true, version: true },
+      });
+      if (staff && await db.degreeDuty.findFirst({
+        where: { ...key, offeringId: offering.id, revoked: false, membershipId: staff.id, memberVersion: staff.version },
+        select: { id: true },
+      })) throw denied();
       if (student.status !== "ACTIVE" || !await db.degreeRegistration.findFirst({where:{...key,studentId:student.id,
         termId:offering.termId,curriculumId:offering.course.curriculumId}})) throw fail(409,"Register this student for the correct term and curriculum first.");
       if (previous?.status === "ACTIVE") {

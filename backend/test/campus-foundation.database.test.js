@@ -380,7 +380,14 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const history = (await campus.degreeDashboard(one.actor,school.id)).credits;
       assert.equal(history[0].credits,2);
       assert.equal("evidence" in history[0],false);
+      const dual = await db.organizationMembership.create({data:{organizationId:school.id,accountId:one.id,role:"STAFF"}});
+      const priorDuty = await issue("duty",{offeringId,username:await username(one),duty:"ASSISTANT"});
+      await assert.rejects(issue("request",{offeringId},one.actor),{status:403});
+      await db.organizationMembership.update({where:{id:dual.id},data:{version:{increment:1}}});
+      assert.deepEqual((await campus.degreeDashboard(one.actor,school.id)).duties,[]);
+      await assert.rejects(campus.workspace(one.actor,school.id,"degree"),{status:403});
       await issue("request", { offeringId }, one.actor);
+      await issue("revokeDuty",{id:priorDuty.id});
       const queue = async () => (await campus.degreeDashboard(owner.actor, school.id)).requests;
       const [{ requestId }] = await queue();
       await assert.rejects(campus.degreeRoom(one.actor, school.id, offeringId));
@@ -390,7 +397,6 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       await issue("retract", { requestId }, one.actor);
       await issue("request", { offeringId }, one.actor);
       await assert.rejects(issue("decide", { requestId, approve:true }), { status: 409 });
-      const dual = await db.organizationMembership.create({data:{organizationId:school.id,accountId:one.id,role:"STAFF"}});
       const grantRow = await db.campusPermissionGrant.create({data:{campusId:school.id,membershipId:dual.id,
         scope:"HIGHER_EDUCATION",permission:"organization.campus.register",enabled:true}});
       const decisionInput = {requestId:(await queue())[0].requestId,approve:true};
@@ -515,6 +521,10 @@ test("Campus domain foundation: concurrency, permissions, configuration, integri
       const sitting = await issue("sitting",exam,dean.actor);
       await assert.rejects(issue("sitting",exam,dean.actor),{status:409});
       assert.equal((await campus.degreeDashboard(one.actor,school.id)).sittings.length,1);
+      const offPage = await campus.degreeDashboard(owner.actor,school.id,{offerings:"2"});
+      assert.equal(offPage.offerings.length,0);
+      assert.deepEqual(offPage.sittings.map(row => row.id),[sitting.id]);
+      assert.deepEqual((await campus.degreeDashboard(two.actor,school.id)).sittings,[]);
       await issue("cancelSitting",{id:sitting.id,offeringId},dean.actor);
       const holiday = {termId,name:"Break",category:"HOLIDAY",start:"2030-02-01T00:00:00Z",end:"2030-02-02T00:00:00Z"};
       await assert.rejects(issue("window",holiday,one.actor),{status:403});
