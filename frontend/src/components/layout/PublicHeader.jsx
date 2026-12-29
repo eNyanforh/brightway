@@ -8,7 +8,12 @@ export default function PublicHeader() {
   const { pathname, search } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const schools = pathname === "/" && new URLSearchParams(search).get("audience") === "schools";
-  const items = [
+  const landing = pathname === "/" && !schools;
+  const items = landing ? [
+    { label: "How it works", to: { search, hash: "#how-it-works" } },
+    { label: "Opportunities", to: { search, hash: "#possibilities" } },
+    { label: "For partners", to: { search, hash: "#partners" } },
+  ] : [
     { label: "For Individuals", to: "/", active: pathname === "/" && !schools },
     { label: "For Schools", to: "/?audience=schools", active: schools },
     { label: "For Companies", to: "/partners", active: pathname === "/partners" },
@@ -16,10 +21,10 @@ export default function PublicHeader() {
   const closeMenu = () => setMenuOpen(false);
   const authLinks = <>{account
     ? <Link className="bw-reference-button bw-reference-primary" to="/explore" onClick={closeMenu}>Open BrightWay</Link>
-    : <><Link className="bw-reference-button" to="/login" onClick={closeMenu}>Login</Link><Link className="bw-reference-button bw-reference-primary" to="/register" onClick={closeMenu}>Join for free</Link></>}
+    : <><Link className="bw-reference-button" to="/login" onClick={closeMenu}>{landing ? "Log in" : "Login"}</Link><Link className="bw-reference-button bw-reference-primary" to="/register" onClick={closeMenu}>Join for free</Link></>}
   </>;
   return (
-    <header className="bw-reference-header" onKeyDown={(event) => {
+    <header className={landing ? "bw-reference-header bw-landing-header" : "bw-reference-header"} onKeyDown={(event) => {
       if (event.key === "Escape") { closeMenu(); event.currentTarget.querySelector("button")?.focus(); }
     }}>
       <div className="bw-reference-navbar">
@@ -27,8 +32,8 @@ export default function PublicHeader() {
           <BrightWayLogo width={45} height={45} />
           <span>BRIGHTWAY</span>
         </Link>
-        <nav className="bw-reference-audiences" aria-label="Choose your audience">
-          {items.map((item) => <Link key={item.to} to={item.to} aria-current={item.active ? "page" : undefined}>{item.label}</Link>)}
+        <nav className="bw-reference-audiences" aria-label={landing ? "Page sections" : "Choose your audience"}>
+          {items.map((item) => <Link key={item.label} to={item.to} aria-current={item.active ? "page" : undefined}>{item.label}</Link>)}
         </nav>
         <nav className="bw-reference-auth" aria-label="Public navigation">{authLinks}</nav>
         <button type="button" className="bw-reference-menu-button" aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -39,7 +44,7 @@ export default function PublicHeader() {
         </button>
       </div>
       <nav id="bw-reference-mobile-menu" className="bw-reference-mobile-menu" aria-label="Mobile public navigation" hidden={!menuOpen}>
-        {items.map((item) => <Link key={item.to} to={item.to} aria-current={item.active ? "page" : undefined} onClick={closeMenu}>{item.label}</Link>)}
+        {items.map((item) => <Link key={item.label} to={item.to} aria-current={item.active ? "page" : undefined} onClick={closeMenu}>{item.label}</Link>)}
         <div className="bw-reference-mobile-auth">{authLinks}</div>
       </nav>
     </header>
