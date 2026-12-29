@@ -69,8 +69,9 @@ export default function LoginPage({ management = false }) {
   const signedIn = management && status === "authenticated" && !mfaRequired;
   return (
     <Frame
+      variant={mfaRequired ? "mfa" : "login"}
       title={mfaRequired ? "Verify your sign-in" : management ? "Management sign-in" : "Log in to BrightWay"}
-      description={management ? "Use your assigned account. Password and multi-factor authentication are required." : "Continue learning, connecting, and finding opportunities."}
+      description={management ? "Use your assigned account. Password and multi-factor authentication are required." : mfaRequired ? "Complete the security check to continue." : "Enter your username or email and password."}
       onSubmit={signedIn ? (event) => { event.preventDefault(); navigate("/superadmin", { replace: true }); } : submit}
       busy={busy}
       error={error}
@@ -101,7 +102,7 @@ export default function LoginPage({ management = false }) {
         <input
           id="login-identifier"
           name="identifier"
-          autoComplete="username"
+          autoComplete="username" autoCapitalize="none" spellCheck={false}
           required
           maxLength={254}
           value={identifier}
@@ -115,7 +116,7 @@ export default function LoginPage({ management = false }) {
         value={password} onChange={(event) => setPassword(event.target.value)}
         autoComplete="current-password" disabled={busy} />
 
-      <Link to="/forgot-password">Forgot password?</Link>
+      <Link to="/forgot-password" state={{ from: location.state?.from }}>Forgot password?</Link>
       </>}
       {mfaRequired && <>
         <div className="auth-field"><label htmlFor="login-mfa-code">Authenticator or backup code</label><input ref={mfaInput} id="login-mfa-code" required autoComplete="one-time-code" autoCapitalize="off" spellCheck={false} minLength={6} maxLength={27} value={code} onChange={(event) => setCode(event.target.value)} /><small>Enter the current six-digit code from your authenticator app, or one unused backup code.</small></div>

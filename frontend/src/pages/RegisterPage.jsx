@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../api/auth";
 import AuthForm from "../components/auth/AuthForm";
@@ -25,8 +25,20 @@ const headings = {
   photo: ["Add your profile photo", "One last step before creating your BrightWay account."],
 };
 
+function PhotoPreview({ file }) {
+  const image = useRef(null);
+  useEffect(() => {
+    if (!URL.createObjectURL) return;
+    const url = URL.createObjectURL(file);
+    image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={image} className="access-preview" alt="Selected profile photo preview" width="112" height="112" />;
+}
+
 export default function RegisterPage() {
   const [fields, setFields] = useState(initial);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [step, setStep] = useState("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +54,7 @@ export default function RegisterPage() {
   const location = useLocation();
   const email = fields.email.trim().toLowerCase();
 
+  const emailError = emailTouched && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
   function change(event) {
     const { name, value } = event.target;
     setFields((previous) => ({ ...previous, [name]: value }));
@@ -96,6 +109,9 @@ export default function RegisterPage() {
       return run(sendCode);
     }
     if (step === "personal") {
+      if (!fields.firstName.trim() || !fields.lastName.trim()) {
+        setError("Enter your first and last name."); return;
+      }
       const date = new Date(`${fields.birthDate}T00:00:00.000Z`);
       if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== fields.birthDate || fields.birthDate < "0001-01-01" || fields.birthDate > new Date().toISOString().slice(0, 10)) {
         setError("Enter a valid date of birth that is not in the future."); return;
@@ -157,7 +173,10 @@ export default function RegisterPage() {
       {step === "email" && <div className="auth-field">
         <label htmlFor="register-email">Email</label>
         <input id="register-email" name="email" type="email" autoComplete="email" maxLength={254}
-          required value={fields.email} onChange={change} />
+          autoCapitalize="none" spellCheck={false} required value={fields.email} onChange={change}
+          onBlur={() => setEmailTouched(true)} aria-invalid={emailError || undefined}
+          aria-describedby={emailError ? "email-error" : undefined} />
+        {emailError && <small id="email-error" className="access-mismatch">Enter an email address such as name@example.com.</small>}
       </div>}
       {step === "personal" && <>
         <p className="auth-step-note">Email verified: {email}</p>
@@ -171,7 +190,7 @@ export default function RegisterPage() {
         </div>)}
         <div className="auth-field">
           <label htmlFor="register-gender">Gender</label>
-          <select id="register-gender" name="gender" required value={fields.gender} onChange={change}>
+          <select autoComplete="sex" id="register-gender" name="gender" required value={fields.gender} onChange={change}>
             <option value="">Choose an option</option>
             <option value="FEMALE">Female</option>
             <option value="MALE">Male</option>
@@ -198,7 +217,7 @@ export default function RegisterPage() {
           hint="Use a passphrase of 15–128 characters." disabled={busy} />
         <PasswordField id="register-confirmPassword" name="confirmPassword" label="Confirm password"
           value={fields.confirmPassword} onChange={change} autoComplete="new-password"
-          minLength={15} maxLength={128} disabled={busy} />
+          minLength={15} maxLength={128} disabled={busy} match={fields.password} />
       </>}
       {step === "photo" && <div className="auth-field auth-field-photo">
         <label htmlFor="register-photo">Professional profile photo</label>
@@ -212,6 +231,7 @@ export default function RegisterPage() {
             }
             setPhoto(chosen); setError("");
           }} />
+        {photo && <PhotoPreview file={photo} />}
         {photo && <small>Selected photo: {photo.name}</small>}
         <small id="photo-hint">Required: a clear photo of you, at least 128 × 128 pixels, up to 5 MiB. Your uploaded photo becomes your profile picture when your account is created.</small>
       </div>}
