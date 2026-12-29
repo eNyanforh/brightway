@@ -14,11 +14,7 @@ export default function PasswordRecoveryPage() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [cooldown, setCooldown] = useState(0);
-  const lock = useRef(false),
-    heading = useRef(null);
-  useEffect(() => {
-    heading.current?.focus();
-  }, [step]);
+  const lock = useRef(false);
   useEffect(() => {
     if (!cooldown) return;
     const timer = setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
@@ -77,7 +73,13 @@ export default function PasswordRecoveryPage() {
   return (
     <AuthForm
       variant="recovery"
-      title={step === "done" ? "Password reset" : "Reset your password"}
+      title={
+        step === "done"
+          ? "Your password has changed"
+          : step === "confirm"
+            ? "Code and new password"
+            : "Reset your password"
+      }
       description={step === "request" ? "Enter the email you used to create your account." : null}
       onSubmit={submit}
       busy={busy}
@@ -90,13 +92,6 @@ export default function PasswordRecoveryPage() {
         )
       }
     >
-      <h2 ref={heading} tabIndex={-1}>
-        {step === "request"
-          ? "Your email"
-          : step === "confirm"
-            ? "Code and new password"
-            : "Your password has changed"}
-      </h2>
       {notice && (
         <p role="status" className="auth-notice">
           {notice}

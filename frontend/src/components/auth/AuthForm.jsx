@@ -19,9 +19,10 @@ export default function AuthForm({
   const heading = useRef(null);
   const signup = variant === "register" || variant === "verify";
   useEffect(() => {
-    if (signup) heading.current?.focus({ preventScroll: true });
-    if (signup) document.scrollingElement?.scrollTo?.(0, 0);
-  }, [title, signup, registrationStep]);
+    if (!signup && variant !== "recovery") return;
+    heading.current?.focus({ preventScroll: true });
+    document.scrollingElement?.scrollTo?.(0, 0);
+  }, [title, signup, registrationStep, variant]);
 
   return (
     <div className="bw-access">
