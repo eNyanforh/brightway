@@ -6,6 +6,7 @@ import "./public-layout.css";
 
 export default function PublicLayout() {
   const { pathname, search, hash } = useLocation();
+  const access = ["/login", "/register", "/forgot-password"].includes(pathname);
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: "start" });
     else document.scrollingElement?.scrollTo?.(0, 0);
@@ -13,8 +14,13 @@ export default function PublicLayout() {
   return (
     <div className="bw-public-shell">
       <a className="bw-public-skip" href="#public-content">Skip to content</a>
-      <PublicHeader />
-      <main id="public-content" className={`bw-public-main ${(pathname === "/" || pathname === "/partners") ? "bw-public-home" : "bw-public-account"}`} tabIndex={-1}>
+      {access ? (
+        <header className="access-header">
+          <Link to="/" aria-label="BrightWay home"><BrightWayLogo width={36} height={36}/>BRIGHTWAY</Link>
+          <Link to="/">Back to home</Link>
+        </header>
+      ) : <PublicHeader />}
+      <main id="public-content" className={`bw-public-main ${access ? "access-main" : (pathname === "/" || pathname === "/partners") ? "bw-public-home" : "bw-public-account"}`} tabIndex={-1}>
         <Outlet />
       </main>
       <footer className="bw-public-footer">

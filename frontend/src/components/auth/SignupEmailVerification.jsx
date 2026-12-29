@@ -44,8 +44,7 @@ export default function SignupEmailVerification({
       error={error}
     >
       <p>
-        Verify your email first, then add your personal information,
-        country, password and profile photo. Keep this tab open.
+        Keep this tab open while you check your inbox.
       </p>
 
       <div className="auth-field">
