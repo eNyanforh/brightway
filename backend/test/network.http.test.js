@@ -1,3 +1,4 @@
+import { createPeopleSuggestionRoutes } from "../src/modules/recommendations/people-suggestions.routes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -23,10 +24,28 @@ test("network HTTP requires a personal cookie and trusted Origin, binds server i
   };
   const sessions = { async authenticate(token) { if (token !== "personal-token") throw Object.assign(Error("Personal sign-in required."), { status: 401 }); return { account: { id: actorId, person: { id: personId } }, sessionId }; } };
   const app = express(); app.use(express.json()); app.use(createNetworkRoutes({ network, sessions, clientUrl: "http://localhost:5173", nodeEnv: "test", limiter: (req, res, next) => next() }));
+  const suggest = async () => ({ items: [] });
+  let dismissals = 0;
+  suggest.dismiss = async (actor, username) => {
+    assert.deepEqual(actor, { accountId: actorId, sessionId });
+    assert.equal(username, "target");
+    dismissals++;
+    return { items: [] };
+  };
+  app.use(createPeopleSuggestionRoutes({ suggest, sessions, clientUrl: "http://localhost:5173", nodeEnv: "test" }));
   app.use((error, req, res, next) => { void next; res.status(error.status || 500).json({ success: false, message: error.message }); });
   const server = app.listen(0, "127.0.0.1"); await new Promise(resolve => server.once("listening", resolve)); const base = `http://127.0.0.1:${server.address().port}/network`;
   const headers = { Cookie: "brightway_session=personal-token", Origin: "http://localhost:5173", "Content-Type": "application/json" };
   try {
+    const dismiss = new URL("/explore/suggestions/people/target/dismiss", base);
+    assert.equal((await fetch(dismiss, { method: "POST" })).status, 401);
+    assert.equal((await fetch(dismiss, { method: "POST", headers: { ...headers, Origin: "https://example.invalid" } })).status, 403);
+    assert.equal((await fetch(dismiss + "?actor=other", { method: "POST", headers })).status, 400);
+    assert.equal(dismissals, 0);
+    const dismissed = await fetch(dismiss, { method: "POST", headers });
+    assert.equal(dismissed.status, 200);
+    assert.equal(dismissed.headers.get("cache-control"), "no-store");
+    assert.equal(dismissals, 1);
     assert.equal((await fetch(base)).status, 401);
     assert.equal((await fetch(base, { headers: { Cookie: "brightway-management=management-token" } })).status, 401);
     const list = await fetch(base, { headers }); assert.equal(list.status, 200); assert.equal(list.headers.get("cache-control"), "no-store");

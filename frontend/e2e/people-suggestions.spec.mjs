@@ -9,7 +9,7 @@ const account = {
 };
 
 test("Explore loads people suggestions only when opened", async ({ page }) => {
-  let reads = 0;
+  let reads = 0, dismissals = 0;
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", async route => {
@@ -26,6 +26,10 @@ test("Explore loads people suggestions only when opened", async ({ page }) => {
       case "/api/v1/learning/discover":
       case "/api/v1/opportunities": return reply({ items: [], nextCursor: null });
       case "/api/v1/explore/posts": return reply({ items: [], nextCursor: null });
+      case "/api/v1/explore/suggestions/people/maya/dismiss":
+        expect(route.request().method()).toBe("POST");
+        dismissals++;
+        return reply({ items: [] });
       case "/api/v1/explore/suggestions/people":
         reads++;
         return reply({ items: [{ name: "Maya Cole", username: "maya", reasons: ["Shared skills"] }] });
@@ -43,5 +47,10 @@ test("Explore loads people suggestions only when opened", async ({ page }) => {
   await toggle.click();
   await expect(page.getByRole("link", { name: "Maya Cole" })).toHaveCount(0);
   expect(reads).toBe(1);
+  await toggle.click();
+  await page.getByRole("button", { name: "Dismiss suggestion for @maya" }).click();
+  await expect(page.getByText(/No suggestions yet/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Maya Cole" })).toHaveCount(0);
+  expect(dismissals).toBe(1);
   expect(errors).toEqual([]);
 });

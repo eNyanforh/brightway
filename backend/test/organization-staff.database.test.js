@@ -85,7 +85,16 @@ test("database staffing preserves consent, one-winner acceptance, scoped grants,
     assert.equal(directory.invitations.length, 0);
     const restored = await db.organizationMembership.findUnique({ where: { id: member.id } });
     await service.change(owner.id, sessions[0].id, organization.id, member.id, { expectedStaffVersion: (await context()).staffVersion, expectedVersion: restored.version, permissions: revoked.members[0].assignedPermissions, enabled: true });
-    assert.deepEqual((await service.context(staff.id, sessions[1].id, organization.id)).permissions, [POSTS]);
+    const accountCount = await db.account.count();
+    for (let switchNumber = 0; switchNumber < 2; switchNumber++) {
+      const workspace = await service.context(staff.id, sessions[1].id, organization.id);
+      assert.deepEqual(workspace.permissions, [POSTS]);
+      assert.equal(workspace.accountId, staff.id);
+      assert.equal(workspace.organization.id, organization.id);
+      assert.equal((await db.session.findUniqueOrThrow({ where: { id: sessions[1].id } })).accountId, staff.id);
+      assert.equal((await context()).accountId, owner.id);
+    }
+    assert.equal(await db.account.count(), accountCount);
     const posts = createOrganizationPosts({ prisma: db, now: () => now });
     const actor = (index) => ({ accountId: accounts[index].id, sessionId: sessions[index].id });
     const search = createDirectorySearch({ prisma: db, now: () => now });
@@ -138,6 +147,12 @@ test("database staffing preserves consent, one-winner acceptance, scoped grants,
     const commentDraft = { body: "  Is this workshop open to everyone?  ", requestKey: randomUUID() };
     const commentAs = viewer => posts.addComment(actor(viewer), "organization", post.id, commentDraft);
     const commentsAs = (viewer, query = {}) => posts.comments(actor(viewer), "organization", post.id, query);
+    await assert.rejects(commentAs(2), { status: 403, message: "Verify your identity before commenting." });
+    assert.equal(await db.postComment.count({ where: { requestKey: commentDraft.requestKey } }), 0);
+    // Preserve legacy retry, visibility, blocking and removal coverage.
+    await db.postComment.create({ data: {
+      ...commentDraft, body: commentDraft.body.trim(), authorId: agent.id, organizationPostId: post.id,
+    } });
     const [{ comment }, duplicateComment] = await Promise.all([commentAs(2), commentAs(2)]);
     assert.deepEqual(duplicateComment, { comment });
     assert.equal(comment.body, commentDraft.body.trim());
@@ -178,6 +193,16 @@ test("database staffing preserves consent, one-winner acceptance, scoped grants,
     assert.equal(await visible("saved"), false);
     await assert.rejects(like(2, true), { status: 404 });
     await db.organization.update({ where: { id: organization.id }, data: { status: "ACTIVE" } });
+    const currentStaff = await db.organizationMembership.findUniqueOrThrow({ where: { id: member.id } });
+    await service.change(owner.id, sessions[0].id, organization.id, member.id, {
+      expectedStaffVersion: (await context()).staffVersion, expectedVersion: currentStaff.version, permissions: [], enabled: false,
+    });
+    await assert.rejects(posts.list(actor(1), organization.id, {}), { status: 403 });
+    await assert.rejects(posts.edit(actor(1), organization.id, post.id, {
+      expectedBody: post.body, body: "Stale editor attempted a change.",
+    }), { status: 403 });
+    await assert.rejects(posts.withdraw(actor(1), organization.id, post.id), { status: 403 });
+    assert.equal((await posts.list(actor(0), organization.id, {})).items[0].body, post.body);
     await posts.withdraw(actor(0), organization.id, post.id);
     await posts.withdraw(actor(0), organization.id, post.id);
     assert.equal(await visible("for-you"), false);

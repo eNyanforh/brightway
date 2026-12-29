@@ -41,3 +41,5 @@
 .bw-school-wait-dialog:focus-visible{outline:3px solid #6ba6fa;outline-offset:4px}
 @media(max-width:560px){.bw-school-personal .bw-school-campus-list{grid-template-columns:1fr}.bw-school-wait-dialog{padding:24px 20px}}
 @media print{.bw-school-wait-overlay{display:none}}
+.bw-school-written{white-space:pre-wrap;overflow-wrap:anywhere}
+.bw-school-form textarea,.bw-school-editor textarea{display:block;box-sizing:border-box;width:100%;min-height:6rem;padding:.6rem;font:inherit;border:1px solid #64748b;border-radius:.5rem}

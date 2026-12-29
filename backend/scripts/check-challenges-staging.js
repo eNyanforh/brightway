@@ -46,7 +46,7 @@ export function validateChallengesTargets(env) {
   const backup = required(env,"CHALLENGES_BACKUP_BUCKET");
   const restore = required(env,"CHALLENGES_RECOVERY_BUCKET");
   const buckets = [env.R2_BUCKET, env.R2_IDENTITY_BUCKET, env.R2_POST_BUCKET,
-    env.R2_MESSAGE_BUCKET, app, backup, restore].filter(Boolean).map(x=>x.trim());
+    env.R2_MESSAGE_BUCKET, env.R2_CAMPUS_BUCKET, app, backup, restore].filter(Boolean).map(x=>x.trim());
   if (new Set(buckets).size !== buckets.length ||
       buckets.some(x=>!/^[-a-z0-9]{3,63}$/.test(x) || /(^|[-])(prod|production|live)([-]|$)/i.test(x)))
     fail("distinct staging buckets");
@@ -64,7 +64,7 @@ export function validateChallengesTargets(env) {
   required(env,"CHALLENGES_RECOVERY_ACCESS_KEY_ID");
   required(env,"CHALLENGES_RECOVERY_SECRET_ACCESS_KEY");
   if (new Set([env.R2_ACCESS_KEY_ID,env.CHALLENGES_BACKUP_ACCESS_KEY_ID,
-    env.CHALLENGES_RECOVERY_ACCESS_KEY_ID]).size !== 3) fail("separate storage credentials");
+    env.CHALLENGES_RECOVERY_ACCESS_KEY_ID].map(key => key.trim())).size !== 3) fail("separate storage credentials");
   return {app,backup,restore};
 }
 

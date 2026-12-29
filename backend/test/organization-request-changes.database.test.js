@@ -48,6 +48,23 @@ test("database owner edit/abort races invalidate old findings and decisions atom
     } });
     await assert.rejects(createOrganizationService({ prisma: failing }).edit(owner.id, sessions[0].id, active.id, { ...body, expectedVersion: active.version }), /Injected edit audit failure/);
     assert.equal(await db.organizationRequestRevision.count({ where: { requestId: active.id } }), 0); assert.equal((await db.organizationRequest.findUnique({ where: { id: active.id } })).version, active.version);
+    // A corrected operation must be independently reviewed before it is public.
+    const corrected = await service.edit(owner.id, sessions[0].id, active.id, {
+      ...fields, name: "Relocated school " + marker, expectedVersion: active.version,
+      countryCode: "LR", city: "Monrovia", region: "Montserrado", address: "New synthetic site",
+    });
+    const recommended = await recommend(corrected);
+    assert.equal(await db.organization.count({ where: { requestId: active.id } }), 0);
+    await assert.rejects(service.publicOrganization(active.id), { status: 404 });
+    const { organizationId } = await service.decide(approver.id, sessions[2].id, active.id, {
+      ...decision, expectedVersion: recommended.version,
+    });
+    const published = await service.publicOrganization(organizationId);
+    assert.equal(published.type, "SCHOOL");
+    assert.deepEqual(published.locations.map(({ countryCode, city, region, address }) =>
+      [countryCode, city, region, address]), [["LR", "Monrovia", "Montserrado", "New synthetic site"]]);
+    await db.organization.update({ where: { id: organizationId }, data: { status: "SUSPENDED" } });
+    await assert.rejects(service.publicOrganization(organizationId), { status: 404 });
   } finally {
     try {
       const ids = accounts.map(a => a.id), requests = await db.organizationRequest.findMany({ where: { applicantId: { in: ids } }, select: { id: true } }), requestIds = requests.map(r => r.id);

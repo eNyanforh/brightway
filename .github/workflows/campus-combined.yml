@@ -1,0 +1,175 @@
+name: Campus combined acceptance
+on:
+  pull_request:
+    branches: [main, 'feature/campus-**', 'fix/campus-**']
+permissions:
+  contents: read
+jobs:
+  campus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Placeholder application destinations are never contacted by these jobs.
+      # Keeping them distinct lets the existing test-destination guard run.
+      DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_campus_browser_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: brightway
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: brightway_campus_browser_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brightway -d brightway_campus_browser_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: cp tests/campus/campus-live.mjs frontend/e2e/campus-live.spec.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate schema and generate client
+        working-directory: backend
+        run: |
+          npx --no-install prisma validate
+          npx --no-install prisma generate
+          DATABASE_URL="$TEST_DATABASE_URL" DIRECT_URL="$TEST_DATABASE_URL" npx --no-install prisma migrate deploy
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Reserve private temporary fixture directory
+        run: echo "CAMPUS_FIXTURE_BACKUP=$(mktemp -d)" >> "$GITHUB_ENV"
+      - run: npm run test:browser --workspace frontend -- campus-live.spec.mjs
+      - name: Restore populated classroom archive and compare academic records
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          pg() { docker exec "$PG_CONTAINER" "$@"; }
+          source_db=brightway_campus_browser_test
+          target_db=brightway_campus_snapshot_test
+          pg pg_dump -U brightway -Fc -f /tmp/snapshot.dump "$source_db"
+          pg createdb -U brightway "$target_db"
+          pg pg_restore -U brightway --exit-on-error --single-transaction -d "$target_db" /tmp/snapshot.dump
+          for db in "$source_db" "$target_db"; do
+            for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource DegreeTask DegreeAttempt DegreeMark DegreeResult GradeSchoolAttempt TvetSubmission TvetResult TvetCertificate InstitutionalEntry VirtualCampusAudit; do
+              pg psql -U brightway -At -v ON_ERROR_STOP=1 -d "$db" -c "SELECT row_to_json(r) FROM \"$table\" r ORDER BY id" > "$db-$table"
+              test -s "$db-$table"
+            done
+          done
+          for table in DegreeStudent DegreeEnrollment DegreeAttendance DegreeProgress DegreeResource DegreeTask DegreeAttempt DegreeMark DegreeResult GradeSchoolAttempt TvetSubmission TvetResult TvetCertificate InstitutionalEntry VirtualCampusAudit; do
+            cmp "$source_db-$table" "$target_db-$table"
+          done
+          for action in SCHEDULE ISSUE PAYMENT REVERSE GRANT REVOKE; do
+            pg psql -U brightway -At -v ON_ERROR_STOP=1 -d "$target_db" -c 'SELECT DISTINCT action FROM "InstitutionalEntry"' | grep -Fx "$action"
+          done
+          for db in "$source_db" "$target_db"; do
+            pg psql -U brightway -XAt -v ON_ERROR_STOP=1 -d "$db" -c 'SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY migration_name' > "$db-history"
+          done
+          cmp "$source_db-history" "$target_db-history"
+          for file in backend/prisma/migrations/*/migration.sql; do
+            echo "$(basename "$(dirname "$file")")|$(sha256sum "$file" | cut -d' ' -f1)"
+          done | LC_ALL=C sort > expected-history
+          LC_ALL=C sort "$target_db-history" > actual-history
+          cmp expected-history actual-history
+          wc -l actual-history
+          for db in "$source_db" "$target_db"; do
+            docker exec -i "$PG_CONTAINER" psql -U brightway -XAt -v ON_ERROR_STOP=1 -d "$db" > "$db-manifest" <<'SQL'
+          SELECT format('SELECT %L, count(*), encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text, chr(10) ORDER BY to_jsonb(t)::text COLLATE "C"), ''''), ''UTF8'')), ''hex'') FROM %I.%I AS t', tablename, schemaname, tablename)
+          FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename COLLATE "C"
+          \gexec
+          SQL
+            test -s "$db-manifest"
+          done
+          cmp "$source_db-manifest" "$target_db-manifest"
+          wc -l "$target_db-manifest"
+      - name: Load previous reviewed application source for read-only rollback probe
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 7f99c6344ecef146e4696d331e79366ac7acc974
+          path: previous
+      - name: Verify prior Campus service against restored synthetic data
+        run: |
+          cmp package-lock.json previous/package-lock.json
+          # Pin both reviewed schemas. Only the additive PeopleDismissal model
+          # and its two Account relations differ. Fail on any further drift.
+          sha256sum --check --strict <<'SCHEMAS'
+          d302d43b3dbb431dc17e49c7ee4eee8f3eb6374a7fc45b1ced09f084f1b8660f  previous/backend/prisma/schema.prisma
+          fd53ab1823969f92cf4d7e2380e3a1f5d2c427b63222d6734fba396c7923eb02  backend/prisma/schema.prisma
+          SCHEMAS
+          (cd backend && npx --no-install prisma generate --schema ../previous/backend/prisma/schema.prisma)
+          node backend/test-support/campus-rollback.mjs
+          (cd backend && npx --no-install prisma generate)
+      - name: Restore private classroom bytes and verify access on the clone
+        run: node backend/test-support/campus-object-restore.mjs
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Placeholder application destinations are never contacted by these jobs.
+      # Keeping them distinct lets the existing test-destination guard run.
+      DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      DIRECT_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_ci_application
+      TEST_DATABASE_URL: postgresql://brightway:ci-only-password@127.0.0.1:5432/brightway_pilot_test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: brightway
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: brightway_pilot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brightway -d brightway_pilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate schema and generate client
+        working-directory: backend
+        run: |
+          npx --no-install prisma validate
+          npx --no-install prisma generate
+          DATABASE_URL="$TEST_DATABASE_URL" DIRECT_URL="$TEST_DATABASE_URL" npx --no-install prisma migrate deploy
+      - name: Measure staged workloads against disposable PostgreSQL
+        working-directory: backend
+        run: env -u DATABASE_URL -u DIRECT_URL node test-support/pilot-workload.mjs
+  owner-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Exercise isolated owner setup, cold restart and browser proxy
+        run: |
+          node backend/owner/local.mjs init
+          node backend/owner/local.mjs stop
+          node backend/owner/local.mjs check
+          node backend/owner/local.mjs reset DELETE-DEMO

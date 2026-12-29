@@ -20,7 +20,24 @@ test("database forward migration preserves historical personal actors and grants
       await client.query('INSERT INTO "Account" (id, username, email, "passwordHash", "personId", "platformRole", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, NOW())', [id, label, `${label}@historical.example.invalid`, "historical-password-must-not-copy", person, label === "reviewer" ? "CREDENTIAL_REVIEWER" : "MEMBER"]);
     }
     await client.query('INSERT INTO "OrganizationRequest" (id, "applicantId", "assignedAgentId", "decidedById", status, version, "idempotencyKey", "inputHash", fingerprint, name, type, "representativeRole", "countryCode", region, city, address, "offersTraining", "targetAt", "decidedAt", "updatedAt") VALUES ($1,$2,$3,$4,\'APPROVED\',4,$5,$6,$7,\'Historical School\',\'SCHOOL\',\'Director\',\'LR\',\'Montserrado\',\'Monrovia\',\'Synthetic address\',true,$8,NOW(),NOW())', [request, owner, reviewer, approver, randomUUID(), "a".repeat(64), randomUUID(), target]);
-    for (const folder of folders.slice(realmIndex)) await client.query(await readFile(new URL(`${folder}/migration.sql`, root), "utf8"));
+    for (const folder of folders.slice(realmIndex)) {
+      let sql = await readFile(new URL(`${folder}/migration.sql`, root), "utf8");
+      // search_path cannot redirect explicit public references in this published
+      // migration. Keep both the dynamic trigger target and purge lookup local.
+      if (folder === "20261228220000_protect_audit_updates") {
+        assert.equal(sql.match(/\bpublic\./g)?.length, 2);
+        sql = sql.replaceAll("public.", `"${schema}".`);
+      }
+      await client.query(sql);
+    }
+    const guards = await client.query(`
+      SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_proc p ON p.oid = t.tgfoid AND p.pronamespace = n.oid
+      WHERE n.nspname = $1 AND t.tgname = 'audit_update_guard'
+        AND t.tgenabled = 'O' AND p.proname = 'protect_audit_update'`, [schema]);
+    assert.equal(guards.rowCount, 13);
+    assert.ok(guards.rows.some(row => row.relname === "ManagementAdministratorAudit"));
     assert.equal((await client.query('SELECT "accessVersion" FROM "Account" WHERE id=$1',[owner])).rows[0].accessVersion,0);
     assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM "ManagementAction"')).rows[0].count,0);
     const row = (await client.query('SELECT "assignedAgentId", "decidedById", version, "targetAt" FROM "OrganizationRequest" WHERE id=$1', [request])).rows[0];

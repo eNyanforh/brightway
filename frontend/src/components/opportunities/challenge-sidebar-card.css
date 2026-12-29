@@ -19,7 +19,7 @@
   padding: 12px;
   border: 0;
   border-radius: 12px;
-  background: var(--bw-challenge-gradient, linear-gradient(135deg, #e2f39d 0%, #67b4f3 100%));
+  background: var(--bw-challenge-gradient, linear-gradient(135deg, #ffdcc4 0%, #fda4a4 100%));
   color: #111827;
 }
 .bw-rail-challenge-card:last-child {
@@ -229,9 +229,9 @@
 /* Jobs, scholarships and events reuse the Challenge cover → details → CTA layout.
    An authored cover is shown when available; otherwise use first-party type artwork. */
 /* Match the job category gradient used in Explore's main feed. */
-.bw-rail-opportunity-job { background: var(--explore-job-gradient, linear-gradient(135deg, #a1c4fd 0%, #f9c2fb 100%)); }
+.bw-rail-opportunity-job { background: var(--explore-job-gradient, linear-gradient(135deg, #a1c4fd 0%, #bfdbfe 100%)); }
 .bw-rail-opportunity-scholarship { background: linear-gradient(135deg, #f2eafe, #d7baf6); }
-.bw-rail-opportunity-event { background: linear-gradient(135deg, #fff0cf, #fad4a1); }
+.bw-rail-opportunity-event { background: linear-gradient(135deg, #ccfbf1, #6ee7b7); }
 .bw-rail-opportunity-card .bw-rail-challenge-cover { background: #e8edf7; }
 .bw-rail-opportunity-cover-fallback {
   display: flex;
@@ -247,7 +247,7 @@
 }
 .bw-rail-opportunity-job .bw-rail-opportunity-cover-fallback { background: linear-gradient(135deg, #d9e7ff, #8bb6eb); }
 .bw-rail-opportunity-scholarship .bw-rail-opportunity-cover-fallback { background: linear-gradient(135deg, #f0e4ff, #c29be7); }
-.bw-rail-opportunity-event .bw-rail-opportunity-cover-fallback { background: linear-gradient(135deg, #fff1d5, #f0ba6e); }
+.bw-rail-opportunity-event .bw-rail-opportunity-cover-fallback { background: linear-gradient(135deg, #ccfbf1, #6ee7b7); }
 .bw-rail-opportunity-cover-fallback > span:last-child {
   font-size: 14px;
   font-weight: 800;

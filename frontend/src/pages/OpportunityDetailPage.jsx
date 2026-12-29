@@ -92,6 +92,7 @@ function Detail({ id, applicationRoute }) {
     {notice && <p className="bw-op-success" role="status">{notice}</p>}
     {!opportunity && !error && <p role="status">Opening opportunity…</p>}
     {opportunity && <>
+      {opportunity.status === "PUBLISHED" && <Link to="/help/reports" state={{ reportedOpportunity: { id: opportunity.id, title: opportunity.title } }}>Report this opportunity</Link>}
       <header className={`bw-op-detail-header bw-op-${opportunity.type.toLowerCase()}`}
         style={coverBackground ? {
           backgroundImage: `linear-gradient(90deg, rgba(10,20,37,.94), rgba(10,20,37,.60)), url("${coverBackground}")`,

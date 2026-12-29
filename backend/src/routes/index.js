@@ -1,4 +1,5 @@
 import { createMessagingService } from "../modules/messaging/messaging.service.js";
+import { createCampusPreviewRoutes } from "../modules/campus/campus-preview.routes.js";
 import { createMessagingRoutes } from "../modules/messaging/messaging.routes.js";
 import { createMessageStorage } from "../modules/messaging/messaging.storage.js";
 import { createLearningService } from "../modules/learning/learning.service.js";
@@ -81,6 +82,9 @@ const verification = createSignupEmailService({ prisma });
 router.use("/auth", createSignupEmailRoutes({ verification, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
 const mfa = createMfaService({ prisma });
 const sessions = createSessionService({ prisma, mfa });
+// Keep the guard mounted so disabled Campus URLs never fall through to generic workspace auth.
+router.use(createCampusPreviewRoutes({ prisma, sessions, clientUrl: env.CLIENT_URL,
+  nodeEnv: process.env.NODE_ENV, config: env }));
 router.use(createOpportunityRoutes({ opportunities: createOpportunityService({
   prisma, storage: createApplicationStorage(), imageStorage: createPostMediaStorage(),
 }), sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
@@ -95,7 +99,7 @@ router.use(createDirectorySearchRoutes({
   contentSearch: createContentSearch({ prisma, posts: publicPosts }),
   sessions, nodeEnv: env.NODE_ENV,
 }));
-router.use(createPeopleSuggestionRoutes({ suggest: createPeopleSuggestions({ prisma }), sessions, nodeEnv: env.NODE_ENV }));
+router.use(createPeopleSuggestionRoutes({ suggest: createPeopleSuggestions({ prisma }), sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));
 const photoStorage = createR2Storage();
 const photos = createPhotoService({ prisma, storage: photoStorage });
 router.use(createOrganizationPostRoutes({ posts: publicPosts, photos, media: postMedia, sessions, clientUrl: env.CLIENT_URL, nodeEnv: env.NODE_ENV }));

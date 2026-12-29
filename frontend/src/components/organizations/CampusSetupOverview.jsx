@@ -45,7 +45,7 @@ export default function CampusSetupOverview({ organization, section = "all", onC
       displayName: snapshot.campus?.displayName || organization.name,
       contactEmail: snapshot.campus?.contactEmail || "",
     });
-    const canRead = (section === "all" || section === "announcements") && snapshot.campus?.status === "ACTIVE" && (snapshot.permissions.length > 0 || snapshot.canAnnounce);
+    const canRead = (section === "all" || section === "announcements") && snapshot.campus?.status === "ACTIVE" && (snapshot.permissions.length > 0 || Object.values(snapshot.enginePermissions || {}).some(p => p.length) || snapshot.canAnnounce);
     if (canRead) {
       const feed = await campusApi.announcements(id, signal);
       if (signal?.aborted) return;
@@ -123,12 +123,12 @@ export default function CampusSetupOverview({ organization, section = "all", onC
   const academicRoute = section === "academics" || Boolean(module);
   const matchingEngine = !module || campus?.engine === module.engine;
   const academicEntry = campus?.engine === "TVET"
-    ? (data.permissions.includes("organization.campus.academics.manage") ? "tvet-programs" : "tvet-instructors")
-    : (data.permissions.includes("organization.campus.academics.manage") ? "school-setup" : "teaching");
+    ? (data.permissions.includes("organization.campus.academics.manage") ? "tvet-programs" : data.permissions.includes("organization.campus.register") ? "tvet-learners" : "tvet-instructors")
+    : (data.permissions.includes("organization.campus.academics.manage") ? "school-setup" : data.permissions.includes("organization.campus.register") ? "registrations" : "teaching");
   const canConfigure = data.canSetup && (!campus || campus.storedStatus === "SETUP");
   const canEditSettings = campus && data.canManage && (data.eligible || data.canSetup);
   const active = state === "ACTIVE";
-  const canRead = active && (data.permissions.length > 0 || data.canAnnounce);
+  const canRead = active && (data.permissions.length > 0 || Object.values(data.enginePermissions || {}).some(p => p.length) || data.canAnnounce);
   const mayPublish = active && data.canAnnounce;
   return <section className="bw-campus-root" aria-labelledby="campus-heading">
     {wizardOpen && data.canSetup && data.eligible && <CampusSetupWizard organization={organization} snapshot={data}
@@ -147,7 +147,7 @@ export default function CampusSetupOverview({ organization, section = "all", onC
       <article className="bw-campus-entry-card"><span className="bw-campus-overline">LEARNING OPERATIONS</span><h3>{campus?.engine ? label[campus.engine] : "Choose your academic engine"}</h3><p>{active ? "Manage your classes, student records, attendance, and outcomes." : "Academic tools become available after Campus activation."}</p><Link to={active ? `/campus/${id}/${academicEntry}` : `/campus/${id}/setup`}>{active ? "Open academic operations" : "Continue setup"}</Link></article>
       <article className="bw-campus-entry-card"><span className="bw-campus-overline">CAMPUS COMMUNICATION</span><h3>Announcements</h3><p>Share updates with authorized staff and active learners.</p><Link to={active ? `/campus/${id}/announcements` : `/campus/${id}/setup`}>{active ? "Open announcements" : "Activate Campus first"}</Link></article>
     </div>}
-    {academicRoute && (active && matchingEngine && (!module || canAccessCampusModule(module, data.permissions)) && data.permissions.some(p => ["organization.campus.academics.manage", "organization.campus.teach"].includes(p))
+    {academicRoute && (active && matchingEngine && (!module || canAccessCampusModule(module, data.permissions)) && data.permissions.some(p => ["organization.campus.academics.manage", "organization.campus.teach", "organization.campus.register"].includes(p))
       ? (campus.engine === "TVET"
           ? <TvetWorkspace key={id} campusId={id} module={module?.view || null} />
           : <GradeSchoolWorkspace key={id} campusId={id} module={module?.view || null} />)

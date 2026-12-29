@@ -37,6 +37,8 @@ for(const [name,patch] of Object.entries({
  wrongOrigin:{CHALLENGES_STAGING_ORIGIN:"https://other.invalid"},
  sameRecovery:{CHALLENGES_RECOVERY_DATABASE_URL:fixture().DIRECT_URL,CHALLENGES_RECOVERY_DATABASE_TARGET:fixture().CHALLENGES_STAGING_DIRECT_TARGET},
  weakTLS:{DIRECT_URL:fixture().DIRECT_URL.replace("verify-full","require")},
+ sharedCampusBackup:{R2_CAMPUS_BUCKET:"stage-backup"},
+ paddedSharedKey:{CHALLENGES_RECOVERY_ACCESS_KEY_ID:" app-key "},
  sharedKey:{CHALLENGES_RECOVERY_ACCESS_KEY_ID:"app-key"}
 })) test("reject "+name+" before network",async()=>{
  let calls=0;

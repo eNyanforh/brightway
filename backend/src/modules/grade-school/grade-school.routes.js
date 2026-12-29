@@ -37,6 +37,7 @@ export function createGradeSchoolRoutes({ school, tvet, sessions, clientUrl, nod
   router.get("/my-campus/guardians", read, respond((r, a) => tvet ? Promise.all([school.guardianRequests(a), tvet.supporters(a)]).then(pages => ({ items: pages.flatMap(p => p.items) })) : school.guardianRequests(a)));
   router.put("/my-campus/guardians/:id", write, respond((r, a) => school.guardianDecision(a, r.params.id, r.body)));
   router.get("/my-campus/guardians/registrations/:id", read, respond((r, a) => school.learnerReport(a, r.params.id, true)));
+  router.post("/my-campus/registrations/:id/attempts", write, respond((r,a)=>school.answer(a,r.params.id,r.body),201));
   router.get("/my-campus/registrations/:id", read, respond((r, a) => school.learnerReport(a, r.params.id)));
   return router;
 }

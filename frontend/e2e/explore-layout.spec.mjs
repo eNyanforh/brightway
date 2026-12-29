@@ -1,3 +1,4 @@
+import { checkPalette } from "./support/opportunity-palette.mjs";
 import { backgroundMessaging } from "./support/background-messaging.mjs";
 import { expect, test } from "@playwright/test";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
@@ -139,6 +140,7 @@ test("Explore right sidebar shows open opportunities from multiple types with Ch
   await expect(sidebar.locator(".bw-rail-opportunity-job")).toHaveCount(1);
   await expect(sidebar.locator(".bw-rail-opportunity-scholarship")).toHaveCount(1);
   await expect(sidebar.locator(".bw-rail-opportunity-event")).toHaveCount(1);
+  await checkPalette(sidebar);
   await expect(sidebar.getByRole("link", { name: "Research Internship", exact: true })).toHaveAttribute("href", "/opportunities/" + job.id);
   await expect(sidebar.getByRole("link", { name: "Student Research Scholarship", exact: true })).toHaveAttribute("href", "/opportunities/" + scholarship.id);
   await expect(sidebar.getByRole("link", { name: "Career Discovery Event", exact: true })).toHaveAttribute("href", "/opportunities/" + event.id);
@@ -2022,6 +2024,11 @@ test("main Explore feed displays the four reference gradient categories with whi
       .toHaveAttribute("href", /\/opportunities\/66666666-/);
     const background = await card.evaluate(element => getComputedStyle(element).backgroundImage);
     expect(background).toContain("linear-gradient");
+    const identity = {
+      JOB: "rgb(161, 196, 253)", SCHOLARSHIP: "rgb(242, 234, 254)",
+      CHALLENGE: "rgb(255, 220, 196)", EVENT: "rgb(204, 251, 241)",
+    };
+    expect(background).toContain(identity[category.type]);
     gradients.push(background);
   }
   expect(new Set(gradients).size).toBe(4);

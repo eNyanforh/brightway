@@ -1035,10 +1035,11 @@ export function createOrganizationPosts({ prisma, media, now = () => new Date() 
           const access = await memberEligibility(tx, actor.accountId);
           return { comment: commentView(old, actor.accountId, access.identityVerified) };
         }
+        const access = await memberEligibility(tx, actor.accountId);
+        if (!access.identityVerified) throw fail(403, "Verify your identity before commenting.");
         const row = await tx.answerComment.create({
           data: { ...key, answerId: answer.id, body, createdAt: now() }, select: commentSelect,
         });
-        const access = await memberEligibility(tx, actor.accountId);
         return { comment: commentView(row, actor.accountId, access.identityVerified) };
       });
     },
@@ -1233,10 +1234,11 @@ export function createOrganizationPosts({ prisma, media, now = () => new Date() 
           return { comment: commentView(comment, actor.accountId, access.identityVerified) };
         }
 
+        const access = await memberEligibility(tx, actor.accountId);
+        if (!access.identityVerified) throw fail(403, "Verify your identity before commenting.");
         const recent = await tx.postComment.count({ where: { authorId: actor.accountId, createdAt: { gte: new Date(+now() - 900000) } } });
         if (recent >= 20) throw fail(429, "You have reached the commenting limit. Try again in 15 minutes.");
         const comment = await tx.postComment.create({ data: { ...key, ...target, body, createdAt: now() }, select: commentSelect });
-        const access = await memberEligibility(tx, actor.accountId);
         return { comment: commentView(comment, actor.accountId, access.identityVerified) };
       });
     },

@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
-import { createRequireAuth, createSessionCookieConfig } from "../auth/session.http.js";
+import { createRequireAuth, createSessionCookieConfig, requireTrustedOrigin } from "../auth/session.http.js";
 import { fail } from "../network/network.schema.js";
 
-export function createPeopleSuggestionRoutes({ suggest, sessions, nodeEnv }) {
+export function createPeopleSuggestionRoutes({ suggest, sessions, clientUrl, nodeEnv }) {
   const router = Router();
   const auth = createRequireAuth({ sessions, cookieName: createSessionCookieConfig(nodeEnv).name });
   const limit = rateLimit({
@@ -11,17 +11,21 @@ export function createPeopleSuggestionRoutes({ suggest, sessions, nodeEnv }) {
     keyGenerator: req => req.auth.account.id,
     message: { success: false, message: "Too many requests. Try again shortly." },
   });
-  router.get("/explore/suggestions/people", (_req, res, next) => {
+  const path = "/explore/suggestions/people";
+  const privateResponse = (_req, res, next) => {
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
     next();
-  }, auth, limit, async (req, res, next) => {
+  };
+  const handle = operation => async (req, res, next) => {
     try {
       if (Object.keys(req.query).length) throw fail(400, "This endpoint does not accept search parameters.");
       const actor = { accountId: req.auth.account.id, sessionId: req.auth.sessionId };
-      res.json({ success: true, data: await suggest(actor) });
+      res.json({ success: true, data: await operation(actor, req.params.username) });
     } catch (error) {
       next(error.status ? error : fail(503, "Suggestions are temporarily unavailable."));
     }
-  });
+  };
+  router.get(path, privateResponse, auth, limit, handle(suggest));
+  router.post(path + "/:username/dismiss", privateResponse, auth, requireTrustedOrigin(clientUrl), limit, handle(suggest.dismiss));
   return router;
 }

@@ -21,13 +21,21 @@ describe("engine-specific Campus module navigation", () => {
     expect(CAMPUS_MODULES.GRADE_SCHOOL.every(row => row.engine === undefined)).toBe(true);
     expect(CAMPUS_MODULE_BY_SECTION.attendance.engine).toBe("GRADE_SCHOOL");
     expect(CAMPUS_MODULE_BY_SECTION["tvet-attendance"].engine).toBe("TVET");
-    mount("GRADE_SCHOOL", "ACTIVE", [academicAdmin, teacher]);
+    mount("GRADE_SCHOOL", "ACTIVE", [academicAdmin, teacher, "organization.campus.register"]);
     const nav = within(screen.getByRole("navigation", { name: "Campus tools" }));
     expect(nav.getByRole("link", { name: "Student registration" }).getAttribute("href")).toBe(`/campus/${campusId}/registrations`);
     expect(nav.getByRole("link", { name: "Subject attendance" }).getAttribute("href")).toBe(`/campus/${campusId}/attendance`);
     expect(nav.getByRole("link", { name: "Results & reports" }).getAttribute("href")).toBe(`/campus/${campusId}/reports`);
     expect(nav.queryByRole("link", { name: "Competency assessments" })).toBeNull();
     expect(nav.queryByRole("link", { name: "Academics", exact: true })).toBeNull();
+  });
+
+  it.each(["GRADE_SCHOOL", "TVET"])("separates %s registration from teaching and setup", engine => {
+    const allowed = permission => CAMPUS_MODULES[engine].filter(m => canAccessCampusModule(m, [permission])).map(m => m.view);
+    const view = engine === "TVET" ? "learners" : "students";
+    expect(allowed("organization.campus.register")).toEqual([view]);
+    expect(allowed(academicAdmin)).not.toContain(view);
+    expect(allowed(teacher)).not.toContain(view);
   });
 
   it("limits instructors to their assigned academic functions in TVET navigation", () => {

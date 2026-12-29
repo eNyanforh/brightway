@@ -4,7 +4,7 @@
 export const CAMPUS_MODULES = Object.freeze({
   GRADE_SCHOOL: [
     { section: "school-setup", label: "Academic setup", icon: "learning", access: "manage", view: "setup" },
-    { section: "registrations", label: "Student registration", icon: "admissions", access: "manage", view: "students" },
+    { section: "registrations", label: "Student registration", icon: "admissions", access: "register", view: "students" },
     { section: "teaching", label: "Teachers & schedules", icon: "calendar", access: "teach", view: "teaching" },
     { section: "attendance", label: "Subject attendance", icon: "applications", access: "teach", view: "attendance" },
     { section: "assessments", label: "Assessments & grades", icon: "awards", access: "teach", view: "assessments" },
@@ -12,7 +12,7 @@ export const CAMPUS_MODULES = Object.freeze({
   ],
   TVET: [
     { section: "tvet-programs", label: "Programs & intakes", icon: "learning", access: "manage", view: "setup" },
-    { section: "tvet-learners", label: "Learners & completion", icon: "admissions", access: "manage", view: "learners" },
+    { section: "tvet-learners", label: "Learners & completion", icon: "admissions", access: "register", view: "learners" },
     { section: "tvet-certificates", label: "Completion & certificates", icon: "awards", access: "manage", view: "certificates" },
     { section: "tvet-instructors", label: "Instructors & schedules", icon: "calendar", access: "teach", view: "training" },
     { section: "tvet-attendance", label: "Session attendance", icon: "applications", access: "teach", view: "attendance" },
@@ -26,6 +26,7 @@ export const CAMPUS_MODULE_BY_SECTION = Object.freeze(Object.fromEntries(
 export function canAccessCampusModule(module, permissions = [], primaryAdmin = false) {
   if (!module) return false;
   if (primaryAdmin) return true;
+  if (module.access === "register") return permissions.includes("organization.campus.register");
   const grant = module.access === "manage"
     ? "organization.campus.academics.manage"
     : "organization.campus.teach";

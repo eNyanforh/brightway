@@ -60,3 +60,10 @@ test("hosted cleanup composes existing retention services and preserves a valid 
   assert.deepEqual(result, { purged: 1, deleted: 0, failed: 0 });
   assert.equal((await f.service.owner(f.ownerId)).identityVerified, true);
 });
+
+test("staging rejects overlapping private storage destinations without disclosing names", () => {
+  for (const key of ["R2_POST_BUCKET", "R2_MESSAGE_BUCKET", "R2_CAMPUS_BUCKET", "R2_IDENTITY_BUCKET", "R2_BUCKET"]) {
+    assert.throws(() => validateStagingEnvironment({ ...configured(), [key]: "private-fixture", R2_APPLICATION_BUCKET: " private-fixture " }),
+      error => error.message.includes("separate private buckets") && !error.message.includes("private-fixture"));
+  }
+});

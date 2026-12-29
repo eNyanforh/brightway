@@ -29,6 +29,7 @@ export const schoolApi = {
   createSession: (id, kind, body) => request(schoolPath(id) + "/" + kind, "POST", body),
   submit: (id, kind, sessionId, body) => request(schoolPath(id) + `/${kind}/${sessionId}`, "PUT", body),
   myCampus: signal => request("/my-campus", "GET", undefined, signal),
+  answer: (id,body) => request("/my-campus/registrations/"+encodeURIComponent(id)+"/attempts","POST",body),
   myReport: (registrationId, signal) => request(`/my-campus/registrations/${registrationId}`, "GET", undefined, signal),
   guardians: signal => request("/my-campus/guardians", "GET", undefined, signal),
   guardianDecision: (linkId, body) => request(`/my-campus/guardians/${linkId}`, "PUT", body),

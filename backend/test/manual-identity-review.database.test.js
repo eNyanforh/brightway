@@ -1,3 +1,8 @@
+import { completeProfile, clearCredentials } from "../test-support/profile-journey.js";
+import { createRegistrationService } from "../src/modules/auth/registration.service.js";
+import { createSignupEmailService } from "../src/modules/auth/signup-email.service.js";
+import { createPhotoService, draftHash } from "../src/modules/photos/photo.service.js";
+import { createHmac } from "node:crypto";
 import { seedOrganizationProfile, clearOrganizationProfiles } from "../test-support/organization-profile-seed.js";
 import { managementStaffFixture, managementSessionFixture, cleanupManagementFixtures } from "../test-support/management-database-fixture.js";
 import { createOrganizationPosts } from "../src/modules/posts/organization-posts.service.js";
@@ -37,21 +42,48 @@ test("database manual identity requests serialize retries and decisions, revoke 
   const posts = createOrganizationPosts({ ...config, media: postMedia });
   const moderation = createMemberPostModeration(config);
   const uploads = createManualIdentityEvidenceService({ ...config, processImage: async () => ({ bytes: Buffer.from("test image"), width: 640, height: 480 }) });
+  // Use a dedicated synthetic inbox and storage so identity evidence purge counts stay independent.
+  const email = `owner_${marker}@example.invalid`, secret = randomUUID();
+  const limitId = createHmac("sha256", secret).update(email).digest("hex") + ":" + Math.floor(+date / 3600000);
+  let delivered, token;
+  const photos = createPhotoService({ prisma: db, now: config.now,
+    storage: { check() {}, async put(key, bytes) { assert.ok(key && bytes.length); } },
+    process: async bytes => ({ bytes, width: 640, height: 640 }),
+  });
+  const verification = createSignupEmailService({ prisma: db, now: config.now, secret,
+    sender: { check() {}, async send(message) { delivered = message; } },
+  });
+  const register = createRegistrationService({ prisma: db, photos, verification });
   try {
-    for (const label of ["owner"]) accounts.push(await db.account.create({ data: {
-      username: `${label}_${marker.replaceAll("-", "")}`, email: `${label}_${marker}@example.invalid`, passwordHash, emailVerifiedAt: date,
-      person: { create: { firstName: "Sample", lastName: label, birthDate: label === "owner" ? null : new Date("2000-01-01"), gender: "MALE", phoneNumber: "+231770000000" } },
-    } }));
+    ({ token } = await photos.begin());
+    const asset = await photos.uploadDraft(token, Buffer.from("synthetic portrait"), "image/jpeg");
+    const input = { ...asset, email, username: "owner_" + marker.slice(0, 8), password: ownerPassword,
+      firstName: "Sample", lastName: "owner", countryCode: "US", gender: "MALE", birthDate: "2000-01-01" };
+    await assert.rejects(register(input, token), { status: 403 });
+    await verification.request(token, email);
+    assert.equal(delivered.email, email);
+    assert.match(delivered.code, /^\d{6}$/);
+    await verification.verify(token, email, delivered.code);
+    const registered = await register(input, token);
+    accounts.push(await db.account.findUniqueOrThrow({ where: { id: registered.id } }));
+    photo = await db.photoAsset.findUniqueOrThrow({ where: { id: asset.photoAssetId } });
+    assert.equal(photo.state, "CLAIMED");
+    assert.equal(photo.personId, registered.person.id);
+    assert.ok(registered.emailVerifiedAt);
+    const created = await db.profile.findUniqueOrThrow({ where: { personId: registered.person.id } });
+    assert.equal(created.photoId, photo.id);
+    assert.equal(created.countryCode, "US");
     accounts.push(await managementStaffFixture(db, { username: `reviewer_${marker.replaceAll("-", "").slice(0, 12)}`, email: `reviewer_${marker}@example.invalid` }, ["identity-reviewer", "moderation-agent"], date));
     const [owner, reviewer] = accounts;
-    photo = await db.photoAsset.create({ data: { personId: owner.personId, storageKey: `test-photo-${marker}`, state: "CLAIMED", expiresAt: new Date(+date + 86400000) } });
-    const profile = await db.profile.create({ data: {
-      version: 1, personId: owner.personId, photoId: photo.id, countryCode: "US", locality: "City", headline: "Developer", careerFieldMode: "EXPLORING", skills: ["JavaScript"], interests: ["Technology"],
-      educationMode: "RECORDS", experienceMode: "RECORDS",
-      educationRecords: { create: { institution: "Fixture school", qualification: "Diploma", startMonth: "2018-09", endMonth: "2020-06", current: false, description: "", status: "VERIFIED" } },
-      experienceRecords: { create: { organization: "Fixture employer", role: "Developer", type: "EMPLOYMENT", startMonth: "2020-07", endMonth: "2023-06", current: false, description: "", status: "VERIFIED" } },
-    } });
-    assert.equal(profile.version, 1, "The complete-profile fixture must represent a saved profile revision.");
+    const credentialReviewer = await managementStaffFixture(db, {
+      username: "cred_" + marker.slice(0, 8), email: "cred_" + marker + "@example.invalid",
+    }, ["credential-reviewer"], date);
+    accounts.push(credentialReviewer);
+    const credentialSession = await managementSessionFixture(db, credentialReviewer, date);
+    const profile = await completeProfile(db, owner, credentialReviewer, credentialSession, config.now);
+    assert.equal((await reviews.owner(owner.id)).canSubmit, true);
+    // Preserve the legacy repair exercise after verifying the ordinary path.
+    const { identityRevision: repairRevision } = await db.person.update({ where: { id: registered.person.id }, data: { birthDate: null } });
     const legacy = await reviews.owner(owner.id);
     assert.equal(legacy.eligibility.requirementsMet, true); assert.equal(legacy.identityDetailsComplete, false);
     assert.deepEqual(legacy.missingIdentityFields, ["birthDate"]); assert.equal(legacy.canSubmit, false);
@@ -59,12 +91,13 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const actor = { accountId: owner.id, sessionId: ownerSession.id };
     const draft = { type: "ACHIEVEMENT", body: "Sharing my verified learning journey.", requestKey: randomUUID(), tags: [" #Learning   Journeys "] };
     await assert.rejects(posts.memberPublish(actor, draft), { status: 403 });
-    await reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: 0, password: ownerPassword, changes: { birthDate: "2000-01-01" } });
+    assert.equal(repairRevision, 1, "Clearing the registered birth date advances the protected identity revision.");
+    await reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: repairRevision, password: ownerPassword, changes: { birthDate: "2000-01-01" } });
     assert.equal((await reviews.owner(owner.id)).canSubmit, true);
-    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, 1);
+    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, repairRevision + 1);
     assert.equal((await db.profile.findUnique({ where: { id: profile.id } })).version, profile.version);
     assert.equal(await db.manualIdentityAudit.count({ where: { targetAccountId: owner.id, action: "MISSING_IDENTITY_DETAILS_COMPLETED" } }), 1);
-    await assert.rejects(reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: 1, password: ownerPassword, changes: { birthDate: "2001-01-01" } }), { status: 409 });
+    await assert.rejects(reviews.completeDetails(owner.id, ownerSession.id, { expectedIdentityRevision: repairRevision + 1, password: ownerPassword, changes: { birthDate: "2001-01-01" } }), { status: 409 });
     async function submission() {
       const images = [];
       for (const kind of ["GOVERNMENT_ID", "SELFIE"]) images.push(await uploads.upload(owner.id, kind, Buffer.from("input"), "image/png", MANUAL_IDENTITY_CONSENT));
@@ -288,8 +321,13 @@ test("database manual identity requests serialize retries and decisions, revoke 
         assert.deepEqual(await posts.voteAnswer(actor, answer.id, { value: 0 }),
           { score: 0, myVote: 0, upvoteCount: 0, downvoteCount: 0 });
         await assert.rejects(posts.voteAnswer(viewerActor, answer.id, { value: 1 }), { status: 400 });
-        const { comment } = await posts.addAnswerComment(viewerActor, answer.id,
-          { body: "Can you give an example?", requestKey: randomUUID() });
+        const replyDraft = { body: "Can you give an example?", requestKey: randomUUID() };
+        await assert.rejects(posts.addAnswerComment(viewerActor, answer.id, replyDraft), { status: 403 });
+        assert.equal(await db.answerComment.count({ where: { requestKey: replyDraft.requestKey } }), 0);
+        // Pre-policy replies remain readable and removable by their author.
+        const comment = await db.answerComment.create({ data: {
+          ...replyDraft, authorId: viewer.id, answerId: answer.id, createdAt: date,
+        } });
         assert.equal((await posts.answerComments(actor, answer.id)).items[0].id, comment.id);
         assert.equal((await posts.answerComments(actor, answer.id)).items[0].verified, undefined);
         const { comment: ownerReply } = await posts.addAnswerComment(actor, answer.id,
@@ -505,6 +543,7 @@ test("database manual identity requests serialize retries and decisions, revoke 
     }), { status: 400 });
     const like = liked => posts.setLike(viewerActor, "member", postId, { liked });
     assert.deepEqual(await like(true), { reaction: { liked: true, count: 1 } });
+    assert.deepEqual(await like(true), { reaction: { liked: true, count: 1 } }, "Retry must not double-count appreciation");
     assert.deepEqual(await like(false), { reaction: { liked: false, count: 0 } });
     assert.deepEqual(await like(true), { reaction: { liked: true, count: 1 } });
     await assert.rejects(posts.setLike(viewerActor, "organization", postId, { liked: true }), { status: 404 });
@@ -517,10 +556,16 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const commentsAsViewer = (query = {}) => posts.comments(viewerActor, "member", postId, query);
     await assert.rejects(commentAsViewer(), { status: 403 });
     await db.account.update({ where: { id: viewer.id }, data: { emailVerifiedAt: date } });
+    await assert.rejects(commentAsViewer(), { status: 403, message: "Verify your identity before commenting." });
+    assert.equal(await db.postComment.count({ where: { requestKey: commentDraft.requestKey } }), 0);
+    // Replaying an old request can return its original row but cannot publish again.
+    await db.postComment.create({ data: { ...commentDraft, authorId: viewer.id, memberPostId: postId, createdAt: date } });
     const { comment } = await commentAsViewer();
     assert.deepEqual((await commentsAsViewer()).items, [comment]);
-    const { comment: ownerComment } = await posts.addComment(actor, "member", postId,
-      { body: "A verified contributor reply.", requestKey: randomUUID() });
+    const ownerDraft = { body: "A verified contributor reply.", requestKey: randomUUID() };
+    const contribute = () => posts.addComment(actor, "member", postId, ownerDraft);
+    const [{ comment: ownerComment }, replayed] = await Promise.all([contribute(), contribute()]);
+    assert.deepEqual(replayed, { comment: ownerComment });
     assert.deepEqual([ownerComment.name, ownerComment.photoId, ownerComment.verified],
       ["Sample owner", photo.id, true]);
     const readOwnerComment = (await commentsAsViewer()).items.find(row => row.id === ownerComment.id);
@@ -591,6 +636,12 @@ test("database manual identity requests serialize retries and decisions, revoke 
     assert.equal(await db.postReport.count({ where: { organizationPostId: original.id } }), 1,
       "Organization reports are deduplicated.");
     await assert.rejects(posts.reportPost(viewerActor, "organization", original.id, { reason: "SPAM" }), { status: 400 });
+    const orgDraft = { body: "A verified organization post reply.", requestKey: randomUUID() };
+    const respond = () => posts.addComment(actor, "organization", original.id, orgDraft);
+    const [firstReply, repeatedReply] = await Promise.all([respond(), respond()]);
+    assert.deepEqual(firstReply, repeatedReply);
+    assert.equal(firstReply.comment.verified, true);
+    await posts.deleteComment(actor, "organization", original.id, firstReply.comment.id);
     const repost = reposted => posts.setReposted(actor, "organization", original.id, { reposted });
     await assert.rejects(posts.setReposted(viewerActor, "member", postId, { reposted: true }), { status: 403 });
     const copies = await Promise.all([repost(true), repost(true)]);
@@ -629,7 +680,7 @@ test("database manual identity requests serialize retries and decisions, revoke 
     // Actual PostgreSQL triggers, rather than simulated hashes, protect change-and-revert.
     await db.person.update({ where: { id: owner.personId }, data: { firstName: "Changed" } });
     await db.person.update({ where: { id: owner.personId }, data: { firstName: "Sample" } });
-    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, 3);
+    assert.equal((await db.person.findUnique({ where: { id: owner.personId } })).identityRevision, repairRevision + 3);
     assert.equal((await reviews.status(owner.id)).identityVerified, false);
     assert.equal(await seesPost("for-you"), false);
     assert.deepEqual((await savedFeed()).items, []);
@@ -646,7 +697,11 @@ test("database manual identity requests serialize retries and decisions, revoke 
     assert.equal(await db.manualIdentityAttempt.count({ where: { requestId } }), 2);
     await db.managementStaff.update({ where: { id: reviewer.id }, data: { capabilities: [] } });
     await assert.rejects(reviews.detail(reviewer.id, session.id, requestId), { status: 403 });
-    await db.manualIdentityAudit.updateMany({ where: { requestId, action: "DECIDED" }, data: { note: "Legacy private decision feedback" } });
+    const originalDecision = await db.manualIdentityAudit.findFirstOrThrow({ where: { requestId, action: "DECIDED" } });
+    const legacyFeedback = await db.manualIdentityAudit.create({ data: { requestId, attemptId: originalDecision.attemptId,
+      actorId: reviewer.id, targetAccountId: owner.id, action: "LEGACY_FEEDBACK", note: "Legacy private decision feedback" } });
+    await assert.rejects(db.manualIdentityAudit.update({ where: { id: legacyFeedback.id }, data: { note: null } }), /immutable/);
+    await assert.rejects(db.manualIdentityAudit.update({ where: { id: originalDecision.id }, data: { actorId: owner.id } }), /immutable/);
     date = new Date(+date + 31 * 86400000);
     await reviews.cleanup();
     assert.equal((await reviews.owner(owner.id)).status, "EXPIRED");
@@ -654,6 +709,8 @@ test("database manual identity requests serialize retries and decisions, revoke 
     const attempts = await db.manualIdentityAttempt.findMany({ where: { requestId } });
     assert(attempts.every((row) => row.snapshot === null && row.note === null && row.purgedAt));
     assert.equal(await db.manualIdentityAudit.count({ where: { requestId, note: { not: null } } }), 0);
+    assert.deepEqual(await db.manualIdentityAudit.findUniqueOrThrow({ where: { id: originalDecision.id } }), originalDecision);
+    await assert.rejects(db.manualIdentityAudit.update({ where: { id: legacyFeedback.id }, data: { note: "Redacted feedback" } }), /immutable/);
     assert.equal(await db.manualIdentityAudit.count({ where: { requestId, action: "DECIDED" } }), 1);
     // Prisma's @updatedAt uses wall-clock time. Align only these synthetic rows
     // with the injected test clock before exercising the deletion grace period.
@@ -688,12 +745,20 @@ test("database manual identity requests serialize retries and decisions, revoke 
       // Synthetic post-review decisions create durable ManagementAction rows.
       // Remove only this fixture reviewer’s test audit entries before deleting staff.
       if (accounts[1]) await db.managementAction.deleteMany({ where: { actorId: accounts[1].id, targetType: "MEMBER_POST" } });
+      await clearCredentials(db, people);
       await cleanupManagementFixtures(db, ids);
       await db.manualIdentityReviewer.deleteMany({ where: { accountId: { in: ids } } });
       await db.session.deleteMany({ where: { accountId: { in: ids } } });
       await db.mfaFactor.deleteMany({ where: { accountId: { in: ids } } });
       await db.profile.deleteMany({ where: { personId: { in: people } } });
-      if (photo) await db.photoAsset.delete({ where: { id: photo.id } });
+      if (token) {
+        const draft = await db.signupDraft.findUnique({ where: { tokenHash: draftHash(token) } });
+        if (draft) {
+          await db.photoAsset.deleteMany({ where: { draftId: draft.id } });
+          await db.signupDraft.delete({ where: { id: draft.id } });
+        }
+      }
+      await db.signupEmailDeliveryLimit.deleteMany({ where: { id: limitId } });
       await db.account.deleteMany({ where: { id: { in: ids } } });
       await db.person.deleteMany({ where: { id: { in: people } } });
     } finally { await db.$disconnect(); }

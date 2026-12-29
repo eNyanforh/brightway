@@ -30,9 +30,58 @@ test("messaging HTTP rejects cross-origin writes and impersonation; live streams
     const reader = response.body.getReader(); let text = "";
     while (!text.includes("event: typing:start")) { const chunk = await reader.read(); assert.equal(chunk.done, false); text += new TextDecoder().decode(chunk.value); }
     for (const name of ["sync", "message:new", "message:delivered", "message:read", "conversation:read", "presence:update", "typing:start"]) assert(text.includes(`event: ${name}\n`), name);
+    await reader.cancel();
+    const resumed = await fetch(base + "/messaging/events", { headers: { Cookie: headers.Cookie }, signal: AbortSignal.timeout(4000) });
+    assert.equal(resumed.status, 200);
+    const second = resumed.body.getReader();
+    assert.match(new TextDecoder().decode((await second.read()).value), /event: sync/);
     revoked = true;
-    while (true) { const chunk = await reader.read(); if (chunk.done) break; text += new TextDecoder().decode(chunk.value); }
+    while (true) { const chunk = await second.read(); if (chunk.done) break; text += new TextDecoder().decode(chunk.value); }
     assert(text.includes("event: access:changed"));
     assert(!text.includes("senderStaffId"));
+    const denied = await fetch(base + "/messaging/events", { headers: { Cookie: headers.Cookie }, signal: AbortSignal.timeout(4000) });
+    assert.equal(denied.status, 401);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test("pending live tabs count toward the account limit and failed snapshots release their slots", async () => {
+  const app = express();
+  const sessions = { authenticate: async () => ({ account: { id }, sessionId: id }) };
+  let calls = 0, release, ready;
+  const gate = new Promise(resolve => { release = resolve; });
+  const pending = new Promise(resolve => { ready = resolve; });
+  const messaging = { async snapshot() {
+    calls++;
+    if (calls === 4) ready();
+    if (calls <= 4) {
+      await gate;
+      throw Object.assign(Error("Revoked"), { status: 401 });
+    }
+    return {};
+  } };
+  app.use(createMessagingRoutes({ sessions, messaging, notifications: { list: async () => ({ items: [] }) },
+    clientUrl: origin, nodeEnv: "test" }));
+  app.use((error, req, res, next) => res.sendStatus(error.status || 500));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  const signal = AbortSignal.timeout(8000);
+  const open = () => fetch("http://127.0.0.1:" + server.address().port + "/messaging/events", {
+    headers: { Cookie: "brightway_session=valid" }, signal,
+  });
+  const attempts = Promise.allSettled(Array.from({ length: 4 }, open));
+  try {
+    await Promise.race([pending, new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }))]);
+    assert.equal((await open()).status, 429);
+    assert.equal(calls, 4);
+    release();
+    for (const result of await attempts) assert.equal(result.value?.status, 401);
+    const reconnect = await open();
+    assert.equal(reconnect.status, 200);
+    await reconnect.body.cancel();
+  } finally {
+    release();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    await attempts;
+  }
 });

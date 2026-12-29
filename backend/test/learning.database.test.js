@@ -1,6 +1,8 @@
+import { tokenHash } from "../src/modules/auth/session.service.js";
+import { globalJourney } from "../test-support/global-journey.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createLearningService } from "../src/modules/learning/learning.service.js";
 import { createNotificationsService } from "../src/modules/notifications/notifications.service.js";
 import { seedOrganizationProfile, clearOrganizationProfiles } from "../test-support/organization-profile-seed.js";
@@ -18,12 +20,13 @@ test("global learning and admissions isolate tenants and private files, enforce 
     const marker = randomUUID().slice(0, 8);
     const row = await db.account.create({ data: { username: `opp_${label}_${marker}`, email: `${label}_${marker}@example.invalid`, emailVerifiedAt: now(), passwordHash: "unusable-synthetic", person: { create: { firstName: "Synthetic", lastName: label, phoneNumber: "+231770000000" } } } }); accounts.push(row);
     await db.mfaFactor.create({ data: { accountId: row.id, enabled: true, encryptedSecret: "synthetic", version: 1, windowStart: now() } });
-    const session = await db.session.create({ data: { accountId: row.id, tokenHash: randomUUID(), expiresAt: new Date("2031-01-01"), mfaVerifiedAt: now(), mfaVersion: 1 } });
+    const token = randomBytes(32).toString("hex");
+    const session = await db.session.create({ data: { accountId: row.id, tokenHash: tokenHash(token), expiresAt: new Date("2031-01-01"), mfaVerifiedAt: now(), mfaVersion: 1 } });
     if (complete) {
       const photo = await db.photoAsset.create({ data: { personId: row.personId, storageKey: "synthetic/" + randomUUID(), state: "CLAIMED", expiresAt: now() } }); photos.push(photo.id);
       await db.profile.create({ data: { personId: row.personId, photoId: photo.id, headline: "Research assistant", countryCode: "LR", region: "Montserrado", locality: "Monrovia", careerFieldMode: "EXPLORING", skills: ["Data analysis"], interests: ["Education"], educationMode: "NONE", experienceMode: "NONE" } });
     }
-    return { ...row, actor: { accountId: row.id, sessionId: session.id } };
+    return { ...row, token, actor: { accountId: row.id, sessionId: session.id } };
   }
   async function organization(owner) {
     const r = await db.organizationRequest.create({ data: { applicantId: owner.id, assignedAgentId: accounts[1].id, decidedById: accounts[3].id, decidedAt: now(), version: 4, status: "APPROVED", idempotencyKey: randomUUID(), inputHash: "a".repeat(64), fingerprint: randomUUID(), name: "Synthetic Research " + randomUUID().slice(0, 8), type: "COMPANY", representativeRole: "Director", countryCode: "GH", region: "Greater Accra", city: "Accra", address: "Synthetic test address", offersTraining: true, targetAt: now() } }); requests.push(r.id);
@@ -133,7 +136,12 @@ test("global learning and admissions isolate tenants and private files, enforce 
     assert.equal((await notifications.list(outsider.actor)).items.some(n => n.kind === "ADMISSION_STATUS"), false);
     assert.equal((await notifications.markRead(outsider.actor, notice.id)).updated, false);
     assert.equal((await notifications.markRead(applicant.actor, notice.id)).updated, true);
+    const receipt = inbox.items.find(n => n.href === "/learning/applications/" + app.id);
+    assert.ok(receipt);
+    assert.equal((await notifications.markRead(outsider.actor, receipt.id)).updated, false);
+    assert.equal((await notifications.markRead(applicant.actor, receipt.id)).updated, true);
     assert.equal((await notifications.list(applicant.actor, null, "unread")).items.length, 0);
+    await notifications.dismiss(applicant.actor, receipt.id);
     await notifications.dismiss(applicant.actor, notice.id); assert.equal((await notifications.list(applicant.actor)).items.length, 0);
     await db.organizationMembership.update({ where: { organizationId_accountId: { organizationId: org.id, accountId: reviewer.id } }, data: { enabled: false } });
     await assert.rejects(service.reviewDetail(reviewer.actor, org.id, app.id), { status: 403 });
@@ -150,6 +158,11 @@ test("global learning and admissions isolate tenants and private files, enforce 
     assert.equal(acceptedResult.status, "ACCEPTED");
     assert.equal("enrollmentId" in acceptedResult, false);
     assert.equal("campusId" in acceptedResult, false);
+    assert.equal(await db.virtualCampus.count({ where: { organizationId: org.id } }), 0);
+    for (const table of ["gradeSchoolRegistration", "tvetEnrolment", "degreeRegistration", "billingAccount", "billingCharge"]) {
+      assert.equal(await db[table].count({ where: { campusId: org.id } }), 0, table);
+    }
+    await globalJourney({ cycleId: opp.id, db, now, storage, notifications, org, owner, applicant, reviewer, outsider, foreign, otherOwner, program });
     const ownApp = await service.saveApplication(owner.actor, otherListings[0].id, payload(otherListings[0]));
     await assert.rejects(service.decide(owner.actor, org.id, ownApp.id, { expectedVersion: ownApp.version, status: "ACCEPTED" }), { status: 403 });
     const futureBody = { ...listing("future"), opensAt: "2030-01-20T00:00:00Z", programId: program.id, expectedVersion: upcoming.version };

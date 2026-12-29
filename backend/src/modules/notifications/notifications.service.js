@@ -1,3 +1,5 @@
+import { assertMfaSession } from "../auth/mfa.service.js";
+import { notify } from "./platform-notification.js";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { withCredentialOrganizationAvatars } from "../profile/profile-organizations.js";
@@ -104,7 +106,7 @@ export function createNotificationsService({ prisma, now = () => new Date() }) {
   }
 
   return {
-    async viewProfile(actor, inputUsername) {
+    async viewProfile(actor, inputUsername, organizationId = null) {
       const username = parse(usernameSchema, inputUsername);
       await actorAccount(prisma, actor);
       const initial = await prisma.account.findUnique({ where: { username }, select: { id: true } });
@@ -123,6 +125,25 @@ export function createNotificationsService({ prisma, now = () => new Date() }) {
           const [leftAccountId, rightAccountId] = [viewer.id, target.id].sort();
           const relationship = await tx.networkPair.findUnique({ where: { leftAccountId_rightAccountId: { leftAccountId, rightAccountId } }, select: { leftBlocked: true, rightBlocked: true } });
           if (relationship?.leftBlocked || relationship?.rightBlocked) throw fail(404, "This public profile is unavailable.");
+        }
+
+        let organization;
+        if (organizationId !== null) {
+          if (!z.uuid().safeParse(organizationId).success) throw fail(404, "Organization unavailable.");
+          await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
+          organization = await tx.organization.findFirst({
+            where: { id: organizationId, status: "ACTIVE", profileReadyAt: { not: null },
+              request: { status: "APPROVED" },
+              memberships: { some: { accountId: viewer.id, enabled: true, account: { emailVerifiedAt: { not: null } },
+                OR: [{ role: "PRIMARY_ADMIN" }, { permissions: { has: "organization.members.manage" } }] } } },
+            select: { id: true, name: true },
+          });
+          if (!organization) throw fail(403, "Staff-management permission is required.");
+          await assertMfaSession(tx, viewer.id, actor.sessionId, now());
+          const member = await tx.organizationMembership.findFirst({
+            where: { organizationId, accountId: target.id, enabled: true }, select: { id: true },
+          });
+          if (!member) throw fail(404, "Staff profile unavailable.");
         }
 
         const profileIds = [viewer.personId, target.personId].sort();
@@ -152,7 +173,16 @@ export function createNotificationsService({ prisma, now = () => new Date() }) {
         const currentTime = now();
         // Visits are recorded once per viewer per UTC day. Only the owner
         // sees recent visitor details; blocks remain effective.
-        if (viewer.id !== target.id) {
+        if (organization && viewer.id !== target.id) {
+          // The recipient sees the verified organization. Preserve the actual actor in the private audit.
+          const day = currentTime.toISOString().slice(0, 10);
+          await notify(tx, { recipientId: target.id, actorAccountId: viewer.id,
+            kind: "ORGANIZATION_PROFILE_VIEW", eventKey: "organization-view:" + organization.id + ":" + day,
+            title: organization.name.slice(0, 160) + " viewed your profile.", href: "/organizations/" + organization.id });
+          await tx.organizationStaffAudit.create({ data: { organizationId, actorId: viewer.id,
+            action: "STAFF_PROFILE_VIEW", entityId: target.id, data: { day } } });
+          sections.viewingOrganization = organization;
+        } else if (viewer.id !== target.id) {
           await tx.profileVisit.createMany({
             data: [{ ownerId: target.id, viewerId: viewer.id, viewedOn: utcDay(currentTime), createdAt: currentTime }],
             skipDuplicates: true,

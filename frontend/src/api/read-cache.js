@@ -34,7 +34,7 @@ export function resourceFetch(url, options = {}, realm = "personal") {
     return Promise.resolve(fetch(url, options)).finally(() => invalidateReads(realm));
   }
   // Authentication, evidence and images are deliberately not cached here.
-  if (!store.identity || /\/(?:auth|documents|evidence|images|portrait|photo|contact)(?:\/|\?|$)/.test(url)) return fetch(url, options);
+  if (!store.identity || /\/(?:auth|institutional-finance|documents|evidence|images|portrait|photo|contact)(?:\/|\?|$)/.test(url)) return fetch(url, options);
   const organization = url.match(/\/organization-workspace\/([^/?]+)(\/[^?]*)?(?:\?|$)/);
   const scope = organization && store.organizationScopes.get(decodeURIComponent(organization[1]));
   const key = `${url}:${JSON.stringify(options.headers || {})}:${scope?.key || "unscoped"}`;

@@ -1,3 +1,5 @@
+import { createCampusRollout } from "./modules/campus/campus-rollout.js";
+import { createBillingService } from "./modules/billing/billing.service.js";
 import { reconcileChallengeUploads } from "./modules/opportunities/challenge-cleanup.js";
 import { createApplicationStorage } from "./modules/opportunities/opportunity.storage.js";
 import {processCompetitions} from "./modules/opportunities/competition.js";
@@ -58,11 +60,23 @@ async function cleanup() {
   }
 }
 
+const preview = createCampusRollout(env);
+const billing = preview.enabled ? createBillingService({ prisma }) : null;
+let nextBillingCheck = 0;
 let running=false;
 async function reminders(){
   void cleanup();
   if(running)return;
   running=true;
+  if (billing && Date.now() >= nextBillingCheck) {
+    try {
+      const { inspected } = await billing.processNotices(preview.organizationIds);
+      // Drain full batches at the next tick without delaying the other reminder jobs.
+      nextBillingCheck = Date.now() + (inspected === 200 ? 0 : 3600000);
+    } catch {
+      console.error("Campus billing reminder sweep unavailable. Retrying next minute.");
+    }
+  }
   try{await processHiring(prisma);}
   catch{console.error("Recruitment reminder sweep failed. Retrying next minute.");}
   try{await processCompetitions(prisma);}

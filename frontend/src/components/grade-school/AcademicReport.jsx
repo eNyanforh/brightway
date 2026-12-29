@@ -1,3 +1,5 @@
+import { schoolApi } from "../../api/grade-school";
+import SchoolAssignment from "./SchoolAssignment";
 import { useMemo, useState } from "react";
 import "./campus-dashboard.css";
 
@@ -17,7 +19,7 @@ function Stat({ label, value, note }) {
 export default function AcademicReport({ data, onClose }) {
   const [tab, setTab] = useState("overview");
   const r = data.registration;
-  const subjects = data.subjects || [];
+  const subjects = useMemo(() => data.subjects || [], [data.subjects]);
   const announcements = data.announcements || [];
   const { schedules, attendance, assessments, average, present, total } = useMemo(() => {
     const timetable = subjects.flatMap(row => (row.offering?.schedules || []).map(s => ({ ...s, subject: row.offering.subject.name, teacher: row.offering.teacher?.fullName }))).sort((a, b) => a.weekday - b.weekday || a.startsAt - b.startsAt);
@@ -55,8 +57,11 @@ export default function AcademicReport({ data, onClose }) {
       <section hidden={tab !== "attendance"} className="bw-campus-dash-panel"><h4>Final attendance</h4><p className="bw-campus-dash-description">Only attendance submitted as final by your teachers is shown.</p>
         {attendance.length ? <div className="bw-campus-dash-table-wrap"><table><thead><tr><th>Date</th><th>Subject</th><th>Status</th></tr></thead><tbody>{attendance.map((a, i) => <tr key={a.id || a.subject + ":" + a.heldOn + ":" + i}><td>{date(a.heldOn)}</td><th scope="row">{a.subject}</th><td><span className="bw-campus-dash-state">{human(a.status)}</span></td></tr>)}</tbody></table></div> : <Empty title="No finalized attendance" description="Draft attendance is not visible to students." />}
       </section>
-      <section hidden={tab !== "assessments"} className="bw-campus-dash-panel"><h4>Published assessments</h4><p className="bw-campus-dash-description">Only finalized assessment results are included.</p>
-        {assessments.length ? <div className="bw-campus-dash-table-wrap"><table><thead><tr><th>Assessment</th><th>Subject</th><th>Date</th><th>Score</th><th>Weight</th></tr></thead><tbody>{assessments.map(a => <tr key={a.id}><th scope="row">{a.title}</th><td>{a.subject}</td><td>{date(a.heldOn)}</td><td>{a.score ?? "—"} / {a.maxScore}</td><td>{a.weight}</td></tr>)}</tbody></table></div> : <Empty title="No published assessments" description="Your school will release results after assessments are finalized." />}
+      <section hidden={tab !== "assessments"} className="bw-campus-dash-panel">
+        {data.assignments?.map(task=><SchoolAssignment key={task.id} task={task} send={body=>schoolApi.answer(r.id,body)}
+          subject={subjects.find(row=>row.offering.id===task.offeringId)?.offering.subject.name} onClose={onClose}/>)}
+        <h4>Published assessments</h4><p className="bw-campus-dash-description">Only finalized assessment results are included.</p>
+        {assessments.length ? <div className="bw-campus-dash-table-wrap"><table><thead><tr><th>Assessment</th><th>Subject</th><th>Date</th><th>Score</th><th>Weight and feedback</th></tr></thead><tbody>{assessments.map(a => <tr key={a.id}><th scope="row">{a.title}</th><td>{a.subject}</td><td>{date(a.heldOn)}</td><td>{a.score ?? "—"} / {a.maxScore}</td><td>{a.weight}{a.feedback && <p className="bw-school-written">{a.feedback}</p>}</td></tr>)}</tbody></table></div> : <Empty title="No published assessments" description="Your school will release results after assessments are finalized." />}
       </section>
       <section hidden={tab !== "grades"} className="bw-campus-dash-panel"><h4>Subject grades</h4><p className="bw-campus-dash-description">Averages reflect finalized assessments published so far, not necessarily final term grades.</p>
         {subjects.length ? <div className="bw-campus-dash-table-wrap"><table><thead><tr><th>Subject</th><th>Average</th><th>Pass mark</th><th>Outcome</th></tr></thead><tbody>{subjects.map(row => <tr key={row.offering.id}><th scope="row">{row.offering.subject.name}</th><td>{row.grade?.percent == null ? "—" : row.grade.percent + "% average"}</td><td>{row.grade?.passingMark ?? row.offering.subject.passingMark}%</td><td>{human(row.grade?.outcome || "Not yet graded")}</td></tr>)}</tbody></table></div> : <Empty title="No grades available" description="Your school has not published subject results yet." />}

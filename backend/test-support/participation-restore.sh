@@ -12,6 +12,12 @@ test "$(sql 'SELECT current_database()')" = brightway_jobs_test
 test "$(sql "SELECT count(*) FROM \"ChallengeChange\" WHERE action='QUALIFY'")" -gt 0
 test "$(sql "SELECT count(*) FROM \"ChallengeChange\" WHERE action='SUBMIT' AND snapshot->>'round'='2'")" -gt 0
 project_rows() {
+  # Include every public table in the quiescent synthetic database.
+  psql -XAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT format('SELECT %L, count(*), encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text, chr(10) ORDER BY to_jsonb(t)::text COLLATE "C"), ''''), ''UTF8'')), ''hex'') FROM %I.%I AS t', tablename, schemaname, tablename)
+FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename COLLATE "C"
+\gexec
+SQL
   for table in ChallengeEntry ChallengeSeat ChallengeChange ChallengeAsset PlatformNotification; do
     count=$(sql "SELECT count(*) FROM \"$table\"")
     test "$count" -gt 0

@@ -10,7 +10,7 @@ vi.mock("../api/grade-school", () => ({ schoolApi: Object.fromEntries(["setup", 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const r = { id: "registration", studentId: "student", status: "ACTIVE", version: 2, periodId: "period", sectionId: "section", source: "DIRECT", student: { id: "student", status: "ACTIVE", version: 2, account: { id: "account", username: "student", fullName: "Synthetic Student" } }, period: { name: "Semester 1", year: { name: "2026–2027" } }, section: { id: "section", name: "A", schoolClass: { name: "Grade 10" } }, electives: [] };
 const offering = { id: "offering", periodId: "period", sectionId: "section", subject: { id: "subject", name: "Mathematics", passingMark: 50 }, mode: "COMPULSORY", teacherId: "teacher", teacher: { fullName: "Synthetic Teacher", username: "teacher" }, section: r.section, period: r.period, schedules: [], version: 1 };
-const setup = (manager = true) => ({ campusId: "school", displayName: "Synthetic Academy", periodId: "period", canManage: manager, subjects: [offering.subject], classes: [{ id: "class", name: "Grade 10", sections: [r.section] }], years: [{ id: "year", name: "2026–2027", periods: [{ id: "period", name: "Semester 1" }] }], offerings: [offering] });
+const setup = (manager = true) => ({ campusId: "school", displayName: "Synthetic Academy", periodId: "period", canManage: manager, canRegister: manager, canTeach: !manager, subjects: [offering.subject], classes: [{ id: "class", name: "Grade 10", sections: [r.section] }], years: [{ id: "year", name: "2026–2027", periods: [{ id: "period", name: "Semester 1" }] }], offerings: [offering] });
 const mount = element => { render(<MemoryRouter>{element}</MemoryRouter>); return userEvent.setup(); };
 describe("Grade School academic workspace", () => {
   it("stores numeric subject fields and keeps values on API failure", async () => {
@@ -76,7 +76,7 @@ describe("Grade School academic workspace", () => {
     const user = mount(<GradeSchoolWorkspace campusId="school" />); await user.click(await screen.findByRole("button", { name: "Enter scores" }));
     const input = screen.getByLabelText("Score for Synthetic Student"); expect(input.max).toBe("50"); await user.type(input, "51"); await user.click(screen.getByRole("button", { name: "Submit final grades" })); expect(api.submit).not.toHaveBeenCalled();
   });
-  it("manager can pre-register with optional electives and period context", async () => {
+  it("delegated manager can pre-register with optional electives and period context", async () => {
     api.setup.mockResolvedValue(setup()); api.registrations.mockResolvedValue({ items: [], guardians: [], nextCursor: null }); api.register.mockResolvedValue({ id: "new" });
     const user = mount(<GradeSchoolWorkspace campusId="school" />); await user.click(await screen.findByRole("button", { name: "Students & guardians" }));
     const form = screen.getByRole("form", { name: "Register a student" }); await user.type(within(form).getByLabelText("Student username"), "returning_student"); await user.selectOptions(within(form).getByLabelText("Registration route"), "RETURNING"); await user.selectOptions(within(form).getByLabelText("Student section"), "section"); await user.click(within(form).getByRole("button", { name: "Confirm registration" }));

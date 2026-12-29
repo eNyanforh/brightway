@@ -32,3 +32,14 @@
 .bw-suggestion-reasons { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; }
 .bw-suggestion-reasons li { padding: .15rem .45rem; border-radius: .45rem; background: #edf4ff; }
 .bw-suggestions-message { margin: .7rem 0 0; color: #465978; }
+.bw-suggestion-list > li > button {
+  justify-self: start;
+  padding: .4rem .65rem;
+  border: 1px solid #c3d1e6;
+  border-radius: .45rem;
+  background: #fff;
+  color: #304c73;
+  cursor: pointer;
+}
+.bw-suggestion-list > li > button:hover { background: #edf4ff; }
+.bw-suggestion-list > li > button:disabled { cursor: wait; }
