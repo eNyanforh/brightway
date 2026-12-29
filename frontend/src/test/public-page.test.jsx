@@ -57,9 +57,9 @@ it("switches the reference homepage between individual and school audiences", as
   const fetchMock = mount(); const user = userEvent.setup();
   await user.click(within(screen.getByRole("main")).getByRole("link", { name: "For schools" }));
   const audience = screen.getByRole("navigation", { name: "Choose your audience" });
-  await screen.findByRole("heading", { name: "Connect with learners globally, empower their growth, and transform potential into results." });
+  await screen.findByRole("heading", { name: "Bring your entire school community together." });
   expect(within(audience).getByRole("link", { name: "For Schools" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.getByText("Build direct, trusted relationships with students and graduates.")).toBeTruthy();
+  expect(screen.getByText(/Build direct, trusted relationships with students and graduates\./)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Partner with BrightWay" }).getAttribute("href")).toBe("/partners#partner-next");
   await user.click(within(audience).getByRole("link", { name: "For Individuals" }));
   await screen.findByRole("heading", { name: "Learn. Network. Earn." });
@@ -68,7 +68,7 @@ it("switches the reference homepage between individual and school audiences", as
 
 it("loads the shared school URL directly", async () => {
   mount("/?audience=schools");
-  await screen.findByRole("heading", { name: /Connect with learners globally/ });
+  await screen.findByRole("heading", { name: /Bring your entire school community together/ });
   const audience = screen.getByRole("navigation", { name: "Choose your audience" });
   expect(within(audience).getByRole("link", { name: "For Schools" }).getAttribute("aria-current")).toBe("page");
 });
@@ -76,7 +76,7 @@ it("loads the shared school URL directly", async () => {
 it("keeps the Companies navigation connected to the public organization page", async () => {
   const fetchMock = mount();
   await userEvent.setup().click(screen.getByRole("link", { name: "For companies" }));
-  await screen.findByRole("heading", { name: /Shared purpose.*Brighter futures/ });
+  await screen.findByRole("heading", { name: /Discover talent. Create opportunities/ });
   expect(screen.getByText(/partnership applications and review are not yet open/)).toBeTruthy();
   expect(fetchMock.mock.calls.some(([, options]) => options.method === "POST")).toBe(false);
 });

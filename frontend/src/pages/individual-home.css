@@ -418,7 +418,7 @@
   height: 39px;
 }
 .bw-landing-header .bw-reference-audiences {
-  gap: clamp(18px, 2.6vw, 44px);
+  gap: clamp(16px, 1.85vw, 28px);
 }
 .bw-landing-header a {
   min-height: 44px;
@@ -462,7 +462,7 @@
   outline: 3px solid #075bdd;
   outline-offset: 2px;
 }
-@media (min-width: 881px) {
+@media (min-width: 1081px) {
   .bw-landing-header .bw-reference-audiences {
     display: flex;
   }
@@ -482,7 +482,7 @@
     margin-left: 0;
   }
 }
-@media (max-width: 880px) {
+@media (max-width: 1080px) {
   .bw-landing-header .bw-reference-navbar {
     min-height: 70px;
   }

@@ -29,3 +29,9 @@ it("keeps only supported landing page filters when signing in", () => {
     expect(authDestination("/opportunities", search)).toBe("/opportunities");
   }
 });
+
+it("restores only the organization request form without arbitrary parameters", () => {
+  expect(authDestination("/organizations/new", "?next=/admin")).toBe("/organizations/new");
+  expect(authDestination("/organizations/new/other")).toBe("/explore");
+  expect(authDestination("//organizations/new")).toBe("/explore");
+});
