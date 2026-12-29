@@ -1,7 +1,7 @@
 import { Participation } from "../components/opportunities/Participation";
 import {Terms} from "../components/opportunities/Competition";
 import Hiring from "../components/opportunities/Hiring";
-import { jobLabels } from "../../../shared/job-pipeline.mjs";
+import { jobStageLabel } from "../../../shared/job-pipeline.mjs";
 import { awardLabels } from "../components/opportunities/award-labels";
 import ScholarshipAward from "../components/opportunities/ScholarshipAward";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -137,7 +137,7 @@ function Detail({ id, applicationRoute }) {
           <button className="bw-op-primary" disabled={blocked} onClick={()=>{if(window.confirm("Accept the revised competition terms?"))void action(signal=>api.acceptCompetition(app.id,{expectedVersion:app.version,revision:opportunity.competitionRevision},signal))}}>Accept revised terms</button>}
         </section>}
         <OpportunityExtendedDetails opportunity={app?.opportunitySnapshot ? { ...opportunity, ...app.opportunitySnapshot } : opportunity} />
-        {challenge && opportunity.details?.competition?.participation ? <Participation key={opportunity.id} row={opportunity}/> : <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{jobLabels[app.jobStage] || awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span>}</div>
+        {challenge && opportunity.details?.competition?.participation ? <Participation key={opportunity.id} row={opportunity}/> : <section className="bw-op-surface"><div className="bw-op-section-title"><h2>{editable ? "Your application" : "Application details"}</h2>{app && <span className={`bw-op-status bw-op-status-${app.status.toLowerCase()}`}>{jobStageLabel(app.jobStage, app.offerOutcome) || awardLabels[app.awardStage] || APPLICATION_STATUSES[app.status]}</span>}</div>
           {open&&opportunity.registrationIssue&&<p role="status">{opportunity.registrationIssue}</p>}
           {editable&&opportunity.submissionPending&&<p role="status">Registration is open. Save your draft now and submit when the submission window opens.</p>}
           {!open && !app && <p>{opensAt && opensAt > new Date()
@@ -160,7 +160,7 @@ function Detail({ id, applicationRoute }) {
         {app?.jobStage && <Hiring key={app.id} id={app.id} onChange={load}/>}
         {app && <ApplicationHistory events={app.events} />}
       </div><aside className="bw-op-surface bw-op-side"><h2>{app?.status === "SUBMITTED" ? "You’re on your way" : "Your next step"}</h2><p>{app?.status && app.status !== "DRAFT" ? "Check this page for decisions and feedback from the organization." : "Your application stays private between you and authorized organization staff."}</p><Link to="/opportunities?view=applications">View all my applications →</Link>
-        {app && app.status !== "WITHDRAWN" && (opportunity.type !== "JOB" || (app.status !== "DRAFT" && !["REJECTED","HIRED","OFFER_DECLINED"].includes(app.jobStage))) && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? {app.status === "SELECTED" && app.opportunity?.type === "SCHOLARSHIP" && "You will release your award place. "}This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
+        {app && app.status !== "WITHDRAWN" && (opportunity.type !== "JOB" || (app.status !== "DRAFT" && app.offerOutcome !== "Expired" && !["REJECTED","HIRED","OFFER_DECLINED"].includes(app.jobStage))) && <div className="bw-op-withdraw">{withdrawOpen ? <><p>Withdraw this application? {app.status === "SELECTED" && app.opportunity?.type === "SCHOLARSHIP" && "You will release your award place. "}This cannot be undone.</p><button type="button" disabled={busy} onClick={() => void action(signal => api.withdraw(app.id, app.version, signal))}>Confirm withdrawal</button><button type="button" disabled={busy} onClick={() => setWithdrawOpen(false)}>Keep application</button></> : <button type="button" disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw application</button>}</div>}
       </aside></div>
     </>}
   </section>;

@@ -2,7 +2,7 @@ import AggregateExport from "./AggregateExport";
 import { useEffect, useRef, useState } from "react";
 import { opportunitiesApi as api } from "../../api/opportunities";
 import { terms, actions } from "../../../../shared/hiring.mjs";
-import { jobLabels } from "../../../../shared/job-pipeline.mjs";
+import { jobStageLabel } from "../../../../shared/job-pipeline.mjs";
 
 import "./recruitment.css";
 
@@ -529,8 +529,8 @@ export default function Hiring({ org, id, onChange, target, vacancy }) {
                     {a.name} · {a.title} {tab === "Comparison" && a.average + "/100"}
                   </strong>
                   <span>
-                    {tab === "Interviews" && local(a.rounds.at(-1).starts)} {jobLabels[a.stage]}{" "}
-                    {a.reserve && "· Reserve"} {a.offer?.status}
+                    {tab === "Interviews" && local(a.rounds.at(-1).starts)} {jobStageLabel(a.stage, a.offer?.status)}{" "}
+                    {a.reserve && "· Reserve"} {["FINAL_SELECTION", "OFFER_PENDING_APPROVAL"].includes(a.stage) && a.offer?.status}
                   </span>
                 </button>
               ))}
@@ -543,7 +543,7 @@ export default function Hiring({ org, id, onChange, target, vacancy }) {
             {row.name} · {row.title}
           </h3>
           <p>
-            {jobLabels[row.stage]} {row.hire && " · Starts " + row.hire}
+            {jobStageLabel(row.stage, row.offer?.status)} {row.hire && " · Starts " + row.hire}
           </p>
           {row.rounds.map((r, i) => (
             <section key={r.id}>

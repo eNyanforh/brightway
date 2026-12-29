@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { available, score, average } from "../../shared/hiring.mjs";
+import { jobStageLabel } from "../../shared/job-pipeline.mjs";
 import { report } from "../../shared/hiring-report.mjs";
 import { calendar } from "../src/modules/opportunities/hiring-documents.js";
 import { scholarshipDeadlineToIso as instant } from "../../shared/opportunity-timezone.mjs";
+
+test("closed offers do not imply a candidate refusal", () => {
+  assert.equal(jobStageLabel("OFFER_DECLINED"), "Offer closed");
+  assert.equal(jobStageLabel("OFFER_DECLINED", "Declined"), "Offer declined");
+  assert.equal(jobStageLabel("OFFER_DECLINED", "Withdrawn"), "Offer withdrawn");
+  assert.equal(jobStageLabel("OFFER_DECLINED", "Expired"), "Offer expired");
+  assert.equal(jobStageLabel("OFFER_ISSUED", "Expired"), "Offer expired");
+  assert.equal(jobStageLabel("OFFER_ACCEPTED", "Expired"), "Offer accepted");
+});
 
 test("independent approval excludes selector, author and submitter", () => {
   const state = {
