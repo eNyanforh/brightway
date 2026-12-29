@@ -30,10 +30,10 @@ test("public routes and partner paths", async ({ page, isMobile }) => {
   }
   await expect(page.getByRole("heading", { name: "Partner with BrightWay" })).toBeInViewport();
   await main.getByText("For schools").click();
-  await expect(page.getByRole("heading", { name: /Connect with learners globally/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Bring your entire school community together/ })).toBeVisible();
   await page.goBack();
   await main.getByText("For companies").click();
-  await expect(page.getByRole("heading", { name: /Shared purpose.*Brighter futures/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Discover talent. Create opportunities/ })).toBeVisible();
 });
 
 test("opportunity categories link to the protected browser", async ({ page }) => {
