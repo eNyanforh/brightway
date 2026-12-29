@@ -9,6 +9,7 @@ export function authDestination(requested, search = "") {
   if (applicationQueue.test(requested)) {
     return typeof search === "string" && notificationTarget.test(search) ? requested + search : requested;
   }
+  if (requested === "/opportunities" && typeof search === "string" && /^\?type=(JOB|SCHOLARSHIP|CHALLENGE)$/.test(search)) return requested + search;
   if (detail.test(requested)) return requested;
   if (requested === "/management" || requested?.startsWith("/superadmin/")) return "/superadmin";
   return destinations.has(requested) ? requested : "/explore";

@@ -20,3 +20,12 @@ it("discards unrelated parameters and refuses unrecognized return paths", () => 
     expect(authDestination(path, "?review=" + id)).toBe("/explore");
   expect(authDestination("/applications/" + id, "?review=" + id)).toBe("/applications/" + id);
 });
+
+it("keeps only supported landing page filters when signing in", () => {
+  for (const type of ["SCHOLARSHIP", "JOB", "CHALLENGE"]) {
+    expect(authDestination("/opportunities", "?type=" + type)).toBe("/opportunities?type=" + type);
+  }
+  for (const search of ["?type=JOB&next=/admin", "?type=OTHER", "?type=JOB#extra", {}]) {
+    expect(authDestination("/opportunities", search)).toBe("/opportunities");
+  }
+});

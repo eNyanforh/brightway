@@ -19,15 +19,12 @@ function mount(path = "/", account = null) {
 
 it("matches the reference homepage content and connects Join to registration", async () => {
   const fetchMock = mount();
-  await screen.findByRole("heading", { name: "The all-in-one ecosystem for learning, connection, career growth, and opportunities." });
-  expect(screen.getByText("Welcome to Brightway")).toBeTruthy();
-  for (const text of [
-    "Learn the skills that matter, gain practical experience, and unlock your potential.",
-    "Join a network of learners, mentors, employers, and schools.",
-    "Find the best internships, scholarships, and job placements.",
-  ]) expect(screen.getByText(text)).toBeTruthy();
+  await screen.findByRole("heading", { name: "Learn. Network. Earn." });
+  for (const name of ["Build your skills", "Meet people in your field", "Find paid work"]) {
+    expect(screen.getByRole("heading", { name })).toBeTruthy();
+  }
   const auth = screen.getByRole("navigation", { name: "Public navigation" });
-  expect(within(auth).getByRole("link", { name: "Login", exact: true }).getAttribute("href")).toBe("/login");
+  expect(within(auth).getByRole("link", { name: "Log in", exact: true }).getAttribute("href")).toBe("/login");
   await userEvent.setup().click(within(auth).getByRole("link", { name: "Join for free" }));
   await screen.findByRole("heading", { name: "Create your BrightWay account" });
   expect(fetchMock.mock.calls.some(([, options]) => options.method === "POST")).toBe(false);
@@ -58,15 +55,14 @@ it("toggles password visibility without changing its value or the login payload"
 
 it("switches the reference homepage between individual and school audiences", async () => {
   const fetchMock = mount(); const user = userEvent.setup();
+  await user.click(within(screen.getByRole("main")).getByRole("link", { name: "For schools" }));
   const audience = screen.getByRole("navigation", { name: "Choose your audience" });
-  expect(within(audience).getByRole("link", { name: "For Individuals" }).getAttribute("aria-current")).toBe("page");
-  await user.click(within(audience).getByRole("link", { name: "For Schools" }));
   await screen.findByRole("heading", { name: "Connect with learners globally, empower their growth, and transform potential into results." });
   expect(within(audience).getByRole("link", { name: "For Schools" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByText("Build direct, trusted relationships with students and graduates.")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Partner with BrightWay" }).getAttribute("href")).toBe("/partners#partner-next");
   await user.click(within(audience).getByRole("link", { name: "For Individuals" }));
-  await screen.findByRole("heading", { name: /The all-in-one ecosystem/ });
+  await screen.findByRole("heading", { name: "Learn. Network. Earn." });
   expect(fetchMock.mock.calls.some(([, options]) => options.method === "POST")).toBe(false);
 });
 
@@ -79,8 +75,7 @@ it("loads the shared school URL directly", async () => {
 
 it("keeps the Companies navigation connected to the public organization page", async () => {
   const fetchMock = mount();
-  const audience = screen.getByRole("navigation", { name: "Choose your audience" });
-  await userEvent.setup().click(within(audience).getByRole("link", { name: "For Companies" }));
+  await userEvent.setup().click(screen.getByRole("link", { name: "For companies" }));
   await screen.findByRole("heading", { name: /Shared purpose.*Brighter futures/ });
   expect(screen.getByText(/partnership applications and review are not yet open/)).toBeTruthy();
   expect(fetchMock.mock.calls.some(([, options]) => options.method === "POST")).toBe(false);
@@ -93,7 +88,7 @@ it("opens the mobile menu, follows a link and closes the menu", async () => {
   await user.click(menu);
   expect(menu.getAttribute("aria-expanded")).toBe("true");
   const nav = screen.getByRole("navigation", { name: "Mobile public navigation" });
-  await user.click(within(nav).getByRole("link", { name: "For Schools" }));
+  await user.click(within(nav).getByRole("link", { name: "For partners" }));
   expect(menu.getAttribute("aria-expanded")).toBe("false");
-  await screen.findByRole("heading", { name: /Connect with learners globally/ });
+  expect(screen.getByRole("heading", { name: "Partner with BrightWay" })).toBeTruthy();
 });
