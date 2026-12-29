@@ -4,11 +4,21 @@ export const jobRoles = {
 };
 export const jobLabels = {
   INTERVIEW_SCHEDULED:"Interview scheduled", INTERVIEW_COMPLETED:"Interview completed", OFFER_PENDING_APPROVAL:"Offer awaiting approval",
-  OFFER_ISSUED:"Offer issued", OFFER_ACCEPTED:"Offer accepted", OFFER_DECLINED:"Offer declined", HIRED:"Hired",
+  OFFER_ISSUED:"Offer issued", OFFER_ACCEPTED:"Offer accepted", OFFER_DECLINED:"Offer closed", HIRED:"Hired",
   RECEIVED: "Application received", UNDER_REVIEW: "Under review", SCREENING: "Screening",
   SHORTLISTED: "Shortlisted", FINAL_SELECTION: "Final selection", ON_HOLD: "On hold",
   REJECTED: "Rejected", WITHDRAWN: "Withdrawn",
 };
+// The legacy stage groups candidate refusal, employer withdrawal and system expiry.
+// Only name an outcome when the caller has an authorized offer projection.
+export function jobStageLabel(stage, outcome) {
+  if (stage === "OFFER_DECLINED" || stage === "OFFER_ISSUED") {
+    if (outcome === "Expired") return "Offer expired";
+    if (outcome === "Withdrawn") return "Offer withdrawn";
+    if (outcome === "Declined") return "Offer declined";
+  }
+  return jobLabels[stage];
+}
 export const activeRoles = ["HIRING_MANAGER", "RECRUITER", "SCREENING_REVIEWER"];
 export const managers = ["PRIMARY_ADMIN", "HIRING_MANAGER"];
 export const noteRoles = [...managers, "RECRUITER"];

@@ -534,10 +534,63 @@ export async function journey({
   await assert.rejects(db.hiringRecord.update({ where: { id: accepted.id }, data: { payload: {} } }));
   await act(b, "REFUSE", {}, b.user);
   await issue(d, "SELECT", "2030-01-19T01:00:00.000Z");
-  advance("2030-01-19T02:00:00Z");
-  await assert.rejects(invoke(d, "ACCEPT", {}, d.user), { status: 409 });
-  await processHiring(db, now());
-  assert.equal((await service.application(d.user.actor, d.id)).events.at(-1).systemAction, "EXPIRE");
+  const applicantCase = async () => (await service.hiringList(d.user.actor, null, d.id))[0];
+  const applicantRow = async item => (await service.myApplications(item.user.actor, {})).items.find(row => row.id === item.id);
+  advance("2030-01-19T00:59:59.999Z");
+  assert.ok((await applicantCase()).choices.includes("ACCEPT"));
+  assert.equal((await applicantRow(d)).offerOutcome, undefined);
+  advance("2030-01-19T01:00:00Z");
+  // Before the worker runs, reads must be truthful and writes must not erase expiry.
+  const expired = await applicantCase();
+  assert.equal(expired.offer.status, "Expired");
+  assert.deepEqual(expired.choices, []);
+  const staffCase = (await service.hiringList(owner.actor, org.id, null, { application: d.id })).items[0];
+  assert.equal(staffCase.offer.status, "Expired");
+  assert.deepEqual(staffCase.choices, []);
+  assert.equal((await applicantRow(d)).offerOutcome, "Expired");
+  assert.equal((await applicantRow(b)).offerOutcome, "Declined");
+  const pendingExpiry = await service.application(d.user.actor, d.id);
+  assert.equal(pendingExpiry.offerOutcome, "Expired");
+  assert.equal(pendingExpiry.version, d.version);
+  assert.ok(!pendingExpiry.events.some(e => e.systemAction === "EXPIRE"));
+  await assert.rejects(service.withdraw(d.user.actor, d.id, { expectedVersion: d.version }), { status: 409 });
+  for (const action of ["ACCEPT", "REFUSE", "ASK"])
+    await assert.rejects(invoke(d, action, {}, d.user), { status: 409 });
+  async function sweepExpired() {
+    advance("2030-01-19T02:00:00Z");
+    await assert.rejects(invoke(d, "ACCEPT", {}, d.user), { status: 409 });
+    await processHiring(db, now());
+    await processHiring(db, now());
+    const history = (await service.application(d.user.actor, d.id)).events;
+    assert.equal(history.at(-1).systemAction, "EXPIRE");
+    assert.equal(history.filter(e => e.systemAction === "EXPIRE").length, 1);
+    assert.equal(await db.hiringRecord.count({ where: { applicationId: d.id, action: "EXPIRE" } }), 1);
+  }
+  if (browser) {
+    const destination = "/applications/" + d.id;
+    await visit({ db, now, service, org, user: d.user, application: d, role: "SHELL",
+      destination, signIn: true, width: Number(process.env.HIRING_WIDTH || 390) }, async page => {
+      const verifyExpired = async () => {
+        await page.locator(".bw-op-status").filter({ hasText: /^Offer expired$/ }).waitFor();
+        await page.getByText("Interviews and employment offers", { exact: true }).click();
+        await page.getByRole("heading", { name: /Offer v\d+ · Expired/ }).waitFor();
+        assert.equal(await page.getByText("Offer declined", { exact: true }).count(), 0);
+        for (const action of ["ACCEPT", "REFUSE", "ASK"])
+          assert.equal(await page.getByRole("button", { name: actions[action], exact: true }).count(), 0);
+        assert.equal(await page.getByRole("button", { name: /Withdraw application/i }).count(), 0);
+      };
+      await verifyExpired();
+      await sweepExpired();
+      await page.goto(new URL("/notifications", page.url()).href);
+      const notice = page.getByRole("link", { name: "Employment offer expired.", exact: true });
+      assert.equal(await notice.getAttribute("href"), destination);
+      await notice.click();
+      await page.waitForURL("**" + destination);
+      await page.locator(".bw-op-history").getByText("Offer expired", { exact: true }).waitFor();
+      await verifyExpired();
+      console.log("Jobs expiry before sweep, notification, history and closed controls verified after MFA");
+    });
+  } else await sweepExpired();
   await issue(c, "PROMOTE");
   await act(c, "ACCEPT", {}, c.user);
   for (const item of [a, c]) await race(item, "HIRE", { start: fields.start }, owner);
@@ -579,6 +632,7 @@ export async function journey({
   await assert.rejects(read({ start: day(1), end: day(-1) }), { status: 400 });
   assert.equal(report.summary["Confirmed hires"], 2);
   assert.equal(report.summary.Expired, 1);
+  assert.equal(report.summary["Stage · Offer closed"], 2);
   assert.equal(report.summary.Attended, 2);
   assert.equal(report.summary["Attendance rate"], "100%");
   assert.equal(report.summary["No-shows"], 0);

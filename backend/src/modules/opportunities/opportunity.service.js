@@ -2,7 +2,7 @@ import { participation } from "./participation.js";
 import { requeueChallengeUpload } from "./challenge-cleanup.js";
 import {validateCompetition,instant} from "../../../../shared/competition.mjs";
 import {competitions,record,entry,requireManager,hosts} from "./competition.js";
-import { hiring } from "./hiring.js";
+import { applicantOfferOutcomes, hiring, issuedPastDeadline } from "./hiring.js";
 import { jobCriteria, jobIssue } from "../../../../shared/job-eligibility.mjs";
 import { recruitment, vacancyScope } from "./job-recruitment.js";
 import { awardChange, offer } from "./scholarship-awards.js";
@@ -110,6 +110,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     if (row.opportunity.type === "SCHOLARSHIP" && row.interview)
       row.canConfirmInterview = row.status === "SHORTLISTED" && !row.awardStage && !row.interview.confirmedAt &&
         !["CANCELLED", "REMOVED"].includes(row.opportunity.status) && Date.parse(row.interview.startsAt) > +now();
+    await applicantOfferOutcomes(db, [row], now());
     // System expiry has no account actor. Project only the public outcome.
     if (row.jobStage === "OFFER_DECLINED") {
       const expiry = await db.hiringRecord.findFirst({ where: { applicationId, action: "EXPIRE" },
@@ -139,7 +140,9 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       boundary = { OR: [{ createdAt: { lt: anchor.createdAt } }, { createdAt: anchor.createdAt, id: { lt: anchor.id } }] };
     }
     const rows = await db[model].findMany({ where: { AND: [where, boundary] }, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 21 });
-    return { items: rows.slice(0, 20), nextCursor: rows.length > 20 ? rows[19].id : null };
+    const items = rows.slice(0, 20);
+    if (model === "opportunityApplication" && where.applicantId) await applicantOfferOutcomes(db, items, now());
+    return { items, nextCursor: rows.length > 20 ? rows[19].id : null };
   }
   // Return only applicants who opted in to public Challenge participation.
   // Consent to share an application with an organization never grants this access.
@@ -943,6 +946,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
           const currentCase=await db.jobCase.findUnique({where:{applicationId:app.id}});
           if(currentCase){
             const data=currentCase.data;
+            if (issuedPastDeadline(data.offer, now())) throw fail(409, "Offer expired.");
             data.reserve=false;
             if(data.offer)data.offer.status="Withdrawn";
             const round=data.rounds.at(-1);

@@ -42,6 +42,14 @@ Recommend owner review and explicit merge approval for #213 first once engineeri
 
 ## Jobs and Scholarship release checkpoint
 
+### Jobs offer expiry — 29 December 2026
+
+[Main 1cfd5d9](https://github.com/eNyanforh/brightway/commit/1cfd5d919ea266fb37a0f43d4b46a7d13522dafa) passed [regression](https://github.com/eNyanforh/brightway/actions/runs/52306898565) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52306898575). It includes [#239](https://github.com/eNyanforh/brightway/pull/239) and [#213](https://github.com/eNyanforh/brightway/pull/213). The approver sign-in and stale assignment journey is already in main.
+
+Branch `jobs-offer-expiry-boundary` fixes a race where withdrawing an application after its offer expired could cancel pending expiry processing. At the deadline the applicant and hiring manager see the expired outcome on a fresh read. No response or withdrawal can overwrite it. The worker still owns capacity release and history. [Step 36 regression](../backend/test-support/hiring-journey.js) covers the last millisecond, exact cutoff, delayed processing and duplicate sweeps. Local isolated PostgreSQL and Chromium at 390 and 1280 CSS pixels verified the expiry view before processing and the notification and timeline after MFA. Six backend unit checks and seventeen focused frontend checks passed. See the corrective PR for exact-head results. No schema or worker configuration change.
+
+Next verify Jobs step 40 through the recruitment board before and after expiry, promotion and both hires. Compare the browser's displayed vacancy totals with an independent database count. Hosted recovery, real R2 and physical devices remain unverified. Scholarship expiry still requires an owner-approved policy.
+
 [PR 200](https://github.com/eNyanforh/brightway/pull/200) follows [#199](https://github.com/eNyanforh/brightway/pull/199), verified main 8cff9aa. See [release evidence, all 28 Scholarship steps, performance, storage configuration and PowerShell recovery](jobs-scholarship-release.md). This checkpoint supersedes earlier Jobs continuation notes. The PR records exact candidate checks and merge status. Production remains on hold. No recurring work is required.
 
 [PR 200](https://github.com/eNyanforh/brightway/pull/200) merged as 6bde6f6. The tree matched tested 425f0d2. [Regression](https://github.com/eNyanforh/brightway/actions/runs/52097257097) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52097257090) passed on main. Chromium at 430px with loopback S3 and PostgreSQL passed CV replacement, in-flight revocation and Scholarship evidence recovery. Actual Cloudflare R2 remains unverified.
@@ -58,7 +66,7 @@ The [Jobs journey](../backend/test-support/hiring-journey.js) now follows an int
 
 Local synthetic Chromium at 390px passed the original live revocation sequence. At 1280px the expanded sequence also denied a cross-organization calendar request and verified the read and reopen path. Both used fresh PostgreSQL databases with all 88 migrations and test storage. See the jobs-live-panel-access PR for the exact commit and full three-width results. No runtime, schema or workflow changes.
 
-Next verify step 42 for the offer approver's notification through sign-in, including a stale link after reassignment. Isolated R2 credentials and hosted recovery are still outstanding. Scholarship offer expiry remains blocked pending an approved deadline and release policy.
+The approver sign-in and reassignment follow-up was integrated in #213. Isolated R2 credentials and hosted recovery are still outstanding. Scholarship offer expiry remains blocked pending an approved deadline and release policy.
 
 ## Verified baseline
 
@@ -125,13 +133,13 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 33. Request clarification on an offer. | Browser | Candidate recorded clarification request before accepting. |
 | 34. Accept one offer. | Browser | Drop the response after commit, retry unchanged and verify one acceptance record. |
 | 35. Decline another offer. | Browser | Candidate refusal released a place. |
-| 36. Verify expiration of another offer. | Service | Worker expired a letter. Late acceptance returned 409 and applicant history included expiration. |
+| 36. Verify expiration of another offer. | Browser and PostgreSQL | Password and MFA, expired controls before sweep, notification to timeline after sweep, exact cutoff, late response and withdrawal denied, one expiry record after two sweeps. |
 | 37. Promote a reserve candidate. | Browser | Manager promoted reserve candidate after capacity release. |
 | 38. Issue and accept the replacement offer. | Browser | Replacement offer approved, issued and accepted. |
 | 39. Confirm successful hires. | Browser | Manager recorded two hires with start dates. |
 | 40. Reconcile remaining vacancy counts. | Service | Board reported two used places. Summary showed zero free and two hires. |
 | 41. Close completed recruitment. | Browser | Administrator closed the vacancy. PostgreSQL showed CLOSED. |
-| 42. Verify notifications. | Partial | Interview invitation read, click and reload tested in the shell. Panel assignment recovered through MFA. A historical notice opened after removal stays unavailable. Hosted delivery across every kind remains open. |
+| 42. Verify notifications. | Partial | Interview invitation read, click and reload tested in the shell. Panel and offer approval assignments recovered through MFA. Expiry notice opens the correct application. A historical notice opened after removal stays unavailable. Hosted delivery across every kind remains open. |
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |
 | 44. Verify recruitment reports and exports. | Partial | Vacancy CSV labels and values match the summary. Independent core counts and rates checked. UTC day boundaries, reversed dates, screening outcomes and shortlist timing covered. The second cohort covers timing, no-shows, capacity, scope and empty reports at the service layer. Date-filtered multi-vacancy CSV checked through Chromium. Hosted shell remains open. |
 | 45. Verify applicant-facing history. | Browser | Applicant saw hire confirmation. Private assessment absent. |

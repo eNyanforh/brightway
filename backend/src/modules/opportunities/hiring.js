@@ -89,6 +89,42 @@ function staffRole(job, m) {
   return m.role === "PRIMARY_ADMIN" ? m.role : roster(job).find((p) => p.id === m.accountId)?.role;
 }
 const current = (app) => app.hiringCase?.data || { rounds: [] };
+function pastDeadline(status, expires, time) {
+  return status === "Issued" && Date.parse(expires) <= +time;
+}
+
+export function issuedPastDeadline(offer, time) {
+  return pastDeadline(offer?.status, offer?.fields?.expires, time);
+}
+
+// Only read public outcomes for the authenticated applicant's already scoped page.
+// Do not load private case JSON, assessment data or compensation into the response.
+export async function applicantOfferOutcomes(db, rows, time) {
+  const ids = rows.filter(row => ["OFFER_ISSUED", "OFFER_DECLINED"].includes(row.jobStage)).map(row => row.id);
+  if (!ids.length) return;
+  const outcomes = await db.$queryRaw`
+    SELECT "applicationId", data#>>'{offer,status}' AS status, data#>>'{offer,fields,expires}' AS expires
+    FROM "JobCase" WHERE "applicationId" = ANY(${ids}::text[])`;
+  const byId = new Map(outcomes.map(o => [o.applicationId, o]));
+  for (const row of rows) {
+    const o = byId.get(row.id);
+    if (!o) continue;
+    if (["Expired", "Withdrawn", "Declined"].includes(o.status)) row.offerOutcome = o.status;
+    else if (pastDeadline(o.status, o.expires, time)) row.offerOutcome = "Expired";
+  }
+}
+
+// A read must respect the deadline even between sweeps. Only the worker writes
+// expiry history and releases capacity. Commands still check authorization first.
+function readCase(app, role, me, time, filled) {
+  const view = project(app, role, me, filled);
+  if (issuedPastDeadline(view.offer, time)) {
+    view.offer.status = "Expired";
+    view.choices = [];
+  }
+  return view;
+}
+
 function project(app, role, me, filled = false) {
   const c = current(app),
     job = app.opportunity;
@@ -275,7 +311,7 @@ export function hiring({
         const me = actor.accountId;
         if (!org) {
           const { app } = await context(db, m, actor, id, org);
-          return [project(app, "APPLICANT", me)];
+          return [readCase(app, "APPLICANT", me, now())];
         }
         const { ids, ...result } = await hiringPage(db, org, m, me, filters ?? {}, team, staffRole);
         const rows = await db.opportunityApplication.findMany({ where: { id: { in: ids } }, select });
@@ -296,6 +332,7 @@ export function hiring({
             })
           ).map((a) => [a.opportunityId, a._count]),
         );
+        const time = now();
         const items = rows.flatMap((a) => {
           const job = a.opportunity,
             role = staffRole(job, m),
@@ -307,10 +344,11 @@ export function hiring({
             (role === "OFFER_APPROVER" && !["Pending", "Approved"].includes(c.offer?.status))
           )
             return [];
-          const view = project(
+          const view = readCase(
             a,
             role,
             me,
+            time,
             counts.get(job.id) === (job.jobCapacity ?? job.details.vacancies),
           );
           if (managers.includes(role)) {
@@ -374,7 +412,7 @@ export function hiring({
           capacity ===
             (await db.opportunityApplication.count({ where: { opportunityId: job.id, jobStage: "HIRED" } }));
         if (!project(app, role, me, filled).choices.includes(action)) throw disallow();
-        if (o?.status === "Issued" && Date.parse(o.fields.expires) <= +time)
+        if (issuedPastDeadline(o, time))
           throw fail(409, "Offer expired.");
         let stage = app.jobStage,
           publicText,
@@ -765,7 +803,7 @@ export async function processHiring(prisma, time = new Date()) {
         const people = roster(job),
           key = randomUUID();
         if (o?.status === "Issued") {
-          if (Date.parse(o.fields.expires) <= +time) {
+          if (issuedPastDeadline(o, time)) {
             o.status = "Expired";
             c.timeline.push({ action: "EXPIRE", when: time.toISOString(), stage: "OFFER_DECLINED" });
             await alert(
