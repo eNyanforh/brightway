@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import ProfilePicture from "../profile/ProfilePicture";
+import NavigationIcon from "./NavigationIcon";
 import styled from "styled-components";
 
 import { useAuth } from "../../auth/useAuth";
@@ -139,6 +141,16 @@ export default function HeaderProfileMenu({
     }
   }
 
+  const shortcuts = (
+    <AccountContextFacepile
+      contexts={contexts}
+      activeContext={activeContext}
+      personalPhotoId={photoId}
+      personalName={name}
+      onNavigate={canSwitchAccount}
+    />
+  );
+
   return (
     <Wrapper
       className="bw-header-profile"
@@ -152,13 +164,7 @@ export default function HeaderProfileMenu({
         }
       }}
     >
-      <AccountContextFacepile
-        contexts={contexts}
-        activeContext={activeContext}
-        personalPhotoId={photoId}
-        personalName={name}
-        onNavigate={canSwitchAccount}
-      />
+      {!mobile && shortcuts}
       <Trigger
         ref={trigger}
         type="button"
@@ -191,10 +197,11 @@ export default function HeaderProfileMenu({
           }}>
           {mobile && <div className="bw-account-drawer-header"><strong>BRIGHTWAY</strong><button type="button" aria-label="Close account menu" onClick={dismiss}>×</button></div>}
           <Identity>
-            <strong>{name}</strong>
-            <span>@{account.username}</span>
+            <ProfilePicture name={name} id={photoId} decorative />
+            <div><strong>{name}</strong><span>@{account.username}</span></div>
           </Identity>
 
+          {mobile && shortcuts}
           <AccountContextChoices
             contexts={contexts}
             activeContext={activeContext}
@@ -211,19 +218,20 @@ export default function HeaderProfileMenu({
               navigate("/profile");
             }}
           >
-            View profile
+            <NavigationIcon name="profile" size={18} />View profile
           </Action>
 
-          {hasWork && <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/work"); }}>My Workspace</Action>}
+          {hasWork && <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/work"); }}><NavigationIcon name="work" size={18} />My Workspace</Action>}
 
 
-          <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/security"); }}>Account security</Action>
-          <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/help"); }}>Help & support</Action>
-          <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/help/reports"); }}>My reports</Action>
+          <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/security"); }}><NavigationIcon name="security" size={18} />Account security</Action>
+          <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/help"); }}><NavigationIcon name="question" size={18} />Help & support</Action>
+          <Action type="button" disabled={busy || profileBusy} onClick={() => { setOpen(false); navigate("/help/reports"); }}><NavigationIcon name="flag" size={18} />My reports</Action>
 
           <Action
             type="button"
             disabled={busy || profileBusy}
+            className="bw-sign-out"
             onClick={signOut}
           >
             {busy ? "Logging out…" : "Log out"}
@@ -275,8 +283,6 @@ export default function HeaderProfileMenu({
 }
 
 const Wrapper = styled.div`
-  --bw-header-avatar-size: 43px;
-  --bw-header-avatar-overlap: 14px;
   position: relative;
   display: flex;
   align-items: center;
@@ -284,8 +290,6 @@ const Wrapper = styled.div`
   min-width: 0;
   gap: 4px;
   @media (max-width: 700px) {
-    --bw-header-avatar-size: 36px;
-    --bw-header-avatar-overlap: 12px;
     gap: 1px;
   }
 `;
@@ -310,19 +314,19 @@ const Trigger = styled.button`
 const Panel = styled.div`
   position: absolute;
   right: 0;
-  top: calc(100% + 20px);
+  top: calc(100% + 10px);
   z-index: 110;
 
-  width: min(310px, calc(100vw - 24px));
+  width: min(340px, calc(100vw - 24px));
   max-height: calc(100dvh - 110px);
-  padding: 8px;
+  padding: 12px;
   overflow-y: auto;
   overscroll-behavior: contain;
 
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 14px 36px #132d501c;
   color: #000;
 
   @media (max-width: 700px) {
@@ -350,30 +354,23 @@ const Panel = styled.div`
 `;
 
 const Identity = styled.div`
-  padding: 10px 12px 14px;
-  margin-bottom: 5px;
-  border-bottom: 1px solid #e5e7eb;
-
-  strong,
-  span {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-
-  strong {
-    font-size: 13px;
-  }
-
-  span {
-    margin-top: 3px;
-    font-size: 11px;
-    color: #000;
-  }
-  @media (max-width:700px) { padding-block:16px; strong { font-size:20px; } span { font-size:13px; color:#666; } }
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px 16px;
+  border-bottom: 1px solid #e3e9ef;
+  overflow-wrap: anywhere;
+  strong { font-size: 16px; line-height: 1.4; }
+  div span { display: block; color: #516178; font-size: 14px; }
 `;
 
 const Action = styled.button`
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 550;
+  svg { color: #475976; }
+  &.bw-sign-out { color: #a42318; margin-top: 6px; border-top: 1px solid #e3e9ef; border-radius: 0; }
   width: 100%;
   text-align: left;
   padding: 11px 12px;
@@ -439,7 +436,7 @@ const MobileOrganization = styled.section`
 
       border: 1px solid #185ac3;
       border-radius: 12px;
-      background: linear-gradient(115deg, #175cd3, #3479e7);
+      background: #075bdd;
       color: #fff;
 
       font: inherit;

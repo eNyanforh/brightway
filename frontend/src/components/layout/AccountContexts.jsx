@@ -15,7 +15,7 @@ function ContextAvatar({ context, className = "" }) {
 
 /**
  * Each avatar is a real navigation link. The current identity is first (left),
- * and alternatives overlap towards the right. Nothing here grants access:
+ * and alternatives follow towards the right. Nothing here grants access:
  * organization links originate from the signed-in user's approved membership directory.
  */
 export function AccountContextFacepile({ contexts, activeContext, personalPhotoId, personalName, onNavigate }) {
@@ -40,7 +40,7 @@ export function AccountContextFacepile({ contexts, activeContext, personalPhotoI
         return <Link key={context.key} to={to}
           className="bw-context-facepile-link"
           style={{ zIndex: ordered.length - index }}
-          aria-label={`Open ${label}`}
+          aria-label={`Open ${label} (${context.name.trim().split(/\s+/u).slice(0, 2).map(part => part[0]).join("").toUpperCase()})`}
           aria-current={active ? "true" : undefined}
           title={active ? `Current: ${label}` : `Open ${label}`}
           onClick={event => { if (onNavigate?.(context) === false) event.preventDefault(); }}>

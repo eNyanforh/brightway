@@ -21,15 +21,14 @@
   position: relative;
   display: grid;
   place-items: center;
-  flex: 0 0 var(--bw-header-avatar-size, 43px);
-  width: var(--bw-header-avatar-size, 43px);
-  height: var(--bw-header-avatar-size, 43px);
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   text-decoration: none;
   outline-offset: 3px;
   transition: transform .16s ease;
 }
-.bw-context-facepile-link + .bw-context-facepile-link { margin-left: calc(-1 * var(--bw-header-avatar-overlap, 14px)); }
 .bw-context-facepile-link:hover { transform: translateY(-1px); }
 .bw-context-facepile-link:focus-visible { outline: 2px solid #191919; }
 .bw-context-avatar,

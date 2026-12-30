@@ -808,10 +808,10 @@ it("shows sidebar navigation without a profile card or another profile request",
   const sidebar = screen.getByRole("complementary", { name: "Navigation and organization" });
   expect(within(sidebar).queryByRole("heading", { name: "Test User" })).toBeNull();
   expect(within(sidebar).queryByRole("img")).toBeNull();
-  expect(within(sidebar).getByRole("link", { name: "Opportunities", exact: true }).getAttribute("href"))
+  expect(within(screen.getByRole("banner")).getByRole("link", { name: "Opportunities", exact: true }).getAttribute("href"))
     .toBe("/opportunities");
-  expect(within(sidebar).getByRole("link", { name: "Messages", exact: true }).getAttribute("href")).toBe("/messages");
-  expect(within(sidebar).getByRole("link", { name: "Notifications", exact: true }).getAttribute("href"))
+  expect(within(screen.getByRole("banner")).getByRole("link", { name: "Messages", exact: true }).getAttribute("href")).toBe("/messages");
+  expect(within(screen.getByRole("banner")).getByRole("link", { name: "Notifications", exact: true }).getAttribute("href"))
     .toBe("/notifications");
   expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/profile/me"))).toHaveLength(1);
 });
@@ -830,12 +830,12 @@ it("closes expanded navigation after a destination is chosen", async () => {
   expect(network.getAttribute("aria-current")).toBe("page");
 });
 
-it("provides five mobile destinations and a floating Post shortcut without another profile read", async () => {
+it("provides five mobile destinations with Post in the center without another profile read", async () => {
   const fetchMock = mount();
   await ready();
   const navigation = screen.getByRole("navigation", { name: "Mobile navigation" });
   expect([...navigation.children].map((item) => item.textContent)).toEqual([
-    "Explore", "Opportunities", "Network", "Learning", "Notifications", "Post",
+    "Explore", "Opportunities", "Post", "Network", "Learning",
   ]);
   const floatingPost = within(navigation).getByRole("link", { name: "Create Post" });
   expect(floatingPost.getAttribute("href")).toBe("/explore?compose=post");

@@ -32,7 +32,7 @@ it("shows only approved organizations and personal identity in account shortcuts
   const shortcuts = screen.getByRole("navigation", { name: "Account shortcuts" });
   await waitFor(() => expect(within(shortcuts).getAllByRole("link")).toHaveLength(2));
   expect(within(shortcuts).getAllByRole("link").map(link => link.getAttribute("aria-label")))
-    .toEqual(["Open personal account", "Open Community Lab organization workspace"]);
+    .toEqual(["Open personal account (TM)", "Open Community Lab organization workspace (CL)"]);
   expect(within(shortcuts).queryByRole("link", { name: /campus/i })).toBeNull();
   expect(staffApi.directory).toHaveBeenCalledWith(expect.any(AbortSignal), { tab: "approved" });
   await user.click(within(shortcuts).getByRole("link", { name: "Open Community Lab organization workspace" }));
@@ -46,7 +46,7 @@ it("keeps an authorized organization first while viewing its workspace", async (
   const user = mount(`/organization-workspace/${organizationId}`, { id: organizationId, name: "Community Lab" });
   const shortcuts = screen.getByRole("navigation", { name: "Account shortcuts" });
   await waitFor(() => expect(within(shortcuts).getAllByRole("link")[0].getAttribute("aria-current")).toBe("true"));
-  expect(within(shortcuts).getAllByRole("link")[0].getAttribute("aria-label")).toBe("Open Community Lab organization workspace");
+  expect(within(shortcuts).getAllByRole("link")[0].getAttribute("aria-label")).toBe("Open Community Lab organization workspace (CL)");
   await user.click(screen.getByRole("button", { name: "Open account menu" }));
   expect(screen.getByRole("navigation", { name: "Switch account" }).querySelector('[aria-current="page"]').textContent).toContain("Community Lab");
 });

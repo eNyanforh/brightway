@@ -37,9 +37,10 @@ async function fixture(page) {
   return errors;
 }
 
-test("overlapping avatar shortcuts switch personal and organization accounts", async ({ page }) => {
+test("Adjacent avatar shortcuts switch personal and organization accounts", async ({ page, isMobile }) => {
   await fixture(page);
   await page.goto("/explore");
+  if (isMobile) await page.getByRole("button", {name:"Open account menu"}).click();
   const shortcuts = page.getByRole("navigation", { name: "Account shortcuts" });
   const personal = shortcuts.getByRole("link", { name: "Open personal account" });
   const organization = shortcuts.getByRole("link", { name: "Open Community Lab organization workspace" });
@@ -52,9 +53,10 @@ test("overlapping avatar shortcuts switch personal and organization accounts", a
   expect(first).toBeTruthy();
   expect(second).toBeTruthy();
   expect(second.x).toBeGreaterThan(first.x);
-  expect(second.x).toBeLessThan(first.x + first.width);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
   await organization.click();
   await expect(page).toHaveURL(new RegExp(`/organization-workspace/${organizationId}$`));
+  if (isMobile) await page.getByRole("button", {name:"Open account menu"}).click();
   await expect(shortcuts.getByRole("link", { name: "Open Community Lab organization workspace" })).toHaveAttribute("aria-current", "true");
   await shortcuts.getByRole("link", { name: "Open personal account" }).click();
   await expect(page).toHaveURL(/\/explore$/);

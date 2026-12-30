@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { primaryLinks } from "./primary-links";
+import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import { searchDirectory } from "../../api/directory-search";
 import { searchContent } from "../../api/content-search";
 import HeaderProfileMenu from "./HeaderProfileMenu";
@@ -17,6 +18,7 @@ export default function AppHeader({
   navigationOpen,
   navigationId,
   onToggleNavigation,
+  onNavigate,
   navigationToggleRef,
 }) {
   const navigate = useNavigate();
@@ -27,6 +29,7 @@ export default function AppHeader({
   const routeKey = location.pathname + location.search;
   const [searchDraft, setSearchDraft] = useState({ routeKey, value: currentQuery });
   const searchValue = searchDraft.routeKey === routeKey ? searchDraft.value : currentQuery;
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionPending, setSuggestionPending] = useState(false);
   const [suggestionOpen, setSuggestionOpen] = useState(false);
@@ -72,12 +75,13 @@ export default function AppHeader({
           searchContent(q, "all", null, controller.signal),
         ]);
         if (controller.signal.aborted) return;
+        setPreviewFailed(results.some(result => result.status === "rejected"));
         setSuggestions([
           ...(results[0].status === "fulfilled" ? results[0].value.items.slice(0, 4) : []),
           ...(results[1].status === "fulfilled" ? results[1].value.items.slice(0, 3) : []),
         ]);
       } catch {
-        if (!controller.signal.aborted) setSuggestions([]);
+        if (!controller.signal.aborted) setPreviewFailed(true);
       } finally {
         if (!controller.signal.aborted) setSuggestionPending(false);
       }
@@ -99,7 +103,9 @@ export default function AppHeader({
     const q = searchValue.normalize("NFC").trim().replace(/\s+/gu, " ");
     if (q.length < 2 || q.length > 80) return;
     setSuggestionOpen(false);
-    navigate("/search?" + new URLSearchParams({ q }));
+    const params = new URLSearchParams(onSearchPage ? location.search : "");
+    params.set("q", q);
+    navigate("/search?" + params);
   }
   function suggestionLabel(item) {
     if (item.kind === "people") return "Person";
@@ -120,17 +126,31 @@ export default function AppHeader({
         </Link>
 
         {personalSearch && (
-          <div ref={searchWrapRef} className={"bw-design-search-wrap" + (onSearchPage ? " bw-design-search-wrap--mobile-open" : "")}>
+          <div ref={searchWrapRef}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionOpen(false);
+            }}
+            onKeyDown={event => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                inputRef.current?.focus();
+                setSuggestionOpen(false);
+              }
+            }} className={"bw-design-search-wrap" + (onSearchPage ? " bw-design-search-wrap--mobile-open" : "")}>
             <form className="bw-design-search" role="search" aria-label="Header search" onSubmit={submitSearch}>
               <NavigationIcon name="search" size={19} />
               <input ref={inputRef} name="q" type="search" autoComplete="off"
                 aria-label="Search BrightWay content and people"
-                placeholder="Search BrightWay"
+                placeholder="Search"
                 enterKeyHint="search"
                 value={searchValue} minLength={2} maxLength={80}
-                onChange={event => { setSearchDraft({ routeKey, value: event.target.value }); setSuggestions([]); }}
+                onChange={event => { setSearchDraft({ routeKey, value: event.target.value }); setSuggestions([]);
+                  setSuggestionOpen(!onSearchPage);
+                  setPreviewFailed(false);
+                  setSuggestionPending(event.target.value.trim().length >= 2);
+                }}
                 onFocus={() => { if (!onSearchPage) setSuggestionOpen(true); }}
-                onKeyDown={event => { if (event.key === "Escape") setSuggestionOpen(false); }}
+
               />
               {searchValue && <button className="bw-design-search-clear" type="button"
                 aria-label="Clear search" onClick={() => { setSearchDraft({ routeKey, value: "" }); inputRef.current?.focus(); }}>×</button>}
@@ -152,11 +172,28 @@ export default function AppHeader({
                     <span>{suggestionLabel(item)}</span>
                   </Link>
                 ))}
-                {!suggestionPending && suggestions.length === 0 &&
-                  <p>Press Enter to search across BrightWay.</p>}
+                {!suggestionPending && previewFailed && <p role="status">Some suggestions are unavailable. Try the full search.</p>}
+                {!suggestionPending && !previewFailed && suggestions.length === 0 &&
+                  <p role="status">No suggestions. Press Enter to search across BrightWay.</p>}
               </section>
             )}
           </div>
+        )}
+
+        {personalSearch && (
+          <nav className="bw-primary" aria-label="Main navigation">
+            {primaryLinks.map(item => (
+              <NavLink key={item.to} to={item.to} onClick={onNavigate}>
+                {({ isActive }) => <>
+                  <NavigationIcon name={item.icon} active={isActive} />
+                  {item.label}
+                </>}
+              </NavLink>
+            ))}
+            {hasWork && <NavLink to="/work" onClick={onNavigate}>
+              <NavigationIcon name="work" />My Workspace
+            </NavLink>}
+          </nav>
         )}
 
         <div className="bw-design-account">
@@ -166,18 +203,18 @@ export default function AppHeader({
             </Link>
           )}
 
-          <Link className="bw-design-utility bw-design-mobile-action bw-design-messages" to={workspaceLabel ? "/superadmin/official-messages" : actingOrganization ? `/organization-workspace/${actingOrganization.id}/messages` : "/messages"} aria-label="Messages" title="Messages">
+          <NavLink className="bw-design-utility bw-design-mobile-action bw-design-messages" to={workspaceLabel ? "/superadmin/official-messages" : actingOrganization ? `/organization-workspace/${actingOrganization.id}/messages` : "/messages"} aria-label="Messages" title="Messages">
             <NavigationIcon name="messages" />
-          </Link>
+          </NavLink>
 
           {workspaceLabel || actingOrganization ? (
             <button className="bw-design-utility bw-design-mobile-action" type="button" disabled aria-label="Notifications unavailable in this workspace" title="Switch to your personal account to view notifications">
               <NavigationIcon name="notifications" />
             </button>
           ) : (
-            <Link className="bw-design-utility bw-design-mobile-action" to="/notifications" aria-label="Notifications" title="Notifications">
+            <NavLink className="bw-design-utility bw-design-mobile-action bw-bell" to="/notifications" aria-label="Notifications" title="Notifications">
               <NavigationIcon name="notifications" />
-            </Link>
+            </NavLink>
           )}
 
           <HeaderProfileMenu

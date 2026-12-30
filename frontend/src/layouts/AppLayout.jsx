@@ -27,6 +27,7 @@ import {
 
 import "./app-shell.css";
 import "../pages/superadmin.css";
+import "./member-shell.css";
 
 export default function AppLayout() {
   const { account } = useAuth();
@@ -65,6 +66,22 @@ function AccountLayout() {
   const [navigationOpen, setNavigationOpen] = useState(false);
 
   const navigationId = useId();
+  const contentId = useId();
+  const shell = useRef(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const editing = document.activeElement?.matches("input,textarea,[contenteditable=true]");
+      shell.current?.toggleAttribute("data-keyboard", editing && viewport.scale === 1 && innerHeight - viewport.height > 120);
+    };
+    viewport.addEventListener("resize", update);
+    document.addEventListener("focusin", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      document.removeEventListener("focusin", update);
+    };
+  }, []);
   const navigationToggleRef = useRef(null);
 
   useEffect(() => {
@@ -143,10 +160,12 @@ function AccountLayout() {
   }, [dirty, profileDraft?.busy]);
 
   return (
-    <div className={`bw-app-shell${organizationMode ? " bw-org-shell" : managementMode ? " bw-management-shell" : ""}`}>
+    <div ref={shell} className={`bw-app-shell${organizationMode ? " bw-org-shell" : managementMode ? " bw-management-shell" : " bw-member-shell"}`}>
+      <a className="bw-skip" href={`#${contentId}`}>Skip to content</a>
       <MessagingRealtime />
       <AppHeader
         hasWork={hasWork}
+        onNavigate={() => setNavigationOpen(false)}
         actingOrganization={acting}
         workspaceLabel={managementMode ? "BrightWay Management" : undefined}
         photoId={profileDraft?.profile.photo?.id}
@@ -168,7 +187,7 @@ function AccountLayout() {
           onNavigate={() => setNavigationOpen(false)}
         />}
 
-        <main className="bw-app-content">
+        <main id={contentId} tabIndex={-1} className="bw-app-content">
           <Outlet
             context={{
               onOrganizationSubmitted,

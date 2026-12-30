@@ -66,7 +66,7 @@ test("opening a member profile leaves the account's workspace request intact", a
   } finally {
     work.resolve();
   }
-  await expect(page.locator(".bw-design-sidebar a[href='/work']")).toHaveCount(1);
+  await expect(page.locator(".bw-primary a[href='/work']")).toHaveCount(1);
   expect(state.errors).toEqual([]);
   expect(state.unexpected).toEqual([]);
 });

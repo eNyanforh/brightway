@@ -193,6 +193,9 @@ export default function NavigationIcon({
     case "trash":
       shape = <><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 10v7m4-7v7" /></>;
       break;
+    case "profile":
+      shape = <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>;
+      break;
     case "menu":
       shape = <path d="M4 6h16M4 12h16M4 18h16" />;
       break;
