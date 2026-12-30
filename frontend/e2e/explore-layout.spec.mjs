@@ -336,7 +336,9 @@ test("Explore shows the compact three-action launcher instead of an always-open 
     await expect(navigation.getByRole("link", { name: "Network" })).toBeVisible();
     await expect(navigation.getByRole("link", { name: "Learning" })).toBeVisible();
     const [fabBox, navBox] = await Promise.all([floatingPost.boundingBox(), navigation.boundingBox()]);
-    expect(fabBox.y + fabBox.height).toBeLessThan(navBox.y + 1);
+    expect(fabBox.y).toBeGreaterThanOrEqual(navBox.y);
+    expect(fabBox.y + fabBox.height).toBeLessThanOrEqual(navBox.y + navBox.height);
+    expect(await navigation.locator("a").allTextContents()).toEqual(["Explore","Opportunities","Post","Network","Learning"]);
     await floatingPost.click();
     const dialog = page.getByRole("dialog", { name: "Create a post", exact: true });
     await expect(dialog).toBeVisible();
@@ -1780,9 +1782,10 @@ test("mobile shell keeps search in one row and opens a contained account drawer"
   expect(textBox.x - cardBox.x).toBeLessThanOrEqual(13);
   expect(cardBox.width - textBox.width).toBeLessThanOrEqual(25);
   const navigation = page.getByRole("navigation", { name: "Mobile navigation" });
-  await expect(navigation.getByRole("link", { name: "Notifications", exact: true })).toHaveAttribute("href", "/notifications");
-  await expect(header.getByRole("link", { name: "Notifications", exact: true })).toBeHidden();
-  expect(await navigation.getByRole("link", { name: "Explore", exact: true }).evaluate(element => getComputedStyle(element).color)).toBe("rgb(25, 25, 25)");
+  await expect(header.getByRole("link", { name: "Notifications", exact: true })).toHaveAttribute("href", "/notifications");
+  await expect(header.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  await expect(navigation.locator("a[href$=notifications]")).toHaveCount(0);
+  expect(await navigation.getByRole("link", { name: "Explore", exact: true }).evaluate(element => getComputedStyle(element).color)).toBe("rgb(7, 91, 221)");
   await accountButton.click();
   const drawer = page.getByRole("dialog", { name: "Account menu", exact: true });
   await expect(drawer).toBeVisible();

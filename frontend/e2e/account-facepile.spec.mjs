@@ -34,7 +34,8 @@ async function fixture(page) {
   });
 }
 
-async function expectOverlappingActiveLeft(page, label, isMobile) {
+async function expectActiveLeft(page, label, isMobile) {
+  if (isMobile) await page.getByRole("button", {name:"Open account menu"}).click();
   const shortcuts = page.getByRole("navigation", { name: "Account shortcuts" });
   const active = shortcuts.getByRole("link", { name: label });
   const personal = shortcuts.getByRole("link", { name: "Open personal account" });
@@ -45,18 +46,18 @@ async function expectOverlappingActiveLeft(page, label, isMobile) {
   const aside = await personal.boundingBox();
   expect(main).toBeTruthy();
   expect(aside).toBeTruthy();
-  expect(main.width).toBe(isMobile ? 36 : 43);
+  expect(main.width).toBe(44);
   expect(Math.abs(main.width - aside.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(main.height - aside.height)).toBeLessThanOrEqual(1);
-  // The leading active avatar overlaps the following personal avatar.
+  // The leading active avatar precedes the following personal avatar.
   expect(main.x).toBeLessThan(aside.x);
-  expect(aside.x).toBeLessThan(main.x + main.width);
+  expect(aside.x).toBeGreaterThanOrEqual(main.x + main.width);
   expect(Math.abs((main.y + main.height / 2) - (aside.y + aside.height / 2))).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
 
-test("overlapping facepile keeps the active organization on the left", async ({ page, isMobile }) => {
+test("Account shortcuts keep the active organization on the left", async ({ page, isMobile }) => {
   await fixture(page);
   await page.goto(`/organization-workspace/${orgId}`);
-  await expectOverlappingActiveLeft(page, "Open BrightWay Community School organization workspace", isMobile);
+  await expectActiveLeft(page, "Open BrightWay Community School organization workspace", isMobile);
 });
