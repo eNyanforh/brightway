@@ -249,7 +249,7 @@ export async function seed(cfg, put) {
     const post=await service.setStatus(actor,id,draft.id,{expectedVersion:draft.version,status:"PUBLISHED"});
     await service.saveApplication(friend.actor,post.id,{
       action:"SUBMIT",shareProfile:true,expectedOpportunityVersion:post.version,expectedVersion:0,answers:{},
-      ...(type==="JOB"?{jobDeclarations:{qualification0:"MEETS"}}:{}),
+      ...(type==="JOB"?{contactConsent:true,jobContact:{ name:"Test Applicant", email:"chosen@example.test", phone:"+231000000000", preferred:"BrightWay" }, jobDeclarations:{qualification0:"MEETS"}}:{}),
       ...(type==="SCHOLARSHIP"?{scholarshipDeclarations:Object.fromEntries(scholarshipCriteria(post.details||{}).map(c=>[c.id,"MEETS"]))}:{})
     });
   }

@@ -1,6 +1,7 @@
 import { AssignedChallenge } from "./Participation";
 import { Link, useSearchParams } from "react-router-dom";
 import Hiring from "./Hiring";
+import { JobContact } from "./JobContact";
 import JobEligibility from "./JobEligibility";
 import RecruitmentBoard from "./RecruitmentBoard";
 import { jobLabels } from "../../../../shared/job-pipeline.mjs";
@@ -83,6 +84,8 @@ function ReviewQueue({ organization, filter, disabled, role, target, value }) {
         {!app.profileSnapshot?.credentials?.length && <p>No verified credentials were included.</p>}</>}
         {app.profileSnapshot?.credentials?.map(c => <p key={c.id}>{c.title} · {c.organization} · Verified by {c.verifiedBy}</p>)}</section>
       <ChallengeApplicationPosts readOnly requirements={app.opportunitySnapshot?.postRequirements || []} answers={app.answers} />
+      {!advancedJobs && app.opportunity?.type === "JOB" && app.status !== "WITHDRAWN" &&
+        <JobContact key={organization.id + app.id} app={app} organizationId={organization.id}/>}
       {app.jobEligibility?.criteria.length > 0 && <JobEligibility {...app.jobEligibility}/>}
       <ApplicationQuestions readOnly questions={app.opportunitySnapshot?.questions || []} answers={app.answers} files={app.files} applicationId={app.id} organizationId={organization.id} />
       {scholarship && <ScholarshipReview app={app} organizationId={organization.id} blocked={blocked} perform={perform} onSaved={saveReview} />}

@@ -1,5 +1,7 @@
 # BrightWay MVP scope freeze · 28 December 2026
 
+**A08 · owner approved 30 December 2026.** Extend A07 with application-specific BrightWay messages and explicitly shared contact details. Personal messaging restrictions stay in force. No Easy Apply, external submission, interviews, hiring decisions or recruitment automation.
+
 **30 December 2026 amendment.** [A07](ARCHITECTURE_DECISIONS.md) limits Jobs to vacancy publication, applications and authorized credential review. Employers conduct recruitment outside BrightWay. All other categories retain their approved workflows.
 
 [Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. D01 ratifies the order of authority. Later-phase capabilities remain outside this delivery.

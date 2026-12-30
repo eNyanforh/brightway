@@ -223,6 +223,7 @@ export const applicationInput = z.strictObject({
   shareProfile: z.boolean().default(false),
   // Separate opt-in for displaying participation on public Challenge cards.
   competitionConsent: version.optional(), publicParticipant: z.boolean().default(false),
+  jobContact: z.unknown().optional(), contactConsent: z.boolean().optional(),
   jobDeclarations: z.record(z.string().max(64), z.enum(["MEETS","DOES_NOT_MEET","UNSURE"])).refine(v => Object.keys(v).length <= 600).optional(),
   scholarshipDeclarations: z.record(z.string().max(64), z.enum(["MEETS", "DOES_NOT_MEET", "UNSURE"])).refine(v => Object.keys(v).length <= 80).optional(),
   answers: z.record(identifier, z.union([text(5000), z.boolean(), z.array(text(150).min(1)).max(12)])).refine(v => Object.keys(v).length <= 20 + MAX_CHALLENGE_POST_TYPES),

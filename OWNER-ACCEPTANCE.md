@@ -1,5 +1,21 @@
 # BrightWay • local owner walkthrough
 
+## Upgrade an existing demo for applicant contact
+
+Stop BrightWay with Ctrl+C. Keep Docker running. In Ubuntu open the clean checkout, fetch the branch and check out the A08 revision in [PR 246](https://github.com/eNyanforh/brightway/pull/246). Run these commands from that checkout.
+
+```bash
+node backend/owner/local.mjs upgrade &&
+node backend/owner/local.mjs start
+```
+
+Upgrade generates the database client and applies pending migrations to the labeled local demo container. It does not seed or reset. If it fails, stop and review the error.
+
+1. As demo_member, open My applications → Administrative Assistant. Older submissions start private. Enter a fictional name and chosen@example.test, optionally add a fictional phone, select BrightWay, confirm sharing and click Enable contact. For a new application these fields appear before submission. Save a draft and confirm the employer cannot see it. Change an answer or contact field and check that consent clears.
+2. As demo_school, open Riverbend → Applications → the submitted application. Check that only the supplied contact details appear and no recruitment controls return. Choose Message applicant and send a test question. No connection request should be needed.
+3. As demo_member, open the notification or Messages → Job application messages. Check the organization and vacancy, then Reply to employer. Refresh the employer view to see the reply. Personal messaging still requires a connection.
+4. On a disposable application only, confirm Stop contact. Reload as the employer. Expect no contact details or messaging controls. Withdrawal also ends contact. Previously downloaded files and details already seen cannot be recalled. Use Report a concern for inappropriate messages.
+
 Use synthetic records only. This guide uses a new checkout and an isolated Docker database. The local tool never needs a production connection, cloud key or card. The recovery commit before local tooling is `3d70b01a259fff10804ce2fb473ac3c15c83b0c1`. Use the newer tested commit printed in [PR 246](https://github.com/eNyanforh/brightway/pull/246) for this walkthrough.
 
 ## Set up once

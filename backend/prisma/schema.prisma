@@ -1819,6 +1819,7 @@ model OpportunitySave {
   @@index([opportunityId])
 }
 model OpportunityApplication {
+  jobContact JobContact?
   consentRevision Int @default(0)
   hiringCase JobCase?
   hiringRecords HiringRecord[]
@@ -3802,4 +3803,27 @@ model InstitutionalEntry {
   @@index([campusId,parentId])
   @@index([campusId,engine,learnerId,createdAt])
   @@index([campusId,sponsorId,action])
+}
+
+model JobContact {
+  applicationId String @id
+  application OpportunityApplication @relation(fields:[applicationId], references:[id], onDelete:Cascade)
+  name String
+  email String
+  phone String
+  preferred String
+  consentAt DateTime?
+  stoppedAt DateTime?
+  messages JobContactMessage[]
+}
+
+model JobContactMessage {
+  id String @id @default(uuid())
+  applicationId String
+  contact JobContact @relation(fields:[applicationId], references:[applicationId], onDelete:Cascade)
+  senderId String
+  employer Boolean
+  body String
+  createdAt DateTime @default(now())
+  @@index([applicationId, createdAt])
 }

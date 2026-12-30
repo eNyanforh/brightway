@@ -120,6 +120,12 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.get(path + "/scholarships/:opportunityId/selection", read, respond((r, a) => opportunities.scholarshipRanking(a, r.params.organizationId, r.params.opportunityId, r.query)));
   router.put(path + "/applications/:applicationId/reviewers", write, respond((r, a) => opportunities.assignScholarshipReviewers(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.put(path + "/applications/:applicationId/assessment", write, respond((r, a) => opportunities.assessScholarship(a, r.params.organizationId, r.params.applicationId, r.body)));
+  router.get(path + "/job-conversations", read, respond((r,a) => opportunities.jobInbox(a,r.query,r.params.organizationId)));
+  router.get("/job-conversations", read, respond((r,a) => opportunities.jobInbox(a,r.query)));
+  router.post(path + "/applications/:applicationId/contact", write, respond((r,a) =>
+    opportunities.communicate(a, r.params.applicationId, r.body, r.params.organizationId)));
+  router.post("/applications/me/:applicationId/contact", write, respond((r,a) =>
+    opportunities.communicate(a, r.params.applicationId, r.body)));
   router.get(path + "/applications/:applicationId", read, respond((r, a) => opportunities.reviewDetail(a, r.params.organizationId, r.params.applicationId)));
   router.post(path + "/applications/:applicationId/award", write, respond((r, a) => opportunities.manageAward(a, r.params.organizationId, r.params.applicationId, r.body)));
   router.put(path + "/applications/:applicationId/status", write, respond((r, a) => opportunities.decide(a, r.params.organizationId, r.params.applicationId, r.body)));

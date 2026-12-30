@@ -1,3 +1,4 @@
+import { allowed as contactAllowed, jobCommunication, validateContact, contactView } from "./job-contact.js";
 import { participation } from "./participation.js";
 import { requeueChallengeUpload } from "./challenge-cleanup.js";
 import {validateCompetition,instant} from "../../../../shared/competition.mjs";
@@ -109,6 +110,7 @@ export function createOpportunityService({ postMvpRegression = false, prisma, st
   async function ownedApplication(db, actor, applicationId) {
     const row = await db.opportunityApplication.findFirst({ where: { id: applicationId, applicantId: actor.accountId }, select: applicationSelect });
     if (!row) throw unavailable();
+    if (!advanced && row.opportunity.type === "JOB") row.jobContact = await contactView(db,row);
     await registrationState(db,actor,row.opportunity,row);
     if (row.opportunity.type === "SCHOLARSHIP" && row.interview)
       row.canConfirmInterview = row.status === "SHORTLISTED" && !row.awardStage && !row.interview.confirmedAt &&
@@ -394,7 +396,7 @@ export function createOpportunityService({ postMvpRegression = false, prisma, st
   async function reviewProjection(db, actor, orgId, app) {
     const { applicantId, interviewAssessment, ...result } = app;
     if (app.opportunity.type === "JOB") {
-      if (!advanced) return { ...result, canReview: false };
+      if (!advanced) return { ...result, canReview: false, jobContact: await contactView(db,app,actor.accountId) };
       const member = await reviewerMembership(db, actor, orgId);
       return { ...result, canReview: false, recruitment: await jobs.project(db, member, app) };
     }
@@ -433,6 +435,30 @@ export function createOpportunityService({ postMvpRegression = false, prisma, st
   const jobs = recruitment({ now, organizationWork, reviewerMembership, eligibleReviewer, review: REVIEW,
     lockOpportunity, audit, reviewedApplication, reviewProjection, page });
   const service = {
+    async jobInbox(actor, query, organizationId) {
+      const { cursor } = input.parse(input.listInput, query);
+      async function inbox(db, orgId) {
+        const scope = orgId ? reviewerScope(await reviewerMembership(db,actor,orgId)) : { applicantId: actor.accountId };
+        const where = { ...scope, submittedAt: { not:null }, status: { not:"WITHDRAWN" },
+          opportunity: { type:"JOB", organization:publicOrganization, ...(orgId ? { organizationId:orgId } : {}),
+            status:{notIn:["CANCELLED","REMOVED"]} },
+          jobContact:{consentAt:{not:null},stoppedAt:null,messages:{some:{}}} };
+        const result = await page(db,"opportunityApplication",where,cursor,{
+          id:true, applicantId:true, opportunity:{select:{ title:true,organization:{select:{name:true}} }},
+          jobContact:{select:{ name:true, messages:{ where:{employer:true},orderBy:[{createdAt:"desc"},{id:"desc"}],take:1,select:{senderId:true} } }}
+        });
+        const items = [];
+        for (const row of result.items) {
+          const peer = orgId ? row.applicantId : row.jobContact.messages[0]?.senderId;
+          if (peer && await contactAllowed(db,actor.accountId,peer))
+            items.push({ id:row.id, title:row.opportunity.title, counterpart:orgId ? row.jobContact.name : row.opportunity.organization.name });
+        }
+        return {items,nextCursor:result.nextCursor};
+      }
+      return organizationId ? organizationWork(actor,organizationId,REVIEW,inbox) : ownerWork(actor,inbox);
+    },
+    communicate: jobCommunication({ organizationWork, ownerWork, reviewedApplication, lockApplicationOpportunity,
+      review: REVIEW, audit, now, publicOrganization, reviewerMembership, reviewerScope }),
     ...(advanced ? jobs.methods : {}),
     ...competitions({organizationWork,lockOpportunity,audit,now}),
     ...participation({profileSnapshot,validatePublishedChallengePosts,organizationWork,ownerWork,lockOrganization,lockOpportunity,opportunity,now,storage,processFile,publicOrganization,
@@ -835,6 +861,9 @@ export function createOpportunityService({ postMvpRegression = false, prisma, st
           if (issue) throw fail(400, issue);
           jobEligibility = { criteria, declarations: answers };
         } else if (data.jobDeclarations) throw fail(400, "Job declarations require a job.");
+        if (row.type !== "JOB" && (data.jobContact !== undefined || data.contactConsent !== undefined))
+          throw fail(400, "Contact details require a job application.");
+        const contact = row.type === "JOB" && !advanced ? validateContact(data.jobContact,submit,data.contactConsent) : null;
         const saved = { answers: data.answers,
           ...(jobEligibility ? { jobEligibility, jobTermsVersion: row.version } : {}),
           ...(declarations !== undefined ? { scholarshipDeclarations: declarations } : {}),
@@ -846,6 +875,10 @@ export function createOpportunityService({ postMvpRegression = false, prisma, st
           opportunitySnapshot: { title: row.title, type: row.type, organization: row.organization.name, questions: row.questions, description: row.description, location: row.location, workMode: row.workMode, jobDetails: row.jobDetails, details: row.details, prize: row.prize, prizes: row.prizes, postRequirements: row.postRequirements, version: row.version, deadline: row.deadline.toISOString() } } : {}) };
         const app = previous ? await db.opportunityApplication.update({ where: { id: previous.id }, data: { ...saved, version: { increment: 1 } } })
           : await db.opportunityApplication.create({ data: { opportunityId: oppId, applicantId: actor.accountId, ...saved } });
+        if (contact) {
+          const values = { ...contact, consentAt: submit ? now() : null };
+          await db.jobContact.upsert({ where: { applicationId: app.id }, create: { applicationId:app.id, ...values }, update: values });
+        }
         if (submit && row.type === "JOB") await jobs.submission(db, actor, target.organizationId, app);
         if (submit) await event(db, actor, { ...app, status: previous?.status || "DRAFT" }, "SUBMITTED");
         // Recruitment already issues its own receipt. Keep the inbox entry in the submission transaction.

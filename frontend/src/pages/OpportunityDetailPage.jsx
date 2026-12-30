@@ -1,3 +1,5 @@
+import { ContactFields, JobContact } from "../components/opportunities/JobContact";
+import { blankContact, contactFields } from "../components/opportunities/job-contact-fields";
 import { Participation } from "../components/opportunities/Participation";
 import {Terms} from "../components/opportunities/Competition";
 import Hiring from "../components/opportunities/Hiring";
@@ -32,6 +34,7 @@ export default function OpportunityDetailPage({ application = false }) {
 }
 function Detail({ id, applicationRoute }) {
   const [opportunity, setOpportunity] = useState(null), [app, setApp] = useState(null), [answers, setAnswers] = useState({});
+  const [contact,setContact] = useState(blankContact);
   const [declarations, setDeclarations] = useState({});
   const [error, setError] = useState(null), [notice, setNotice] = useState(""), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false), [consent, setConsent] = useState(false), [publicParticipant, setPublicParticipant] = useState(false), [withdrawOpen, setWithdrawOpen] = useState(false);
   const current = useRef(null), lock = useRef(false);
@@ -41,7 +44,7 @@ function Detail({ id, applicationRoute }) {
       let row, application;
       if (applicationRoute) { application = await api.application(id, controller.signal); row = application.opportunity; }
       else { const result = await api.detail(id, controller.signal); row = result.opportunity; application = result.application ? await api.application(result.application.id, controller.signal) : null; }
-      if (!controller.signal.aborted) { setOpportunity(row); setApp(application); setAnswers(application?.answers || {}); setConsent(false); setDeclarations(application?.scholarshipDeclarations || (application?.status !== "DRAFT" || application.jobTermsVersion === row.version ? application?.jobEligibility?.declarations : null) || {}); setError(null); setDirty(false); }
+      if (!controller.signal.aborted) { setOpportunity(row); setApp(application); setContact(contactFields(application?.jobContact)); setAnswers(application?.answers || {}); setConsent(false); setDeclarations(application?.scholarshipDeclarations || (application?.status !== "DRAFT" || application.jobTermsVersion === row.version ? application?.jobEligibility?.declarations : null) || {}); setError(null); setDirty(false); }
     } catch (e) { if (!controller.signal.aborted) setError(e); }
   }, [id, applicationRoute]);
   useEffect(() => { let active = true; queueMicrotask(() => { if (active) void load(); }); return () => { active = false; current.current?.abort(); }; }, [load]);
@@ -56,6 +59,7 @@ function Detail({ id, applicationRoute }) {
   const [accepted,accept]=useState("");
   const termsKey=opportunity?.id+"-"+opportunity?.version;
   const payload = (action, version = app?.version || 0) => ({ action, shareProfile: consent,
+    ...(opportunity.type === "JOB" && !advancedJobs ? { jobContact: contact, contactConsent: action === "SUBMIT" && consent } : {}),
     ...(opportunity.type === "CHALLENGE" ? { publicParticipant,...(accepted===termsKey?{competitionConsent:opportunity.version}:{}) } : {}),
     ...(opportunity.type === "JOB" && opportunity.details?.eligibilityVersion ? { jobDeclarations: declarations } : {}),
     ...(opportunity.type === "SCHOLARSHIP" ? { scholarshipDeclarations: declarations } : {}),
@@ -149,6 +153,9 @@ function Detail({ id, applicationRoute }) {
           {!editable && app?.feedback && <div className="bw-op-feedback"><h3>Update from the organization</h3><p>{app.feedback}</p></div>}
           {(editable || app) && <>
             {editable && <p>Save a draft at any time. Required questions are marked with an asterisk.</p>}
+            {opportunity.type === "JOB" && !advancedJobs && (editable ?
+              <ContactFields value={contact} disabled={blocked} change={v=>{setContact(v);setDirty(true);setConsent(false);}}/> :
+              app?.submittedAt && app.status !== "WITHDRAWN" && <JobContact key={app.id} app={app}/>)}
             {job && <JobEligibility criteria={criteria} editable={editable} disabled={blocked} declarations={declarations} issue={issue}
               changed={app?.status === "DRAFT" && app.jobTermsVersion !== opportunity.version} questions={questions} answers={answers} files={app?.files}
               onChange={(key,value)=>{ setDeclarations(old=>{const next={...old}; if(value) next[key]=value; else delete next[key]; return next;}); setDirty(true); setConsent(false); }}/>}
@@ -156,7 +163,7 @@ function Detail({ id, applicationRoute }) {
             <ChallengeApplicationPosts requirements={postRequirements} answers={answers} readOnly={!editable}
               disabled={blocked} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); if (job) setConsent(false); setDirty(true); }} />
             <ApplicationQuestions questions={questions} answers={answers} files={app?.files} applicationId={app?.id} disabled={blocked} readOnly={!editable} onChange={(key, value) => { setAnswers(old => ({ ...old, [key]: value })); if (job) setConsent(false); setDirty(true); }} onFile={upload} />
-            {editable && <><div className="bw-op-consent">{challenge&&opportunity.details?.competition&&<label><input type="checkbox" checked={accepted===termsKey} disabled={blocked} onChange={e=>accept(e.target.checked?termsKey:"")}/><span>I have read and accept this competition’s current rules and declarations (version {opportunity.version}).</span></label>}<label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. My private contact details are excluded.</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}<p>Your profile must be complete before submission. {opportunity.type === "JOB" ? "You can check your submission or withdraw here." : "You can track the decision or withdraw here."}</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !!opportunity.submissionPending || !consent || eligibilityIncomplete || Boolean(challenge&&opportunity.details?.competition&&accepted!==termsKey)} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
+            {editable && <><div className="bw-op-consent">{challenge&&opportunity.details?.competition&&<label><input type="checkbox" checked={accepted===termsKey} disabled={blocked} onChange={e=>accept(e.target.checked?termsKey:"")}/><span>I have read and accept this competition’s current rules and declarations (version {opportunity.version}).</span></label>}<label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} disabled={blocked} /><span>Share my answers, attachments, and a snapshot of my name, headline, location, skills, interests, and verified credentials with authorized {opportunity.organization.name} staff. {opportunity.type === "JOB" && !advancedJobs ? "I also share the contact details entered here and allow BrightWay messages about this vacancy. Private account details are excluded." : "My private contact details are excluded."}</span></label>{opportunity.type === "CHALLENGE" && <label><input type="checkbox" checked={publicParticipant} onChange={e => setPublicParticipant(e.target.checked)} disabled={blocked} /><span>Show my public name and profile photo in the Challenge participants preview after submission. Optional. My application answers and documents stay private, and withdrawing removes my public participation.</span></label>}{opportunity.type==="JOB" && !consent && <p>Confirm sharing to enable submission.</p>}<p>Your profile must be complete before submission. {opportunity.type === "JOB" ? "You can check your submission or withdraw here." : "You can track the decision or withdraw here."}</p></div><div className="bw-op-actions"><button className="bw-op-secondary" type="button" disabled={blocked} onClick={() => void action(signal => api.save(opportunity.id, payload("SAVE"), signal))}>Save draft</button><button className="bw-op-primary" type="button" disabled={blocked || !!opportunity.submissionPending || !consent || eligibilityIncomplete || Boolean(challenge&&opportunity.details?.competition&&accepted!==termsKey)} onClick={() => void action(signal => api.save(opportunity.id, payload("SUBMIT"), signal))}>{busy ? "Saving…" : "Submit application"}</button></div></>}
           </>}
         </section>}
         {app && <ScholarshipAward key={app.id + app.version} app={app} blocked={blocked} confirmInterview={() => action(signal => api.confirmScholarshipInterview(app.id, app.version, signal), "Interview confirmation sent.")} respond={response => action(signal => api.respondToOffer(app.id, { expectedVersion: app.version, response }, signal))} />}

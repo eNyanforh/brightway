@@ -51,6 +51,9 @@ export async function jobCVJourney({ db, now, org, owner, applicant, vacancy, pe
     await verifyDownload(page, cv);
     const consent = page.getByLabel(/Share my answers/);
     assert.equal(await consent.isChecked(), false);
+    await page.getByLabel(/Contact full name/).fill("Test Candidate");
+    await page.getByLabel(/Contact email/).fill("chosen@example.test");
+    await page.getByLabel(/Preferred contact method/).selectOption("BrightWay");
     await consent.check();
     await page.getByRole("button", { name: "Submit application" }).click();
     await page.getByText(/Your application has been submitted/).waitFor();
@@ -86,6 +89,11 @@ export async function jobCVJourney({ db, now, org, owner, applicant, vacancy, pe
     await page.getByText("Hiring decisions are handled outside BrightWay.").waitFor();
     assert.equal(await page.locator(".bw-hiring").count(), 0);
     assert.equal(await page.getByText("Job recruitment", { exact: true }).count(), 0);
+    await page.getByText(/Test Candidate · chosen@example.test/).waitFor();
+    await page.getByRole("button",{name:"Message applicant"}).click();
+    await page.getByLabel("Application message").fill("Can you confirm receipt?");
+    await page.getByRole("button",{name:"Send message"}).click();
+    await page.getByText("Can you confirm receipt?",{exact:true}).waitFor();
     const href = await page.getByRole("link", { name: /Download attachment/ }).getAttribute("href");
     const url = new URL(href, page.url()).href;
     const response = await page.request.get(url);
@@ -98,8 +106,20 @@ export async function jobCVJourney({ db, now, org, owner, applicant, vacancy, pe
       assert.equal(denied.status(), 403);
       assert.equal((await denied.body()).includes(cv), false);
     }
+    await assert.rejects(reviewing.communicate(user.actor,submitted.id,{action:"SEND",body:"Denied"},org.id),{status:403});
     assert.equal(reads, 2, "the next request must be denied before storage access");
   });
+  await assert.rejects(service.communicate(applicant.actor,submitted.id,{action:"SEND",body:"Revoked reviewer"}),{status:403});
+  await service.communicate(owner.actor,submitted.id,{action:"SEND",body:"Please reply here."},org.id);
+  await visit({ ...options, application: submitted, width }, async page => {
+    await page.getByText("Please reply here.",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"Reply to employer"}).click();
+    await page.getByLabel("Application message").fill("Received with thanks.");
+    await page.getByRole("button",{name:"Send message"}).click();
+    await page.getByText("Received with thanks.",{exact:true}).waitFor();
+  });
+  const afterReply = await service.reviewDetail(owner.actor,org.id,submitted.id);
+  assert.equal(afterReply.jobContact.messages.at(-1).body,"Received with thanks.");
   assert.deepEqual((await service.readFile(applicant.actor, draft.id, submitted.files[0].id)).bytes, cv);
   console.log("Verified CV replacement, fresh applicant and reviewer MFA, recovery and in-flight revocation", width);
 }

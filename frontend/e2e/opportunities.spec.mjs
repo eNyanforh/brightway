@@ -37,7 +37,7 @@ async function fixture(page) {
     if (path === "/api/v1/opportunities/" + id) return reply({ opportunity: state.opportunity, application: state.application && { id: aid } });
     if (path === "/api/v1/opportunities/" + id + "/application") {
       const body = request.postDataJSON();
-      state.application = { id: aid, opportunity: state.opportunity, status: body.action === "SUBMIT" ? "SUBMITTED" : "DRAFT", publicParticipant: body.action === "SUBMIT" && body.publicParticipant === true, version: (state.application?.version || 0) + 1, answers: body.answers, files: [], events: [], createdAt: "2026-11-11T12:00:00Z", ...(body.action === "SUBMIT" ? { submittedAt: "2026-11-11T12:00:00Z", profileSnapshot: { name: "Synthetic Applicant", headline: "Data analyst", location: {}, skills: ["Data"], interests: ["Education"], credentials: [] }, opportunitySnapshot: { title: state.opportunity.title, organization: organization.name, questions: state.opportunity.questions }, events: [{ id: "submitted", toStatus: "SUBMITTED", createdAt: "2026-11-11T12:00:00Z" }] } : {}) };
+      state.application = { id: aid, jobContact:body.jobContact, contactConsent:body.contactConsent, opportunity: state.opportunity, status: body.action === "SUBMIT" ? "SUBMITTED" : "DRAFT", publicParticipant: body.action === "SUBMIT" && body.publicParticipant === true, version: (state.application?.version || 0) + 1, answers: body.answers, files: [], events: [], createdAt: "2026-11-11T12:00:00Z", ...(body.action === "SUBMIT" ? { submittedAt: "2026-11-11T12:00:00Z", profileSnapshot: { name: "Synthetic Applicant", headline: "Data analyst", location: {}, skills: ["Data"], interests: ["Education"], credentials: [] }, opportunitySnapshot: { title: state.opportunity.title, organization: organization.name, questions: state.opportunity.questions }, events: [{ id: "submitted", toStatus: "SUBMITTED", createdAt: "2026-11-11T12:00:00Z" }] } : {}) };
       return reply(state.application);
     }
     if (path === "/api/v1/applications/me") return reply({ items: state.application ? [state.application] : [], nextCursor: null });
@@ -140,11 +140,15 @@ test("members discover four opportunity types, save and submit an application, a
   await noOverflow(page);
   await page.screenshot({ path: `/tmp/brightway-opportunities-${testInfo.project.name}.png`, fullPage: true });
   await page.getByRole("link", { name: initialOpportunity.title, exact: true }).click();
+  await page.getByLabel(/Contact full name/).fill("Test Applicant");
+  await page.getByLabel(/Contact email/).fill("chosen@example.test");
   await page.getByLabel("Can you join our team?").selectOption("false");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Draft saved");
   await page.getByRole("checkbox").check(); await page.getByRole("button", { name: "Submit application" }).click();
   await expect(page.getByRole("heading", { name: "Application timeline" })).toBeVisible();
+  expect(state.application.jobContact.email).toBe("chosen@example.test");
+  expect(state.application.contactConsent).toBe(true);
   expect(state.application.answers[qid]).toBe(false);
   await page.getByRole("button", { name: "Withdraw application", exact: true }).click(); await page.getByRole("button", { name: "Confirm withdrawal" }).click();
   await expect(page.locator(".bw-op-section-title")).toContainText("Withdrawn"); await noOverflow(page); expect(state.errors).toEqual([]);
@@ -609,10 +613,13 @@ test("publish a vacancy without recruitment settings", async ({ page }, testInfo
 test("job applicant review is read-only and displays credential status", async ({ page }) => {
   const state = await fixture(page);
   submittedApplication(state);
+  state.application.jobContact = {name:"Test Applicant",email:"chosen@example.test",preferred:"BrightWay",messages:[]};
   await page.goto(base + "/applications");
   await expect(page.getByText("Job recruitment")).toHaveCount(0);
   await page.getByRole("button", { name: /Synthetic Applicant/ }).click();
   await expect(page.getByText("Verified credentials at submission")).toBeVisible();
+  await expect(page.getByText(/Test Applicant · chosen@example.test/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Message applicant"})).toBeEnabled();
   await expect(page.getByText("Hiring decisions are handled outside BrightWay.")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Decision" })).toHaveCount(0);
   await expect(page.getByText("Job recruitment")).toHaveCount(0);

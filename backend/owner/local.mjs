@@ -59,7 +59,7 @@ if (command === "reset") {
   process.exit(0);
 }
 if (command === "stop") { docker("stop",cfg.container); process.exit(0); }
-assert(["init","start","check"].includes(command));
+assert(["init","start","check","upgrade"].includes(command));
 if (!info.State.Running) docker("start",cfg.container);
 for (let i=0;i<90;i++) {
   try { docker("exec",cfg.container,"pg_isready","-h","127.0.0.1","-U","postgres","-d","bw_owner_demo"); break; }
@@ -81,8 +81,13 @@ Object.assign(process.env,{ PATH, HOME, TERM: TERM||"dumb", NODE_ENV:"developmen
   VIRTUAL_CAMPUS_PREVIEW_ENABLED:"true", VIRTUAL_CAMPUS_PREVIEW_ORGANIZATION_IDS:Object.values(cfg.schools).join(",") });
 const object = (bucket,key) => dir+"/objects/"+createHash("sha256").update(bucket+"\0"+key).digest("hex");
 const put = (bucket,key,data) => writeFileSync(object(bucket,key), data);
-if (fresh) {
+if (fresh || command === "upgrade") {
+  if (!fresh) assert(cfg.ready,"Existing demo must be initialized.");
   for(const args of [["generate"],["migrate","deploy"]]) execFileSync("../node_modules/.bin/prisma",args,{stdio:"inherit"});
+  if (!fresh) {
+    console.log("Local demo updated without reseeding. Run start.");
+    process.exit(0);
+  }
   const { seed } = await import("./seed.mjs");
   await seed(cfg,put);
   cfg.ready = true;

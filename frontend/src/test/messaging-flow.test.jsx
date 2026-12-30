@@ -82,3 +82,11 @@ it("global notifications retain exactly All and Unread and render platform links
   const tabs = screen.getByRole("navigation", { name: "Notification views" });
   expect(within(tabs).getAllByRole("button").map(b => b.textContent)).toEqual(["All", "Unread"]);
 });
+
+it("opens a job thread by application without starting a personal conversation", async () => {
+  const fetch = fixture(url => url.includes("/job-conversations") ? reply({items:[{id:cid,title:"Assistant",counterpart:"Demo School"}]}) : null);
+  mount("/messages");
+  await userEvent.click(screen.getByText("Job application messages"));
+  expect((await screen.findByRole("link",{name:"Assistant · Demo School"})).getAttribute("href")).toBe("/applications/"+cid);
+  expect(fetch.mock.calls.some(([url,opts])=>url.includes("/job-conversations") && opts?.method==="GET")).toBe(true);
+});

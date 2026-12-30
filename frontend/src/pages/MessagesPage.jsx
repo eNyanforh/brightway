@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { opportunitiesApi } from "../api/opportunities";
 import { messagingApi, subscribeMessaging } from "../api/messaging";
 import { memberPhotoUrl } from "../api/organization-posts";
 import { useAuth } from "../auth/useAuth";
@@ -12,6 +13,31 @@ const time = value => new Intl.DateTimeFormat("en-LR", { dateStyle: "medium", ti
 function Avatar({ person }) { return person?.photoId ? <img className="bw-message-avatar" src={memberPhotoUrl(person.username, person.photoId)} alt="" /> : <span className={`bw-message-avatar${person?.official ? " is-official" : ""}`} aria-hidden="true">{person?.official ? "B" : person?.fullName?.slice(0, 1) || "?"}</span>; }
 export default function MessagesPage() { const { account } = useAuth(); const { id } = useParams(); return <Inbox key={`${account.id}:${id || "personal"}`} organizationId={id} />; }
 export function OfficialMessagesPage() { const { staff } = useManagement(); return <Inbox key={staff.id} management />; }
+function JobInbox({ org }) {
+  const [page,setPage] = useState(null);
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState(false);
+  async function load(cursor) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await opportunitiesApi.jobInbox(org,cursor);
+      setPage(result);
+    } catch (e) { setPage(null); setError(e.message); }
+    finally { setBusy(false); }
+  }
+  return <details className="bw-message-privacy" onToggle={event=>{if(event.currentTarget.open) void load();}}>
+    <summary>Job application messages</summary>
+    {busy && <p>Loading messages…</p>}
+    {error && <p role="alert">{error}</p>}
+    {page && !busy && <>
+      {!page.items.length && <p>No conversations on this page.</p>}
+      {page.items.map(item=><p key={item.id}><Link to={org ? "/organization-workspace/"+org+"/applications?review="+item.id : "/applications/"+item.id}>
+        {item.title} · {item.counterpart}</Link></p>)}
+      {page.nextCursor && <button type="button" onClick={()=>load(page.nextCursor)}>Next conversations</button>}
+    </>}
+  </details>;
+}
 function Inbox({ organizationId, management = false }) {
   const api = useMemo(() => messagingApi(management), [management]);
   const [params, setParams] = useSearchParams(), selected = params.get("conversation") || "";
@@ -56,6 +82,7 @@ function Inbox({ organizationId, management = false }) {
     <header className="bw-messages-heading"><div><p>{management ? "BRIGHTWAY MANAGEMENT" : organizationId ? "OFFICIAL ORGANIZATION INBOX" : "YOUR CONVERSATIONS"}</p><h1>{management ? "Official messages" : "Messages"}</h1><span className="bw-messages-live" role="status">{connection}</span></div><button type="button" onClick={() => { setCompose(v => !v); }} aria-expanded={compose}><NavigationIcon name="messages" size={19} />{management ? "New official message" : "New message"}</button></header>
     {error && <p role="alert" className="bw-messages-error">{error} <button type="button" onClick={() => { void load(); setRevision(v => v + 1); }}>Refresh</button></p>}
     {compose && (management ? <OfficialComposer api={api} onSent={c => { choose(c.conversationId); void load(); }} /> : organizationId ? <p>Organizations can reply to official BrightWay conversations here. <Link to="/messages">Open your personal messages</Link> to contact your connections.</p> : <form className="bw-message-start" onSubmit={open}><label>Connected person’s username<input value={username} onChange={e => setUsername(e.target.value)} maxLength={30} required placeholder="@username" /></label><button disabled={busy} type="submit">{busy ? "Opening…" : "Start conversation"}</button><Link to="/network">Find a connection</Link></form>)}
+    {!management && <JobInbox org={organizationId}/>}
     {!management && !organizationId && preferences && <details className="bw-message-privacy"><summary>Active status & typing</summary><p>You control whether connections see your active status and typing. Active status starts off.</p>{[["showActive", "Show Active now and Last active"], ["showTyping", "Show when I’m typing"]].map(([field, label]) => <label key={field}><input type="checkbox" checked={preferences[field]} disabled={busy} onChange={async e => { const next = { ...preferences, [field]: e.target.checked }; setBusy(true); try { setPreferences(await api.setPreferences(next)); } catch (e) { setError(e.message); } finally { setBusy(false); } }} />{label}</label>)}</details>}
     <div className="bw-messages-layout"><aside className="bw-message-inbox" aria-label="Conversations">
       <div className="bw-message-inbox-header"><div><h2>Messages</h2>{inbox && <span>{inbox.items.length} conversation{inbox.items.length === 1 ? "" : "s"}</span>}</div><label className="bw-message-search"><span className="sr-only">Search conversations</span><input type="search" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search messages" aria-label="Search conversations" /><span aria-hidden="true">⌕</span></label></div>{!inbox && !error && <p className="bw-message-loading" role="status">Loading conversations…</p>}{inbox?.items.length === 0 && <div className="bw-message-empty"><NavigationIcon name="messages" size={30} /><h3>Your next conversation starts here</h3><p>{organizationId ? "Official messages from BrightWay will appear here." : "Connect with someone in Network, then start a conversation."}</p></div>}{inbox && inbox.items.length > 0 && visibleConversations.length === 0 && <div className="bw-message-empty"><h3>No conversations found</h3><p>Try a different name or keyword.</p></div>}

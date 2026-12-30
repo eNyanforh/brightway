@@ -26,7 +26,13 @@ it("applicants preserve a false answer and drafts across failures, then explicit
   const user = mount(<OpportunityDetailPage />);
   const question = await screen.findByLabelText("Can you join our team?"); await user.selectOptions(question, "false");
   expect(screen.getByRole("button", { name: "Submit application" }).disabled).toBe(true);
+  expect(screen.getByLabelText(/Contact email/).value).toBe("");
+  await user.type(screen.getByLabelText(/Contact full name/),"Private Test");
+  await user.click(screen.getByRole("checkbox"));
+  await user.type(screen.getByLabelText(/Contact email/),"chosen@example.test");
+  expect(screen.getByRole("checkbox").checked).toBe(false);
   await user.click(screen.getByRole("checkbox")); await user.click(screen.getByRole("button", { name: "Submit application" }));
+  expect(writes[0]).toMatchObject({contactConsent:true,jobContact:{name:"Private Test",email:"chosen@example.test",phone:"",preferred:""}});
   await screen.findByRole("alert"); expect(question.value).toBe("false"); expect(writes[0]).toMatchObject({ shareProfile: true, expectedVersion: 0, expectedOpportunityVersion: 2, answers: { [qid]: false } });
   fail = false; await user.click(screen.getByRole("button", { name: "Submit application" }));
   await screen.findByRole("heading", { name: "Application timeline" }); expect(screen.queryByRole("button", { name: "Submit application" })).toBeNull();
