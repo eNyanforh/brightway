@@ -19,7 +19,7 @@
   "overrides": {
     "deepmerge-ts": "8.0.2",
     "mysql2": "3.25.0",
-    "minimatch": "11.0.22",
+    "minimatch": "11.0.25",
     "effect": "3.22.1",
     "cross-spawn": "7.1.1",
     "parse5": "8.1.1",

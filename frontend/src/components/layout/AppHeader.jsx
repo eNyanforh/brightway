@@ -29,6 +29,13 @@ export default function AppHeader({
   const routeKey = location.pathname + location.search;
   const [searchDraft, setSearchDraft] = useState({ routeKey, value: currentQuery });
   const searchValue = searchDraft.routeKey === routeKey ? searchDraft.value : currentQuery;
+  const [compactSearch, setCompactSearch] = useState(() => window.matchMedia?.("(max-width: 754px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 754px)");
+    const resize = () => setCompactSearch(media.matches);
+    media?.addEventListener?.("change", resize);
+    return () => media?.removeEventListener?.("change", resize);
+  }, []);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionPending, setSuggestionPending] = useState(false);
@@ -141,7 +148,7 @@ export default function AppHeader({
               <NavigationIcon name="search" size={19} />
               <input ref={inputRef} name="q" type="search" autoComplete="off"
                 aria-label="Search BrightWay content and people"
-                placeholder="Search"
+                placeholder={compactSearch ? "Search" : "Search BrightWay"}
                 enterKeyHint="search"
                 value={searchValue} minLength={2} maxLength={80}
                 onChange={event => { setSearchDraft({ routeKey, value: event.target.value }); setSuggestions([]);

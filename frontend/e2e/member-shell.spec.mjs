@@ -34,7 +34,7 @@ test("member shell reflows without duplicate controls or covered actions", async
   const widths = isMobile
     ? [320, 369, 370, 371, 375, 390, 429, 430, 431, 640, 699, 700]
     : [
-        701, 768, 844, 979, 980, 981, 1024, 1149, 1150, 1151, 1239, 1240, 1241, 1280, 1440, 1599, 1600, 1601,
+        701, 753, 754, 755, 768, 844, 979, 980, 981, 1024, 1149, 1150, 1151, 1239, 1240, 1241, 1280, 1440, 1599, 1600, 1601,
         1920,
       ];
   for (const width of widths) {
@@ -42,6 +42,7 @@ test("member shell reflows without duplicate controls or covered actions", async
       width,
       height: width === 320 ? 225 : width === 640 || width === 844 ? 390 : 900,
     });
+    await expect(input).toHaveAttribute("placeholder", width <= 754 ? "Search" : "Search BrightWay");
     const issues = await page.evaluate(() => {
       const problems = [];
       if (document.documentElement.scrollWidth > innerWidth) problems.push("overflow");
