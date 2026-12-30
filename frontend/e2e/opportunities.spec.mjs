@@ -538,9 +538,12 @@ test("organization publishers can publish scholarship awards with required docum
   await noOverflow(page);
 });
 
-test("publish a vacancy, review it read-only, then send a separate Event decision", async ({ page }, testInfo) => {
-  const state = await fixture(page);
+function submittedApplication(state) {
   state.application = { id: aid, opportunity: state.opportunity, status: "SUBMITTED", version: 1, answers: { [qid]: false }, files: [], events: [], submittedAt: "2026-11-11T12:00:00Z", profileSnapshot: { name: "Synthetic Applicant", headline: "Data analyst", location: {}, skills: ["Data"], interests: ["Education"], credentials: [] }, opportunitySnapshot: { title: state.opportunity.title, organization: organization.name, questions: state.opportunity.questions } };
+}
+
+test("publish a vacancy without recruitment settings", async ({ page }, testInfo) => {
+  const state = await fixture(page);
   await page.goto(base + "/opportunities");
   await page.getByRole("button", { name: "+ Create opportunity" }).click();
   const editor = page.getByRole("dialog");
@@ -599,17 +602,28 @@ test("publish a vacancy, review it read-only, then send a separate Event decisio
   await expect(editor).toHaveCount(0);
   expectInternalApplication(state.drafts[0]);
   page.once("dialog", d => d.accept()); await page.getByRole("button", { name: "Publish", exact: true }).click(); await expect(page.locator(".bw-op-managed-card")).toContainText("Published");
-  await noOverflow(page); await page.goto(base + "/applications");
+  await noOverflow(page);
+  expect(state.errors).toEqual([]);
+});
+
+test("job applicant review is read-only and displays credential status", async ({ page }) => {
+  const state = await fixture(page);
+  submittedApplication(state);
+  await page.goto(base + "/applications");
+  await expect(page.getByText("Job recruitment")).toHaveCount(0);
   await page.getByRole("button", { name: /Synthetic Applicant/ }).click();
   await expect(page.getByText("Verified credentials at submission")).toBeVisible();
   await expect(page.getByText("Hiring decisions are handled outside BrightWay.")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Decision" })).toHaveCount(0);
   await expect(page.getByText("Job recruitment")).toHaveCount(0);
   await noOverflow(page);
-  // Exercise the retained decision flow on an Event, separate from job intake.
+  expect(state.errors).toEqual([]);
+});
+
+test("send an Event decision and check unread notifications", async ({ page }, testInfo) => {
+  const state = await fixture(page);
   state.opportunity = { ...initialOpportunity, type: "EVENT", title: "Community workshop" };
-  state.application = { ...state.application, opportunity: state.opportunity,
-    opportunitySnapshot: { ...state.application.opportunitySnapshot, title: state.opportunity.title } };
+  submittedApplication(state);
   await page.goto(base + "/applications");
   await page.getByRole("button", { name: /Synthetic Applicant/ }).click();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("SHORTLISTED"); await page.getByLabel("Message to applicant").fill("Please prepare for an interview.");
