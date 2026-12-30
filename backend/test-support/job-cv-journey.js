@@ -57,14 +57,17 @@ export async function jobCVJourney({ db, now, org, owner, applicant, vacancy, pe
   });
 
   const submitted = await service.application(applicant.actor, draft.id);
-  assert.equal(submitted.jobStage, "RECEIVED");
+  assert.equal(submitted.status, "SUBMITTED");
+  assert.equal(submitted.jobStage, undefined);
+  assert.equal(service.hiringAction, undefined);
   assert.equal(submitted.files.length, 1);
   const user = await person("cvreview", true);
   const membership = await db.organizationMembership.create({ data: {
     organizationId: org.id, accountId: user.id, role: "STAFF", permissions: ["organization.applications.review"],
   } });
-  const board = await service.recruitmentBoard(owner.actor, org.id, vacancy.id);
-  await service.saveJobTeam(owner.actor, org.id, vacancy.id, {
+  const fixture = createOpportunityService({ prisma: db, now, storage, postMvpRegression: true });
+  const board = await fixture.recruitmentBoard(owner.actor, org.id, vacancy.id);
+  await fixture.saveJobTeam(owner.actor, org.id, vacancy.id, {
     expectedVersion: board.version, assignments: [{ membershipId: membership.id, role: "SCREENING_REVIEWER" }],
   });
 
@@ -80,6 +83,9 @@ export async function jobCVJourney({ db, now, org, owner, applicant, vacancy, pe
     },
   } });
   await visit({ db, now, org, service: reviewing, user, role: "STAFF", application: submitted, signIn: true, width }, async page => {
+    await page.getByText("Hiring decisions are handled outside BrightWay.").waitFor();
+    assert.equal(await page.locator(".bw-hiring").count(), 0);
+    assert.equal(await page.getByText("Job recruitment", { exact: true }).count(), 0);
     const href = await page.getByRole("link", { name: /Download attachment/ }).getAttribute("href");
     const url = new URL(href, page.url()).href;
     const response = await page.request.get(url);

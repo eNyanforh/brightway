@@ -68,22 +68,24 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
   router.put(path+"/competition-buffer",write,respond((r,a)=>opportunities.competitionBuffer(a,r.params.organizationId,r.body)));
   router.get(path+"/competitions/:id",read,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id,undefined,r.query.before)));
   router.post(path+"/competitions/:id",write,respond((r,a)=>opportunities.competition(a,r.params.organizationId,r.params.id,r.body)));
-  router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId,null,r.query)));
-  router.get("/applications/me/:id/hiring",read,respond((r,a)=>opportunities.hiringList(a,null,r.params.id)));
-  for(const prefix of [path,""]){
-    router.post(prefix+"/applications/me/:id/hiring",write,respond((r,a)=>opportunities.hiringAction(a,r.params.organizationId,r.params.id,r.body)));
-    router.get(prefix+"/applications/me/:id/calendar/:round",read,async(req,res,next)=>{
-      try{
-        const data=await opportunities.hiringCalendar(actor(req),req.params.organizationId,req.params.id,req.params.round);
-        res.set({"Content-Type":"text/calendar; charset=utf-8","Content-Disposition":"attachment; filename=interview.ics"}).send(data);
-      }catch(e){next(e.status?e:fail(503,"Calendar unavailable."));}
-    });
-    router.get(prefix+"/applications/me/:id/hiring/:doc",read,async(req,res,next)=>{
-      try{
-        const pdf=await opportunities.hiringFile(actor(req),req.params.organizationId,req.params.id,req.params.doc);
-        res.set({"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=employment-offer.pdf","X-Content-Type-Options":"nosniff"}).send(pdf);
-      }catch(e){next(e.status?e:fail(503,"Offer unavailable."));}
-    });
+  if (nodeEnv === "test" && opportunities.hiringAction) {
+    router.get(path+"/hiring",read,respond((r,a)=>opportunities.hiringList(a,r.params.organizationId,null,r.query)));
+    router.get("/applications/me/:id/hiring",read,respond((r,a)=>opportunities.hiringList(a,null,r.params.id)));
+    for(const prefix of [path,""]){
+      router.post(prefix+"/applications/me/:id/hiring",write,respond((r,a)=>opportunities.hiringAction(a,r.params.organizationId,r.params.id,r.body)));
+      router.get(prefix+"/applications/me/:id/calendar/:round",read,async(req,res,next)=>{
+        try{
+          const data=await opportunities.hiringCalendar(actor(req),req.params.organizationId,req.params.id,req.params.round);
+          res.set({"Content-Type":"text/calendar; charset=utf-8","Content-Disposition":"attachment; filename=interview.ics"}).send(data);
+        }catch(e){next(e.status?e:fail(503,"Calendar unavailable."));}
+      });
+      router.get(prefix+"/applications/me/:id/hiring/:doc",read,async(req,res,next)=>{
+        try{
+          const pdf=await opportunities.hiringFile(actor(req),req.params.organizationId,req.params.id,req.params.doc);
+          res.set({"Content-Type":"application/pdf","Content-Disposition":"attachment; filename=employment-offer.pdf","X-Content-Type-Options":"nosniff"}).send(pdf);
+        }catch(e){next(e.status?e:fail(503,"Offer unavailable."));}
+      });
+    }
   }
   router.get(path + "/opportunities", read, respond((r, a) => opportunities.list(a, r.params.organizationId, r.query)));
   router.get("/job-application-profile", read, respond((r,a) => opportunities.applicationProfile(a)));
@@ -107,10 +109,12 @@ export function createOpportunityRoutes({ opportunities, sessions, clientUrl, no
     respond((r, a) => opportunities.uploadChallengeAsset(a, r.params.organizationId, r.query, r.body, r.get("Content-Type")), 201));
   router.patch(path + "/opportunities/:id", write, respond((r, a) => opportunities.edit(a, r.params.organizationId, r.params.id, r.body)));
   router.put(path + "/opportunities/:id/status", write, respond((r, a) => opportunities.setStatus(a, r.params.organizationId, r.params.id, r.body)));
-  router.get(path + "/recruitment", read, respond((r, a) => opportunities.vacancies(a, r.params.organizationId, r.query)));
-  router.get(path + "/recruitment/:id", read, respond((r, a) => opportunities.recruitmentBoard(a, r.params.organizationId, r.params.id)));
-  router.put(path + "/recruitment/:id", write, respond((r, a) => opportunities.saveJobTeam(a, r.params.organizationId, r.params.id, r.body)));
-  router.post(path + "/applications/:applicationId/recruitment", write, respond((r, a) => opportunities.jobAction(a, r.params.organizationId, r.params.applicationId, r.body)));
+  if (nodeEnv === "test" && opportunities.hiringAction) {
+    router.get(path + "/recruitment", read, respond((r, a) => opportunities.vacancies(a, r.params.organizationId, r.query)));
+    router.get(path + "/recruitment/:id", read, respond((r, a) => opportunities.recruitmentBoard(a, r.params.organizationId, r.params.id)));
+    router.put(path + "/recruitment/:id", write, respond((r, a) => opportunities.saveJobTeam(a, r.params.organizationId, r.params.id, r.body)));
+    router.post(path + "/applications/:applicationId/recruitment", write, respond((r, a) => opportunities.jobAction(a, r.params.organizationId, r.params.applicationId, r.body)));
+  }
   router.get(path + "/applications", read, respond((r, a) => opportunities.reviewList(a, r.params.organizationId, r.query)));
   router.get(path + "/scholarships", read, respond((r, a) => opportunities.scholarshipDashboard(a, r.params.organizationId, r.query)));
   router.get(path + "/scholarships/:opportunityId/selection", read, respond((r, a) => opportunities.scholarshipRanking(a, r.params.organizationId, r.params.opportunityId, r.query)));

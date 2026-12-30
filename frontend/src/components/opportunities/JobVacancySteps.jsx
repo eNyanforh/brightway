@@ -214,12 +214,6 @@ export default function JobVacancySteps({ draft, field, step, questions, locked,
       <Group title="Screening Questions" hint="Only job-related questions should be asked. No external application links.">
         {questions}
       </Group>
-      <Group title="Recruitment Settings" hint="Review and final selection are the standard workflow. Detailed team assignments belong in vacancy management.">
-        <div className="bw-op-detail-choices">{["APPLICATION_REVIEW","SHORTLISTING","ASSESSMENT","INTERVIEW","FINAL_SELECTION"].map(x=>
-          <label key={x} className="bw-op-checkbox"><input type="checkbox"
-            checked={values(data.recruitmentStages).includes(x)} onChange={e=>set("recruitmentStages",e.target.checked ? [...values(data.recruitmentStages),x] : values(data.recruitmentStages).filter(v=>v!==x))}/>{human(x)}</label>)}</div>
-        <label>Target Hiring Date (optional)<input type="date" value={data.hiringDate || ""} onChange={e=>set("hiringDate",e.target.value||undefined)}/></label>
-      </Group>
     </Advanced>
   </>;
 

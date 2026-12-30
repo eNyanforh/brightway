@@ -1,5 +1,7 @@
 # Change requests
 
+**A07 · approved by project owner 30 December 2026 · Jobs only.** Master §§13, 16, 28.2 and S06.01, S06.03–06. Replace employer recruitment processing with vacancy publication, internal application and private review. No additional infrastructure, migrations or new grants. Preserve legacy data. Test receipt, duplicate denial, withdrawal, closing, applicant isolation, staff access, disabled routes and retained categories. See [architecture](ARCHITECTURE_DECISIONS.md) and [PR 246](https://github.com/eNyanforh/brightway/pull/246) for the implementation SHA, results and recovery point.
+
 No expansion approved by the freeze directive. Before a scope change record requester, date, affected requirement and master section, current behavior, proposed behavior, privacy and migration effects, cost, test and rollback plan, owner disposition and effective SHA. Add approved exceptions to ARCHITECTURE_DECISIONS.md and update the matrix. Defer other proposals.
 
 | Request | Disposition |

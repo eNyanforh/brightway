@@ -31,7 +31,7 @@ export default function OpportunityExtendedDetails({ opportunity }) {
       ["Vacancies", d.vacancies], ["Minimum education", d.education ? human(d.education) + (d.fieldsOfStudy?.filter(Boolean).length ? " in " + d.fieldsOfStudy.filter(Boolean).join(", ") : "") : null],
       ["Minimum experience", d.experienceMonths != null ? d.experienceMonths + " months" : null],
       ["Expected start", d.startDate], ["Country", d.country], ["County/State", d.region], ["City", d.city],
-      ["Work address", d.address], ["Hiring date", d.hiringDate],
+      ["Work address", d.address],
     ]}/>
     <List heading="Mandatory eligibility questions" items={d.eligibilityQuestions}/>
     <List heading="Preferred eligibility questions" items={d.preferredQuestions}/>
@@ -45,7 +45,6 @@ export default function OpportunityExtendedDetails({ opportunity }) {
     <List heading="Language proficiency" items={d.proficiency?.map(r=>r.language+" · "+r.level+(r.preferred?" · preferred":" · mandatory"))}/>
     <List heading="Languages" items={d.languages}/>
     <List heading="Benefits" items={d.benefits}/>
-    <List heading="Recruitment stages" items={(d.recruitmentStages || []).map(human)}/>
     <List heading="Required application documents" items={documents}/>
   </section>;
   return <section className="bw-op-surface bw-op-extended-details">

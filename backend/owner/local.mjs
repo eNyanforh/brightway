@@ -116,7 +116,6 @@ S3Client.prototype.send = async function(command) {
 const { default:app } = await import("../src/app.js");
 if(command==="start"){
   const { prisma } = await import("../src/config/database.js");
-  const { processHiring } = await import("../src/modules/opportunities/hiring.js");
   const { processCompetitions } = await import("../src/modules/opportunities/competition.js");
   const { reconcileChallengeUploads } = await import("../src/modules/opportunities/challenge-cleanup.js");
   const { createApplicationStorage } = await import("../src/modules/opportunities/opportunity.storage.js");
@@ -127,7 +126,6 @@ if(command==="start"){
     if(busy)return;
     busy=true;
     try{
-      await processHiring(prisma);
       await processCompetitions(prisma);
       await reconcileChallengeUploads(prisma,createApplicationStorage());
       if(Date.now()>=nextBilling){

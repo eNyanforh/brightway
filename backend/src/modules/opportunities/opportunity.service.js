@@ -2,6 +2,7 @@ import { participation } from "./participation.js";
 import { requeueChallengeUpload } from "./challenge-cleanup.js";
 import {validateCompetition,instant} from "../../../../shared/competition.mjs";
 import {competitions,record,entry,requireManager,hosts} from "./competition.js";
+import { intakeOnly, intakeFilter } from "./job-intake.js";
 import { hiring } from "./hiring.js";
 import { jobCriteria, jobIssue } from "../../../../shared/job-eligibility.mjs";
 import { recruitment, vacancyScope } from "./job-recruitment.js";
@@ -40,7 +41,9 @@ const unavailable = () => fail(404, "This opportunity or application is unavaila
 const id = value => input.parse(input.identifier, value);
 const day = now => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
-export function createOpportunityService({ prisma, storage, imageStorage = null, now = () => new Date(), processFile = processEvidence, processImage = processPhoto, processBackground = processCoverPhoto }) {
+export function createOpportunityService({ postMvpRegression = false, prisma, storage, imageStorage = null, now = () => new Date(), processFile = processEvidence, processImage = processPhoto, processBackground = processCoverPhoto }) {
+  // No request, account, deployment setting or production route can enable recruitment.
+  const advanced = postMvpRegression === true && Boolean(process.env.NODE_TEST_CONTEXT);
   async function transaction(work) {
     try { return await prisma.$transaction(work, { timeout: 15000 }); }
     catch (error) { if (["P2002", "P2034"].includes(error.code)) throw conflict(); throw error; }
@@ -111,7 +114,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       row.canConfirmInterview = row.status === "SHORTLISTED" && !row.awardStage && !row.interview.confirmedAt &&
         !["CANCELLED", "REMOVED"].includes(row.opportunity.status) && Date.parse(row.interview.startsAt) > +now();
     // System expiry has no account actor. Project only the public outcome.
-    if (row.jobStage === "OFFER_DECLINED") {
+    if (advanced && row.jobStage === "OFFER_DECLINED") {
       const expiry = await db.hiringRecord.findFirst({ where: { applicationId, action: "EXPIRE" },
         select: { id: true, createdAt: true } });
       if (expiry) row.events.push({ ...expiry, systemAction: "EXPIRE", feedback: "Employment offer expired." });
@@ -186,6 +189,10 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   // All Challenges accept applications natively on BrightWay. The stored
   // legacy work-mode/location fields cannot redirect someone to an external site.
   function prepareOpportunity(data) {
+    if (!advanced && data.type === "JOB" && data.details) {
+      delete data.details.recruitmentStages;
+      delete data.details.hiringDate;
+    }
     if (data.type !== "CHALLENGE" && data.details?.competition) throw fail(400,"Invalid competition type.");
     if (data.type !== "CHALLENGE") return {
       ...data, jobDetails: data.type === "JOB" ? data.jobDetails : null, details: ["JOB", "SCHOLARSHIP"].includes(data.type) ? data.details : {}, prizes: [], sponsorLogoIds: [], backgroundAssetId: null,
@@ -387,6 +394,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   async function reviewProjection(db, actor, orgId, app) {
     const { applicantId, interviewAssessment, ...result } = app;
     if (app.opportunity.type === "JOB") {
+      if (!advanced) return { ...result, canReview: false };
       const member = await reviewerMembership(db, actor, orgId);
       return { ...result, canReview: false, recruitment: await jobs.project(db, member, app) };
     }
@@ -424,12 +432,12 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
   }
   const jobs = recruitment({ now, organizationWork, reviewerMembership, eligibleReviewer, review: REVIEW,
     lockOpportunity, audit, reviewedApplication, reviewProjection, page });
-  return {
-    ...jobs.methods,
+  const service = {
+    ...(advanced ? jobs.methods : {}),
     ...competitions({organizationWork,lockOpportunity,audit,now}),
     ...participation({profileSnapshot,validatePublishedChallengePosts,organizationWork,ownerWork,lockOrganization,lockOpportunity,opportunity,now,storage,processFile,publicOrganization,
       requeueUpload: uploadId => transaction(db => requeueChallengeUpload(db, uploadId, now()))}),
-    ...hiring({organizationWork,ownerWork,reviewerMembership,lockOrganization,lockOpportunity,audit,now}),
+    ...(advanced ? hiring({organizationWork,ownerWork,reviewerMembership,lockOrganization,lockOpportunity,audit,now}) : {}),
     applicationProfile: actor => ownerWork(actor, db => profileSnapshot(db, actor)),
     listSearches: actor => ownerWork(actor, db => db.jobSearch.findMany({
       where: { accountId: actor.accountId }, orderBy: { createdAt: "desc" },
@@ -970,12 +978,14 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
     },
     async reviewList(actor, organizationId, query) {
       const q = input.parse(input.reviewListInput, query);
+      if (!advanced && q.jobStage) throw fail(400, "Filter by application status instead.");
       return organizationWork(actor, organizationId, REVIEW, async (db, orgId) => {
         const member = await reviewerMembership(db, actor, orgId);
         return page(db, "opportunityApplication", { submittedAt: { not: null }, opportunity: { organizationId: orgId }, ...reviewerScope(member),
           ...(q.name ? { profileSnapshot: { path: ["name"], string_contains: q.name, mode: "insensitive" } } : {}),
           ...(q.jobStage ? { jobStage: q.jobStage } : {}),
-          ...(q.opportunityId ? { opportunityId: q.opportunityId } : {}), ...(q.status ? { status: q.status } : {}) }, q.cursor, { ...applicationSelect, interview: false, offerLetter: false });
+          ...(q.opportunityId ? { opportunityId: q.opportunityId } : {}),
+          ...(advanced && q.status !== "CLOSED" ? (q.status ? { status: q.status } : {}) : intakeFilter(q.status, now())) }, q.cursor, { ...applicationSelect, interview: false, offerLetter: false });
       });
     },
     async reviewDetail(actor, organizationId, applicationId) {
@@ -1122,7 +1132,7 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
         if (current.version !== data.expectedVersion) throw conflict();
         if(current.opportunity.details?.competition && (current.consentRevision!==current.opportunity.competitionRevision||current.opportunity.status==="PAUSED"))throw fail(409,"Wait for publication and participant consent to the revised competition terms.");
         if(current.opportunity.details?.competition && ["SELECTED","NOT_SELECTED"].includes(data.status)&&(await reviewerMembership(db,actor,orgId)).role!=="PRIMARY_ADMIN")throw fail(403,"Only the primary administrator may issue a final decision.");
-        if (current.opportunity.type === "JOB") throw fail(409, "Use the recruitment workflow for this job.");
+        if (current.opportunity.type === "JOB") throw fail(409, "Employers handle hiring decisions outside BrightWay.");
         if (!input.applicationTransitions[current.status].includes(data.status)) throw fail(409, "This application cannot move to that status.");
         if (["CANCELLED", "REMOVED"].includes(current.opportunity.status)) throw fail(409, "This opportunity is no longer available for review.");
         if (current.opportunity.type === "SCHOLARSHIP") {
@@ -1196,4 +1206,5 @@ export function createOpportunityService({ prisma, storage, imageStorage = null,
       return { bytes, contentType: file.contentType };
     },
   };
+  return advanced ? service : intakeOnly(service, now);
 }

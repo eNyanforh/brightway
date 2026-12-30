@@ -1,5 +1,7 @@
 # MVP requirements and evidence ledger
 
+**A07 amendment · 30 December 2026.** S06.01 and S06.03–06 cover the simplified Jobs flow below. Existing counts describe the last verified baseline. No additional acceptance credit. See [PR #246](https://github.com/eNyanforh/brightway/pull/246) for exact revision, CI and open gates. Test coverage includes job-intake.test.js, opportunities.database.test.js, job-cv-journey.js, opportunities-flow.test.jsx and opportunities.spec.mjs. Deferred recruitment regressions do not grant MVP verification.
+
 [Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. Approval changes policy status only. It earns no implementation or acceptance credit.
 
 Baseline fa64112064043bbd70beaa5aaed4d5ad37048de6 with scoped deltas from 57e11e0 and 03de081, assessed 28 December 2026. See draft [PR #246](https://github.com/eNyanforh/brightway/pull/246) for exact latest candidate results. Do not carry a passing run to a later revision.
@@ -120,12 +122,12 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 | S05.04 | S05 | Build People, Organization, Opportunity and Program discovery/search foundations. | V | global-journey.js. One applicant finds the person, organization, published Event and program. Suspension removes public listings and blocking removes the person |
 | S05.05 | S05 | Use deterministic weighted recommendations first; machine learning is not required for MVP. | V | network.database verifies combined score, career, skills, interests, tie order, blocks and durable one-way dismissal. network.http and people-suggestions.spec.mjs cover identity, origin and both layouts. |
 | S05.06 | S05 | Enforce all visibility, block and verification rules in backend queries. | V | organization-staff.database and manual-identity-review.database check blocked reads, saved posts, withdrawn content, photo access and copied management actions after membership revocation. |
-| S06.01 | S06 | Build Jobs, Scholarships, Challenges and Events. | V | opportunities.spec.mjs exercises four editors. opportunities.database checks persisted listings and applications. organization-journey.mjs links Event publication to review and selection. |
+| S06.01 | S06 | Publish and close Job vacancies under A07. Retain Scholarships, Challenges and Events. | V | opportunities.spec.mjs exercises four editors. opportunities.database checks persisted listings and applications. organization-journey.mjs links Event publication to review and selection. |
 | S06.02 | S06 | Give every Opportunity type its locked unique gradient card identity. | V | Computed gradients for all four types on Explore and directory, mocked desktop and mobile listings |
 | S06.03 | S06 | Build organization-defined questions and the internal Apply/Participate/Register flows. | V | opportunities.database and global-journey.js. Internal submissions, missing required answer rejection, private Event answer review, Challenge opt-in and upload checks |
 | S06.04 | S06 | Do not implement external application URLs or redirects. | V | opportunities.spec.mjs checks outbound drafts from all four editors. opportunities.database rejects external application and redirect fields on every type without persistence. |
-| S06.05 | S06 | Build applicant status tracking and organization review permissions. | V | global-journey.js verifies Event selection, notification target and reviewer revocation |
-| S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. | V | global-journey.js verifies Event draft privacy, unrelated reviewer and foreign organization denial |
+| S06.05 | S06 | Track Jobs as Submitted, Withdrawn or Closed after submission. Keep employer review read-only with verified credential snapshots. Retain other categories’ decisions. | V | global-journey.js verifies Event selection, notification target and reviewer revocation |
+| S06.06 | S06 | Keep applications private to the applicant and authorized organization staff. Deny Job recruitment routes and exclude private verification evidence. | V | global-journey.js verifies Event draft privacy, unrelated reviewer and foreign organization denial |
 | S07.01 | S07 | Build global education/training Programs and Admission Cycles. | V | SQL program lifecycle and admission windows |
 | S07.02 | S07 | Build Learning > Discover for institutions, programs and open admissions. | V | discovery-stream.js checks institution, program and open cycle IDs through the three authenticated Discover queries, alongside directory and Event discovery. |
 | S07.03 | S07 | Support global country/location filtering. | V | Ghana and Liberia filter fixtures |
@@ -216,3 +218,4 @@ Join each row by scope. Snn.mm means sprint nn, bullet mm. DG and IF reference d
 - M32.19 → S13.06 S12.01 · Sensitive Admin and billing actions are auditable.
 - M32.20 → S01.02 · Username changing is absent from the MVP.
 - M32.21 → S01.03 · 2FA is present in the MVP.
+

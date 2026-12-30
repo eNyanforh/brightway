@@ -1,5 +1,13 @@
 # Decision history
 
+## A07 · Job applications · owner approved 30 December 2026
+
+This amendment supersedes earlier recruitment behavior for Jobs only. Organizations publish and close vacancies. People apply internally once, receive a receipt, track their submission and may withdraw. Authorized staff can read answers, submitted files and the consented snapshot of verified credentials. The separate public profile follows its own access rules. Verification evidence and private review notes stay private. Maintain tenant, membership, vacancy assignment, conflict, session, MFA and file reauthorization checks.
+
+Draft remains a pre-submission state. Show submitted Jobs as Submitted while active and Closed when the deadline passes or the vacancy closes, is cancelled or removed. Withdrawal takes precedence. Closure says nothing about employment. Do not infer an employer decision from an old pipeline stage. Retain immutable events, audit records, existing notices and terminal withdrawal protections. No migration or historical rewrite.
+
+No MVP recruitment actions, calendar, interview or offer documents, hiring reports or scheduled hiring work. The deferred regression fixture runs only in automated tests. Scholarships, Challenges, Events and admissions retain their own decisions. See [deferred work](POST_MVP_BACKLOG.md). Recovery checkpoint aad1a2bfb5fb7658fc0ace4bbe99aa1a07313baf predates this restriction. Use it only in an isolated rehearsal because running it can restart historical hiring work. Prefer a forward fix preserving A07.
+
 | ID | Authority and effect |
 |---|---|
 | A01 | Owner supplied the original master and sprint plan on 28 December 2026. These replace the interim missing-source assumption in earlier checkpoints and resolve source availability in D01. Original sections 24–28 describe domain boundaries, representative endpoints, navigation, real-time behavior and transitions. Preserve behavior even when internal names differ. |
@@ -28,3 +36,4 @@
 - D15 B · Preview — Design an isolated Campus preview for approved institutions, allowlisted synthetic accounts, verified staff, secure sessions, tenant separation, restricted network, audit and emergency shutdown.
 
 Follow the register's phased restrictions and [release gates](RELEASE_GATES.md). Record any subsequent exception with source, affected IDs, risk, tests and rollback before implementation.
+

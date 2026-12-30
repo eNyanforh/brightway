@@ -1,5 +1,7 @@
 # Deferred work
 
+- **Jobs A07** — Retain team configuration, screening, private notes, shortlists, interviews, panels, scoring, calendar, offers, approval, hiring, reports and reminders as deferred code and historical data. Reintroduction needs a new owner decision, role review, historical case and overdue reminder reconciliation, and full regression. No runtime switch is approved.
+
 [Owner decisions D01–D15](../development/virtual-campus/OWNER_DECISIONS.md) approved 28 December 2026. D02–06 describe future academic capabilities. Retain written assessments and manual academic decisions until the specified gates are met.
 
 Master §31 and sprint discipline p. 7 defer the following scope.

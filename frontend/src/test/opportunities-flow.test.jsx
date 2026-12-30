@@ -55,7 +55,7 @@ it("opportunity discovery exposes four filters and uses live on-platform links",
 });
 it("reviewers keep feedback after a conflict and clear private applications when access is revoked", async () => {
   let denied = false;
-  const submitted = { ...app, status: "SUBMITTED", canReview: true, submittedAt: "2030-01-15T12:00:00Z", profileSnapshot: { name: "Synthetic Applicant", skills: [], interests: [] }, opportunitySnapshot: { title: opp.title, questions: opp.questions } };
+  const submitted = { ...app, opportunity: { ...opp, type: "EVENT" }, status: "SUBMITTED", canReview: true, submittedAt: "2030-01-15T12:00:00Z", profileSnapshot: { name: "Synthetic Applicant", skills: [], interests: [] }, opportunitySnapshot: { title: opp.title, questions: opp.questions } };
   vi.stubGlobal("fetch", vi.fn((url, options) => {
     if (denied) return reply("Organization access revoked", 403);
     if (options?.method === "PUT") return reply("Another reviewer changed this application", 409);
@@ -416,4 +416,18 @@ it("does not export a scholarship report cached before revocation", async () => 
     await screen.findByText("Permission removed");
     expect(download).not.toHaveBeenCalled();
   } finally { download.mockRestore(); }
+});
+
+it("shows verified job credentials without decision controls, even on old hiring links", async () => {
+  const submitted = { ...app, status: "SUBMITTED", canReview: true, submittedAt: "2030-01-15T12:00:00Z",
+    profileSnapshot: { name: "Sample Member", credentials: [{ id: "credential", title: "Diploma", organization: "School", verifiedBy: "Issuer" }] },
+    opportunitySnapshot: { title: opp.title, questions: opp.questions } };
+  const fetch = vi.fn(url => reply(url.includes("/applications/" + app.id) ? submitted : { items: [submitted] }));
+  vi.stubGlobal("fetch", fetch);
+  const user = mount(<OrganizationApplications organization={org} role="PRIMARY_ADMIN" />, "/test?hiring=" + app.id);
+  await user.click(await screen.findByRole("button", { name: /Sample Member/ }));
+  expect(screen.getByText("Diploma · School · Verified by Issuer")).toBeTruthy();
+  expect(screen.queryByLabelText("Decision")).toBeNull();
+  expect(screen.queryByText("Job recruitment")).toBeNull();
+  expect(fetch.mock.calls.some(([url]) => /\/(hiring|recruitment)/.test(url))).toBe(false);
 });

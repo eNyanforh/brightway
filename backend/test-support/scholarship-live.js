@@ -78,7 +78,8 @@ export async function visit({ db, now, service, user, org, role, application, de
     app.use((error, req, res, next) => {
       res.status(error.status || 500).json({ success: false, message: error.message });
     });
-    vite = await createServer({ cacheDir, root: fileURLToPath(new URL("../../frontend", import.meta.url)),
+    vite = await createServer({ cacheDir,
+      mode: service.hiringAction ? "post-mvp-regression" : "development", root: fileURLToPath(new URL("../../frontend", import.meta.url)),
       appType: "custom", server: { middlewareMode: true, hmr: false, ws: { server } } });
     const fixture = { destination, signIn, account: { id: user.id }, org: { id: org.id, name: "Test institute", verifiedAt: now(), type: org.type }, role, application: application.id };
     app.get("/", async (req, res) => res.send(await vite.transformIndexHtml("/", `<!doctype html>

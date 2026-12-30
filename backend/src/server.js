@@ -3,7 +3,6 @@ import { createBillingService } from "./modules/billing/billing.service.js";
 import { reconcileChallengeUploads } from "./modules/opportunities/challenge-cleanup.js";
 import { createApplicationStorage } from "./modules/opportunities/opportunity.storage.js";
 import {processCompetitions} from "./modules/opportunities/competition.js";
-import { processHiring } from "./modules/opportunities/hiring.js";
 
 import app from "./app.js";
 import { env } from "./config/env.js";
@@ -24,7 +23,7 @@ const server = app.listen(env.PORT, () => {
  * Close the HTTP server and disconnect Prisma.
  */
 async function shutdown(signal) {
-  clearInterval(hiringTimer);
+  clearInterval(reminderTimer);
   console.log(`${signal} received. Shutting down...`);
 
   server.close(async (error) => {
@@ -77,12 +76,10 @@ async function reminders(){
       console.error("Campus billing reminder sweep unavailable. Retrying next minute.");
     }
   }
-  try{await processHiring(prisma);}
-  catch{console.error("Recruitment reminder sweep failed. Retrying next minute.");}
   try{await processCompetitions(prisma);}
   catch{console.error("Competition reminder sweep failed. Retrying next minute.");}
   finally{running=false;}
 }
-const hiringTimer=setInterval(reminders,60000);
-hiringTimer.unref();
+const reminderTimer=setInterval(reminders,60000);
+reminderTimer.unref();
 void reminders();

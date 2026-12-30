@@ -72,8 +72,6 @@ export default function DedicatedOpportunityFields({ type, details, onChange, se
       {input("Application limit (optional)", "applicationLimit", { type: "number", min: 1 })}
     </Section>}
     {(section === "all" || section === 5) && <Section title="5. Recruitment and selection">
-      {multiple("Recruitment stages", "recruitmentStages", ["APPLICATION_REVIEW", "SHORTLISTING", "ASSESSMENT", "INTERVIEW", "FINAL_SELECTION"])}
-      {input("Expected hiring date", "hiringDate", { type: "date" })}
       <p className="bw-op-challenge-cover-help">Reviewers and their permissions are managed within the organization's authorized recruitment workspace.</p>
     </Section>}
   </div>;

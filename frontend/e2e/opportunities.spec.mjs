@@ -538,7 +538,7 @@ test("organization publishers can publish scholarship awards with required docum
   await noOverflow(page);
 });
 
-test("organization publishers create and publish a form, and reviewers send an applicant decision", async ({ page }, testInfo) => {
+test("publish a vacancy, review it read-only, then send a separate Event decision", async ({ page }, testInfo) => {
   const state = await fixture(page);
   state.application = { id: aid, opportunity: state.opportunity, status: "SUBMITTED", version: 1, answers: { [qid]: false }, files: [], events: [], submittedAt: "2026-11-11T12:00:00Z", profileSnapshot: { name: "Synthetic Applicant", headline: "Data analyst", location: {}, skills: ["Data"], interests: ["Education"], credentials: [] }, opportunitySnapshot: { title: state.opportunity.title, organization: organization.name, questions: state.opportunity.questions } };
   await page.goto(base + "/opportunities");
@@ -592,6 +592,7 @@ test("organization publishers create and publish a form, and reviewers send an a
   await editor.getByLabel("CV / résumé").selectOption("required");
   await editor.getByText(/Advanced options/).click();
   await editor.getByRole("button", { name: "+ Add question" }).click();
+  await expect(editor.getByText("Recruitment Settings")).toHaveCount(0);
   await editor.getByLabel("Question 2 text").fill("Why would you like to join?");
   await editor.getByRole("button", { name: "Continue" }).click();
   await editor.getByRole("button", { name: "Save draft", exact: true }).click();
@@ -600,11 +601,22 @@ test("organization publishers create and publish a form, and reviewers send an a
   page.once("dialog", d => d.accept()); await page.getByRole("button", { name: "Publish", exact: true }).click(); await expect(page.locator(".bw-op-managed-card")).toContainText("Published");
   await noOverflow(page); await page.goto(base + "/applications");
   await page.getByRole("button", { name: /Synthetic Applicant/ }).click();
+  await expect(page.getByText("Verified credentials at submission")).toBeVisible();
+  await expect(page.getByText("Hiring decisions are handled outside BrightWay.")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Decision" })).toHaveCount(0);
+  await expect(page.getByText("Job recruitment")).toHaveCount(0);
+  await noOverflow(page);
+  // Exercise the retained decision flow on an Event, separate from job intake.
+  state.opportunity = { ...initialOpportunity, type: "EVENT", title: "Community workshop" };
+  state.application = { ...state.application, opportunity: state.opportunity,
+    opportunitySnapshot: { ...state.application.opportunitySnapshot, title: state.opportunity.title } };
+  await page.goto(base + "/applications");
+  await page.getByRole("button", { name: /Synthetic Applicant/ }).click();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("SHORTLISTED"); await page.getByLabel("Message to applicant").fill("Please prepare for an interview.");
   await page.getByRole("button", { name: "Save decision" }).click(); await expect(page.getByRole("heading", { name: "Application timeline" })).toBeVisible();
   await page.screenshot({ path: `/tmp/brightway-applications-${testInfo.project.name}.png`, fullPage: true }); await noOverflow(page);
-  await page.goto("/notifications"); await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Unread", exact: true }).click(); await expect(page.getByRole("link", { name: initialOpportunity.title, exact: true })).toBeVisible(); expect(state.errors).toEqual([]);
+  await page.goto("/notifications"); await expect(page.getByRole("link", { name: state.opportunity.title, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Unread", exact: true }).click(); await expect(page.getByRole("link", { name: state.opportunity.title, exact: true })).toBeVisible(); expect(state.errors).toEqual([]);
 });
 
 test("scholarship offer response is final and survives reload", async ({ page }) => {
@@ -624,3 +636,4 @@ test("scholarship offer response is final and survives reload", async ({ page })
   await expect(page.getByLabel("Your response")).toHaveCount(0);
   expect(state.errors).toEqual([]);
 });
+

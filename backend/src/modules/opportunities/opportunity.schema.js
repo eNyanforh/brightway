@@ -216,7 +216,7 @@ export const browseInput = z.strictObject({
 }).refine(validPay,payMessage).refine(q => q.type === "JOB" || !Object.keys(jobFilters).some(k => k in q), "Select Jobs to use job filters.");
 export const listInput = z.strictObject({ cursor: identifier.optional() });
 export const reviewListInput = z.strictObject({ name: text(80).optional(), jobStage: z.enum(Object.keys(jobLabels)).optional(), cursor: identifier.optional(), opportunityId: identifier.optional(),
-  status: z.enum(["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED", "WITHDRAWN"]).optional() });
+  status: z.enum(["SUBMITTED", "UNDER_REVIEW", "SHORTLISTED", "SELECTED", "NOT_SELECTED", "WITHDRAWN", "CLOSED"]).optional() });
 export const applicationInput = z.strictObject({
   expectedVersion: version, expectedOpportunityVersion: version,
   action: z.enum(["SAVE", "SUBMIT"]),

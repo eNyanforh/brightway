@@ -20,7 +20,7 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     ? (await import("../test-support/competition-storage.js")).isolatedStorage()
     : { storage, imageStorage: storage };
   const service = createOpportunityService({
-    prisma: db, ...stores, now,
+    postMvpRegression: true, prisma: db, ...stores, now,
     processFile: async bytes => ({ bytes, contentType: "application/pdf" }),
     processImage: async bytes => ({ bytes }),
     processBackground: async bytes => ({ bytes }),
@@ -72,6 +72,37 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     const org = await organization(owner), foreign = await organization(otherOwner);
     await db.organizationMembership.create({ data: { organizationId: org.id, accountId: reviewer.id, role: "STAFF", permissions: ["organization.applications.review"] } });
     await db.organizationMembership.create({ data: { organizationId: org.id, accountId: outsider.id, role: "STAFF", permissions: ["organization.opportunities.manage"] } });
+    {
+      const mvp = createOpportunityService({ prisma: db, now, storage });
+      const employer = await person("intakeorg", true), host = await organization(employer);
+      const first = await person("firstjob", true), second = await person("nextjob", true);
+      const input = listing("JOB");
+      input.details.recruitmentStages = ["INTERVIEW"];
+      const draft = await mvp.create(employer.actor, host.id, input);
+      assert.equal(draft.details.recruitmentStages, undefined);
+      const job = await mvp.setStatus(employer.actor, host.id, draft.id, { expectedVersion: draft.version, status: "PUBLISHED" });
+      const apply = user => mvp.saveApplication(user.actor, job.id, payload(job));
+      const one = await apply(first), two = await apply(second);
+      await assert.rejects(apply(first), { status: 409 });
+      assert.equal(one.status, "SUBMITTED");
+      assert.equal(one.jobStage, undefined);
+      assert((await notifications.list(first.actor)).items.some(n => n.title?.includes("was received")));
+      assert.equal((await mvp.reviewList(employer.actor, host.id, {})).items.length, 2);
+      const review = await mvp.reviewDetail(employer.actor, host.id, one.id);
+      assert.equal(review.canReview, false);
+      assert.deepEqual(review.profileSnapshot.credentials, []);
+      await assert.rejects(mvp.reviewDetail(owner.actor, org.id, one.id), { status: 404 });
+      await assert.rejects(mvp.application(second.actor, one.id), { status: 404 });
+      await assert.rejects(mvp.decide(employer.actor, host.id, one.id, { expectedVersion: one.version, status: "SHORTLISTED" }), { status: 409 });
+      assert.equal((await mvp.withdraw(second.actor, two.id, { expectedVersion: two.version })).status, "WITHDRAWN");
+      await mvp.setStatus(employer.actor, host.id, job.id, { expectedVersion: job.version, status: "CLOSED" });
+      assert.equal((await mvp.myApplications(first.actor, {})).items[0].status, "CLOSED");
+      assert.equal((await mvp.application(second.actor, two.id)).status, "WITHDRAWN");
+      assert.deepEqual((await mvp.reviewList(employer.actor, host.id, { status: "CLOSED" })).items.map(a => a.id), [one.id]);
+      assert.equal((await db.opportunityApplication.findUniqueOrThrow({ where: { id: one.id } })).jobStage, "RECEIVED");
+      await assert.rejects(apply(applicant), { status: 409 });
+      console.log("MVP job intake, tenant isolation, duplicate denial, withdrawal and closure passed");
+    }
     const yes = question("YES_NO"), choice = question("MULTIPLE_CHOICE"), file = question("FILE_UPLOAD"), short = question("SHORT_ANSWER");
     const body = listing("JOB", [yes, choice, file, short]);
     const rejectExternal = async input => {
@@ -250,6 +281,18 @@ test("opportunities isolate tenants and private files, enforce completion, seria
     });
     app = liveJobs ? await service.reviewDetail(reviewer.actor, org.id, app.id) : await service.jobAction(reviewer.actor, org.id, app.id, { action: "NOTE", expectedVersion: app.version, body: "Confidential job note" });
     assert.equal(app.recruitment.notes.length, 1);
+    {
+      const mvp = createOpportunityService({ prisma: db, now, storage });
+      const historical = await mvp.reviewDetail(owner.actor, org.id, app.id);
+      assert.equal(historical.status, "SUBMITTED");
+      assert.equal(historical.recruitment, undefined);
+      assert.equal(historical.events.length, 1);
+      assert(!JSON.stringify(historical).includes("Confidential job note"));
+      assert.equal((await mvp.application(applicant.actor, app.id)).status, "SUBMITTED");
+      assert.equal((await mvp.reviewList(owner.actor, org.id, { status: "UNDER_REVIEW", opportunityId: opp.id })).items.length, 0);
+      assert.equal((await mvp.reviewList(owner.actor, org.id, { status: "SUBMITTED", opportunityId: opp.id })).items[0].id, app.id);
+      await assert.rejects(mvp.reviewList(owner.actor, org.id, { jobStage: "UNDER_REVIEW" }), { status: 400 });
+    }
     await assert.rejects(service.jobAction(reviewer.actor, org.id, app.id, { action: "NOTE", expectedVersion: app.version - 1, body: "Retry" }), { status: 409 });
     assert(!JSON.stringify(await service.application(applicant.actor, app.id)).includes("Confidential job note"));
     await team(1, "SCREENING_REVIEWER");
