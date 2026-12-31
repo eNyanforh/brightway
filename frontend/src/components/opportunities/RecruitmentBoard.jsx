@@ -60,8 +60,7 @@ export default function RecruitmentBoard({ organizationId, onReview, blocked, se
         <strong>{j.title}</strong><span>{j.status.toLowerCase()}</span></button>)}
     </div>}
     {current && rows && <>
-      <div className="bw-hiring-line"><strong>{board.used} selected · {board.capacity == null ? "Capacity not set" : board.capacity + " places"}</strong>
-        <span>{board.capacity != null && Math.max(0, board.capacity - board.used) + " remaining · "}{Object.values(board.counts).reduce((n, v) => n + v, 0)} applications</span></div>
+      <VacancySummary board={board} />
       <details><summary>Recruitment team and capacity</summary>
         <Team key={board.id + board.version} board={board} disabled={disabled} save={body =>
           run(signal => api.saveJobTeam(organizationId, id, body, signal), data => { setBoard(data); setNotice("Recruitment team saved."); })} />
@@ -83,6 +82,19 @@ export default function RecruitmentBoard({ organizationId, onReview, blocked, se
     </>}
     {(id ? rows : jobs)?.nextCursor && <button className="bw-op-secondary" disabled={disabled} onClick={more}>Load more</button>}
   </section>;
+}
+
+function VacancySummary({ board: { capacity, used, counts } }) {
+  const hired = counts.HIRED || 0;
+  const applications = Object.values(counts).reduce((total, count) => total + count, 0);
+  return <div className="bw-hiring-line" role="group" aria-label="Vacancy utilization">
+    <strong>{capacity == null ? "Capacity not set" : capacity + (capacity === 1 ? " place" : " places")}</strong>
+    <span>{used - hired} held for candidates</span>
+    <span>{hired} hired</span>
+    {capacity != null && <span>{Math.max(0, capacity - used)} remaining</span>}
+    {capacity > 0 && hired === capacity && <strong>All positions filled</strong>}
+    <span>{applications} {applications === 1 ? "application" : "applications"}</span>
+  </div>;
 }
 
 function Team({ board, disabled, save }) {

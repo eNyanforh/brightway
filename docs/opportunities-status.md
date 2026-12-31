@@ -42,13 +42,19 @@ Recommend owner review and explicit merge approval for #213 first once engineeri
 
 ## Jobs and Scholarship release checkpoint
 
+### Jobs vacancy reconciliation — 31 December 2026
+
+[Main a686655](https://github.com/eNyanforh/brightway/commit/a686655bd6d5189a5336b4495734bd4c00f24267) includes [#247](https://github.com/eNyanforh/brightway/pull/247). Both [Node regressions](https://github.com/eNyanforh/brightway/actions/runs/52709273649) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52709273692) passed. No open PR covered step 40.
+
+The recruitment board previously called every allocated place “selected” even after hiring. Branch `jobs-vacancy-reconciliation` separates places held for candidates, hires and remaining places. Only confirmed hires can fill a vacancy. The [journey](../backend/test-support/hiring-journey.js) checks seven committed states against independent PostgreSQL counts. Local checks passed six hiring tests, five focused frontend tests and the service journey on a fresh database with 90 migrations. See the [branch checks](https://github.com/eNyanforh/brightway/actions/workflows/jobs-browser.yml?query=branch%3Ajobs-vacancy-reconciliation) for Chromium results at 390, 768 and 1280 CSS pixels. No changes to allocation rules, permissions, storage or schema.
+
+After step 40 passes on the exact PR head and main checks are green, continue with step 43. Reconcile the complete staff audit trail against hiring records, including duplicate commands and the system expiry exception. Hosted recovery, real R2 and physical devices remain unverified. Scholarship offer expiry still requires an owner-approved policy.
+
 ### Jobs offer expiry — 29 December 2026
 
 [Main 1cfd5d9](https://github.com/eNyanforh/brightway/commit/1cfd5d919ea266fb37a0f43d4b46a7d13522dafa) passed [regression](https://github.com/eNyanforh/brightway/actions/runs/52306898565) and [packaging](https://github.com/eNyanforh/brightway/actions/runs/52306898575). It includes [#239](https://github.com/eNyanforh/brightway/pull/239) and [#213](https://github.com/eNyanforh/brightway/pull/213). The approver sign-in and stale assignment journey is already in main.
 
 Branch `jobs-offer-expiry-boundary` fixes a race where withdrawing an application after its offer expired could cancel pending expiry processing. At the deadline the applicant and hiring manager see the expired outcome on a fresh read. No response or withdrawal can overwrite it. The worker still owns capacity release and history. [Step 36 regression](../backend/test-support/hiring-journey.js) covers the last millisecond, exact cutoff, delayed processing and duplicate sweeps. Local isolated PostgreSQL and Chromium at 390 and 1280 CSS pixels verified the expiry view before processing and the notification and timeline after MFA. Six backend unit checks and seventeen focused frontend checks passed. See the corrective PR for exact-head results. No schema or worker configuration change.
-
-Next verify Jobs step 40 through the recruitment board before and after expiry, promotion and both hires. Compare the browser's displayed vacancy totals with an independent database count. Hosted recovery, real R2 and physical devices remain unverified. Scholarship expiry still requires an owner-approved policy.
 
 [PR 200](https://github.com/eNyanforh/brightway/pull/200) follows [#199](https://github.com/eNyanforh/brightway/pull/199), verified main 8cff9aa. See [release evidence, all 28 Scholarship steps, performance, storage configuration and PowerShell recovery](jobs-scholarship-release.md). This checkpoint supersedes earlier Jobs continuation notes. The PR records exact candidate checks and merge status. Production remains on hold. No recurring work is required.
 
@@ -137,7 +143,7 @@ Baseline from [#194](https://github.com/eNyanforh/brightway/pull/194) with later
 | 37. Promote a reserve candidate. | Browser | Manager promoted reserve candidate after capacity release. |
 | 38. Issue and accept the replacement offer. | Browser | Replacement offer approved, issued and accepted. |
 | 39. Confirm successful hires. | Browser | Manager recorded two hires with start dates. |
-| 40. Reconcile remaining vacancy counts. | Service | Board reported two used places. Summary showed zero free and two hires. |
+| 40. Reconcile remaining vacancy counts. | Service and browser regression | Compare the board to PostgreSQL after decline, before and after the expiry sweep, after reserve promotion and issuance, after each hire and after closure. See the step 40 checkpoint for run evidence. |
 | 41. Close completed recruitment. | Browser | Administrator closed the vacancy. PostgreSQL showed CLOSED. |
 | 42. Verify notifications. | Partial | Interview invitation read, click and reload tested in the shell. Panel and offer approval assignments recovered through MFA. Expiry notice opens the correct application. A historical notice opened after removal stays unavailable. Hosted delivery across every kind remains open. |
 | 43. Verify audit history. | Service | Actor, command key and action matched staff audits. Automated expiry has a separate system record. |

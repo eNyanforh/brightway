@@ -103,7 +103,9 @@ See [the audit](jobs-audit-194.md) for measurements and release limits. Keep an 
 
 ## Continuous browser validation
 
-The Jobs browser acceptance workflow runs two separate pull-request jobs for relevant code changes. Each uses a fresh PostgreSQL 16 service and the locked Playwright Chromium version. Run the opt-in command above at both widths to reproduce locally. The ordinary database checks retain the concurrent service path.
+The Jobs browser acceptance workflow runs separate pull-request jobs at 390, 768 and 1280 CSS pixels. Each uses a fresh PostgreSQL 16 service and the locked Playwright Chromium version. Run the opt-in command above with each HIRING_WIDTH to reproduce locally. The ordinary database checks retain the concurrent service path.
+
+The recruitment board shows totals for the entire vacancy even when the applicant list is filtered. Final selection and pending, issued or accepted offers hold places until release or hiring. A reserve candidate consumes no place until promotion. At expiry the worker releases the place when it commits the expired outcome. Hiring converts a held place into a confirmed hire without consuming a second place. Only confirmed hires count toward the “All positions filled” indicator. Historical jobs without a capacity show neither remaining places nor a filled indicator. Step 40 compares the signed-in administrator’s view with direct counts of submitted applications in PostgreSQL at seven points, including both sides of the expiry sweep.
 
 The comparison scenario scores two candidates at 93 and 83. It checks identity and ordering in both the manager response and the rendered workspace. Scoring does not select or hire a candidate. The report scenario selects the synthetic vacancy, reads the downloaded CSV, matches every label and value against the authorized summary, and independently verifies core counts and rates against the expected decisions. This comparison does not validate every reporting formula. Synthetic sessions and attachment storage remain in use.
 
