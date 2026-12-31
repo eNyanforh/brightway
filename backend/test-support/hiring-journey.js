@@ -136,6 +136,36 @@ export async function journey({
     apps.push({ user, id: app.id, version: app.version });
   }
   const [a, b, c, d] = apps;
+  async function checkVacancies(checkpoint, held, hired) {
+    // Reconcile the committed stages independently of the board's allocation helper.
+    const [totals] = await db.$queryRaw`
+      SELECT COALESCE(o."jobCapacity", (o.details->>'vacancies')::int) AS capacity,
+        count(a.id)::int AS applications,
+        count(a.id) FILTER (WHERE a."jobStage" IN
+          ('FINAL_SELECTION', 'OFFER_PENDING_APPROVAL', 'OFFER_ISSUED', 'OFFER_ACCEPTED'))::int AS held,
+        count(a.id) FILTER (WHERE a."jobStage" = 'HIRED')::int AS hired
+      FROM "Opportunity" o LEFT JOIN "OpportunityApplication" a
+        ON a."opportunityId" = o.id AND a."submittedAt" IS NOT NULL
+      WHERE o.id = ${job.id} GROUP BY o.id`;
+    assert.deepEqual(totals, { capacity: 2, applications: apps.length, held, hired }, checkpoint);
+    const board = await service.recruitmentBoard(owner.actor, org.id, job.id);
+    assert.equal(board.capacity, totals.capacity, checkpoint);
+    assert.equal(board.used, totals.held + totals.hired, checkpoint);
+    assert.equal(board.counts.HIRED || 0, totals.hired, checkpoint);
+    if (!browser) return;
+    const destination = "/organization-workspace/" + org.id + "/applications?vacancy=" + job.id;
+    await visit({ db, now, service, org, user: owner, role: "SHELL", application: job,
+      destination, width: Number(process.env.HIRING_WIDTH || 390) }, async page => {
+      const summary = page.getByRole("group", { name: "Vacancy utilization" });
+      await summary.waitFor();
+      const remaining = totals.capacity - totals.held - totals.hired;
+      for (const label of [totals.capacity + " places", totals.held + " held for candidates",
+        totals.hired + " hired", remaining + " remaining", totals.applications + " applications"])
+        assert.ok(await summary.getByText(label, { exact: true }).isVisible(), checkpoint + " " + label);
+      assert.equal(await summary.getByText("All positions filled").isVisible(), totals.hired === totals.capacity, checkpoint);
+      console.log("Jobs vacancy board", checkpoint, { held, hired, remaining });
+    });
+  }
   for (const user of [screening, otherScreening, recruiter, manager]) {
     const result = await service.hiringList(user.actor, org.id, null, { job: job.id });
     assert.equal(result.items.length, [screening, otherScreening].includes(user) ? 0 : apps.length);
@@ -533,6 +563,7 @@ export async function journey({
   assert.equal(accepted.payload.offer.fields.salary, "500");
   await assert.rejects(db.hiringRecord.update({ where: { id: accepted.id }, data: { payload: {} } }));
   await act(b, "REFUSE", {}, b.user);
+  await checkVacancies("decline", 1, 0);
   await issue(d, "SELECT", "2030-01-19T01:00:00.000Z");
   const applicantCase = async () => (await service.hiringList(d.user.actor, null, d.id))[0];
   const applicantRow = async item => (await service.myApplications(item.user.actor, {})).items.find(row => row.id === item.id);
@@ -556,6 +587,7 @@ export async function journey({
   await assert.rejects(service.withdraw(d.user.actor, d.id, { expectedVersion: d.version }), { status: 409 });
   for (const action of ["ACCEPT", "REFUSE", "ASK"])
     await assert.rejects(invoke(d, action, {}, d.user), { status: 409 });
+  await checkVacancies("expiry awaiting worker", 2, 0);
   async function sweepExpired() {
     advance("2030-01-19T02:00:00Z");
     await assert.rejects(invoke(d, "ACCEPT", {}, d.user), { status: 409 });
@@ -591,9 +623,14 @@ export async function journey({
       console.log("Jobs expiry before sweep, notification, history and closed controls verified after MFA");
     });
   } else await sweepExpired();
+  await checkVacancies("expiry processed", 1, 0);
   await issue(c, "PROMOTE");
+  await checkVacancies("reserve promoted and offer issued", 2, 0);
   await act(c, "ACCEPT", {}, c.user);
-  for (const item of [a, c]) await race(item, "HIRE", { start: fields.start }, owner);
+  await race(a, "HIRE", { start: fields.start }, owner);
+  await checkVacancies("first hire", 1, 1);
+  await race(c, "HIRE", { start: fields.start }, owner);
+  await checkVacancies("second hire", 0, 2);
   const report = await service.hiringList(owner.actor, org.id, null, { job: job.id });
   if (visit)
     await workspace(owner, a, async (view, page) => {
@@ -676,8 +713,8 @@ export async function journey({
         (x) => x.data.key === rec.id && x.actorId === rec.actor && x.action === "HIRING_" + rec.action,
       ),
     );
-  assert.equal((await service.recruitmentBoard(owner.actor, org.id, job.id)).used, 2);
   assert.equal((await db.opportunity.findUnique({ where: { id: job.id } })).status, "CLOSED");
+  await checkVacancies("closed", 0, 2);
   assert.equal(
     await db.hiringRecord.count({ where: { action: "HIRE", applicationId: { in: apps.map((a) => a.id) } } }),
     2,
