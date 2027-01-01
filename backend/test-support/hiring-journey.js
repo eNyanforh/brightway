@@ -133,7 +133,7 @@ export async function journey({
       app = await service.saveApplication(user.actor, job.id, payload(job));
       for (const stage of ["UNDER_REVIEW", "SCREENING", "SHORTLISTED"]) app = await move(owner, app, stage);
     }
-    apps.push({ user, id: app.id, version: app.version });
+    apps.push({ user, id: app.id, version: app.version, screenedVersion: app.version });
   }
   const [a, b, c, d] = apps;
   async function checkVacancies(checkpoint, held, hired) {
@@ -491,6 +491,7 @@ export async function journey({
         destination: notice.href, signIn: true, width: 1280 }, async page => {
         const approve = page.getByRole("button", { name: actions.APPROVE, exact: true });
         await approve.waitFor();
+        assert.equal(await page.getByText("Decision history", { exact: true }).count(), 0);
         const target = new URL(page.url());
         assert.equal(target.pathname + target.search, notice.href);
         await reassign();
@@ -528,7 +529,16 @@ export async function journey({
     }
     await race(item, "APPROVE", {}, approver);
     const key = browser ? await interact(item, "ISSUE") : randomUUID();
-    if (!browser) await act(item, "ISSUE", {}, owner, key);
+    if (!browser) {
+      // Two simultaneous deliveries of one command must commit exactly once.
+      const issueOnce = () => invoke(item, "ISSUE", {}, owner, key);
+      const versions = await Promise.all([issueOnce(), issueOnce()]);
+      assert.deepEqual(versions.map(result => result.version), [item.version + 1, item.version + 1]);
+      item.version = versions[0].version;
+    }
+    await assert.rejects(invoke(item, "REVOKE", {}, owner, key), { status: 409 });
+    await assert.rejects(invoke(item, "ISSUE", {}, manager, key), { status: 409 });
+    await assert.rejects(invoke(item === a ? b : a, "ISSUE", {}, owner, key), { status: 409 });
     assert.equal(
       (await service.hiringFile(item.user.actor, null, item.id, key)).subarray(0, 4).toString(),
       "%PDF",
@@ -700,19 +710,16 @@ export async function journey({
         .getByText(/Hire confirmed/)
         .waitFor();
       assert.equal(await page.getByText("Private assessment").count(), 0);
+      await page.getByText("Interviews and employment offers", { exact: true }).click();
+      await page.locator(".bw-hiring").getByText("Hired · Starts " + fields.start, { exact: true }).waitFor();
+      assert.equal(await page.getByText("Private assessment").count(), 0);
+      assert.equal(await page.getByText("Decision history", { exact: true }).count(), 0);
     });
   if (browser) await act(a, "CLOSE");
   else await assert.rejects(invoke(a, "CLOSE"), { status: 403 });
-  const logs = await db.organizationStaffAudit.findMany({
-    where: { entityId: { in: apps.map((x) => x.id) }, action: { startsWith: "HIRING_" } },
-  });
-  const records = await db.hiringRecord.findMany({ where: { applicationId: { in: apps.map((x) => x.id) } } });
-  for (const rec of records.filter((x) => x.action !== "EXPIRE"))
-    assert.ok(
-      logs.some(
-        (x) => x.data.key === rec.id && x.actorId === rec.actor && x.action === "HIRING_" + rec.action,
-      ),
-    );
+  const { verifyHiringAudit } = await import("./hiring-audit.js");
+  await verifyHiringAudit({ db, org, job, apps, service, owner, manager, recruiter, panel, now,
+    visit: browser ? visit : null });
   assert.equal((await db.opportunity.findUnique({ where: { id: job.id } })).status, "CLOSED");
   await checkVacancies("closed", 0, 2);
   assert.equal(
