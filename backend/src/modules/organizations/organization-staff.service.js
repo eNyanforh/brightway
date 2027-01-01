@@ -220,7 +220,16 @@ export function createOrganizationStaffService({ prisma, storage, now = () => ne
           if (sender?.status !== "ACTIVE" || !sender.emailVerifiedAt || !scope.includes(MANAGE) || !r.permissions.every(p => scope.includes(p))) throw fail(409, "Invitation authority changed. Ask the organization for a new invitation.");
           const existing = await db.organizationMembership.findFirst({ where: { organizationId: organization.id, accountId: actorId } });
           if (existing?.enabled || existing?.role === "PRIMARY_ADMIN") throw conflict();
-          if (existing) { if ((await db.organizationMembership.updateMany({ where: { id: existing.id, version: existing.version, enabled: false }, data: { enabled: true, permissions: r.permissions, version: { increment: 1 } } })).count !== 1) throw conflict(); }
+          if (existing) {
+            if ((await db.organizationMembership.updateMany({ where: { id: existing.id, version: existing.version, enabled: false }, data: { enabled: true, permissions: r.permissions, version: { increment: 1 } } })).count !== 1) throw conflict();
+            // A new invitation reuses the membership ID, not its prior academic authority.
+            const revoked = await db.campusPermissionGrant.updateMany({
+              where: { campusId: organization.id, membershipId: existing.id, enabled: true },
+              data: { enabled: false, version: { increment: 1 } },
+            });
+            if (revoked.count) await audit(db, organization.id, actorId, "CAMPUS_GRANTS_REVOKED", existing.id,
+              { invitationId, count: revoked.count });
+          }
           else await db.organizationMembership.create({ data: { organizationId: organization.id, accountId: actorId, role: "STAFF", permissions: r.permissions } });
         }
         const state = data.decision === "ACCEPT" ? "ACCEPTED" : "DECLINED";
