@@ -1,0 +1,29 @@
+name: Campus browser acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**/campus*'
+      - 'frontend/**/Campus*'
+      - 'frontend/src/routes/AppRoutes.jsx'
+      - 'frontend/src/pages/LearningPage.jsx'
+      - 'frontend/src/pages/OrganizationWorkspacePage.jsx'
+      - 'shared/campus-workspace.mjs'
+      - '.github/workflows/campus-browser.yml'
+permissions:
+  contents: read
+jobs:
+  campus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Check synthetic activation and workspace flows on desktop and mobile
+        run: npm run test:browser --workspace frontend -- campus-activation.spec.mjs campus-workspace.spec.mjs
